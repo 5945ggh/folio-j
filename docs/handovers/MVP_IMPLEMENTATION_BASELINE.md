@@ -4,7 +4,7 @@
 
 > 2026-11-29 增量：在 `003a849f` 之后落地视频 V0-A，多模态拆表、增量迁移、文本 seam 与备份／清理适配已合入本地主线，验证与限制见 [V0-A 验收](video-modality/V0A_ACCEPTANCE.md)。视频导入和播放未开放。
 
-> 2026-11-29 V0-B 本地分支增量：基于本地 `main`（`3b50ae7f`）实施受控本机目录浏览、启动页选库浏览与媒体工具设置；证据与未验证限制见 [V0-B 验收](video-modality/V0B_ACCEPTANCE.md)。
+> 2026-11-29 增量：在 `3b50ae7f` 之后落地视频 V0-B（含审查修复：探测进程树回收、保存冲突撤回恢复及跨系统路径诊断），受控本机目录浏览、启动页选库与媒体工具设置已合入本地主线，验证与限制见 [V0-B 验收](video-modality/V0B_ACCEPTANCE.md)。
 
 产品规则见 [PRD](../PRD.md)与[领域术语](../GLOSSARY.md)，实现机制见[架构](../ARCHITECTURE.md)，具体交互见[阅读与导航](../INFORMATION_ARCHITECTURE.md)。后续安排从 [EPUB 阶段](epub-reading/README.md)和[阅读评测计划](reading-practice/PLAN.md)进入；历次实施起点、修复经过和检查结果由[验收索引](README.md#archived)承接。
 

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.local_access import require_local_request
@@ -35,8 +35,17 @@ async def save_settings(data: MediaToolSettingsUpdate, session: Session) -> Medi
     return await service.save_settings(session, data)
 
 
-@router.post("/probe", operation_id="probeMediaTools")
+@router.post(
+    "/probe",
+    operation_id="probeMediaTools",
+    responses={409: {"description": "待检测的媒体工具设置已更新"}},
+)
 async def probe(
-    request: Request, session: Session, data: MediaToolPaths | None = None
+    request: Request,
+    session: Session,
+    data: MediaToolPaths | None = None,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> MediaToolProbeResult:
-    return await service.probe_settings(session, data, request.is_disconnected)
+    return await service.probe_settings(
+        session, data, request.is_disconnected, expected_revision=expected_revision
+    )

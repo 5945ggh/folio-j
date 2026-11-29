@@ -8339,7 +8339,9 @@ export interface operations {
     };
     probeMediaTools: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_revision?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8358,6 +8360,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MediaToolProbeResult"];
                 };
+            };
+            /** @description 待检测的媒体工具设置已更新 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

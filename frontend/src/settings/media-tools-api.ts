@@ -27,13 +27,15 @@ export async function saveMediaTools(
 }
 
 export async function probeMediaTools(
-	body: MediaToolPaths,
+	pathsOrRevision: MediaToolPaths | number,
 	signal: AbortSignal,
 ) {
 	const { data, error, response } = await api.POST(
 		"/api/settings/media-tools/probe",
 		{
-			body,
+			...(typeof pathsOrRevision === "number"
+				? { params: { query: { expected_revision: pathsOrRevision } } }
+				: { body: pathsOrRevision }),
 			signal,
 		},
 	);

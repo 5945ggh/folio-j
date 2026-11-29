@@ -129,12 +129,15 @@ function MediaToolForm({
 			if (error instanceof RequestError && error.status === 409) await reload();
 		},
 	});
-	const conflict =
+	const saveConflict =
 		save.error instanceof RequestError && save.error.status === 409;
+	const conflict =
+		saveConflict && save.variables?.revision === draft.baseline.revision;
 	const newerSettings =
 		draft.dirty && settings.revision !== draft.fields.revision;
 	const blocked = conflict || newerSettings;
 	const { revision, ...paths } = draft.fields;
+	const probeTarget = draft.dirty ? paths : revision;
 	const probe = useQuery({
 		queryKey: [
 			"media-tools",
@@ -143,9 +146,22 @@ function MediaToolForm({
 			settings.revision,
 			revision,
 			probeGeneration,
-			paths,
+			probeTarget,
 		],
-		queryFn: ({ signal }) => probeMediaTools(paths, signal),
+		queryFn: async ({ signal }) => {
+			try {
+				return await probeMediaTools(probeTarget, signal);
+			} catch (error) {
+				if (
+					typeof probeTarget === "number" &&
+					!signal.aborted &&
+					error instanceof RequestError &&
+					error.status === 409
+				)
+					await reload();
+				throw error;
+			}
+		},
 		enabled: !draft.dirty && !save.isPending && revision === settings.revision,
 		gcTime: 0,
 		retry: false,
@@ -318,7 +334,7 @@ function MediaToolForm({
 						</div>
 					</div>
 				)}
-				{!conflict && <InlineError error={save.error} />}
+				{!saveConflict && <InlineError error={save.error} />}
 				<div className="settings-actions media-tool-actions">
 					<button
 						className="settings-button primary"

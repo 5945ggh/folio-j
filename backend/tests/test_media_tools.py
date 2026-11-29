@@ -3,8 +3,10 @@
 import asyncio
 import errno
 import os
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing, suppress
 from pathlib import Path
 from threading import Event
 from time import monotonic
@@ -18,9 +20,11 @@ from support_api import api_client, assert_utc_timestamp
 
 from app.main import create_app
 from app.media_tools_schemas import MediaToolPaths
+from app.platform_io import FileLockError, exclusive_file_lock
 from app.services import media_tools
 from app.services.media_tools import (
     _CommandResult,  # pyright: ignore[reportPrivateUsage]
+    _ProbeCancelled,  # pyright: ignore[reportPrivateUsage]
     _run_command,  # pyright: ignore[reportPrivateUsage]
 )
 
@@ -119,7 +123,12 @@ async def test_probe_resolves_saved_and_temporary_paths_and_detects_live_encoder
         assert saved.status_code == 200, saved.text
         assert calls == []
 
-        result = await client.post(PROBE, headers=LOCAL)
+        stale = await client.post(PROBE, headers=LOCAL, params={"expected_revision": 0})
+        assert stale.status_code == 409
+        assert calls == []
+        result = await client.post(
+            PROBE, headers=LOCAL, params={"expected_revision": saved.json()["revision"]}
+        )
         assert result.status_code == 200, result.text
         diagnosis = result.json()
         assert diagnosis["ffmpeg"] == {
@@ -178,6 +187,36 @@ async def test_probe_resolves_saved_and_temporary_paths_and_detects_live_encoder
         assert fallback.status_code == 200, fallback.text
         assert fallback.json()["ffprobe"]["path"] == auto_ffprobe
         assert fallback.json()["ffprobe"]["source"] == "path"
+
+
+@pytest.mark.asyncio
+async def test_probe_saved_foreign_platform_path_reports_diagnosis_without_revalidating_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    foreign_path = "/opt/tools/ffmpeg" if sys.platform == "win32" else r"C:\Tools\ffmpeg.exe"
+    database = tmp_path / "restored.db"
+    monkeypatch.setenv("PATH", "")
+    async with api_client(database) as client:
+        # Restoring a database preserves the previous machine's path verbatim.
+        with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute(
+                "INSERT INTO media_tool_settings "
+                "(id, ffmpeg_path, ffprobe_path, revision, updated_at) "
+                "VALUES (1, ?, NULL, 1, '2026-11-29 00:00:00')",
+                (foreign_path,),
+            )
+        saved = (await client.get(SETTINGS, headers=LOCAL)).json()
+        assert saved["ffmpeg_path"] == foreign_path
+        diagnosis = await client.post(PROBE, headers=LOCAL, params={"expected_revision": 1})
+        assert diagnosis.status_code == 200, diagnosis.text
+        assert diagnosis.json()["ffmpeg"]["status"] == "not_executable"
+        assert diagnosis.json()["ffprobe"]["status"] == "missing"
+        assert (await client.get(SETTINGS, headers=LOCAL)).json() == saved
+        # New drafts still require valid paths for the current platform.
+        invalid_draft = await client.post(
+            PROBE, headers=LOCAL, json={"ffmpeg_path": foreign_path, "ffprobe_path": None}
+        )
+        assert invalid_draft.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -356,6 +395,75 @@ def test_command_limits_kill_and_reap_child(
     (process,) = probe_processes[0]
     assert process.returncode is not None and process.returncode != 0
     assert process.stdout is not None and process.stdout.closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ending", ["timeout", "cancel", "wrapper-exit"])
+async def test_command_terminates_descendants(
+    ending: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wrapper = """\
+import subprocess, sys, time
+from pathlib import Path
+
+subprocess.Popen([sys.executable, '-c', sys.argv[1], *sys.argv[2:5]])
+while not Path(sys.argv[5]).exists():
+    time.sleep(0.01)
+"""
+    descendant = """\
+import sys, time
+from pathlib import Path
+from app.platform_io import exclusive_file_lock
+
+with exclusive_file_lock(Path(sys.argv[1])):
+    Path(sys.argv[2]).touch()
+    while not Path(sys.argv[3]).exists():
+        time.sleep(0.01)
+"""
+    lock = tmp_path / "descendant.lock"
+    ready = tmp_path / "descendant-ready"
+    release = tmp_path / "descendant-release"
+    wrapper_exit = tmp_path / "wrapper-exit"
+    stopped = Event()
+    expired = Event()
+    monkeypatch.setattr(media_tools, "monotonic", lambda: monotonic() + 120 * expired.is_set())
+    monkeypatch.setattr(media_tools, "_IDLE_TIMEOUT", 30.0)
+    arguments = ("-c", wrapper, descendant, str(lock), str(ready), str(release), str(wrapper_exit))
+    worker = asyncio.create_task(
+        asyncio.to_thread(_run_command, sys.executable, arguments, monotonic() + 30, stopped)
+    )
+    try:
+        ready_deadline = monotonic() + 10
+        while not ready.exists():
+            assert not worker.done() and monotonic() < ready_deadline, "Descendant did not start"
+            await asyncio.sleep(0.02)
+
+        if ending == "timeout":
+            expired.set()
+            assert (await worker).status == "timed_out"
+        elif ending == "cancel":
+            stopped.set()
+            with pytest.raises(_ProbeCancelled):
+                await worker
+        else:
+            wrapper_exit.touch()
+            assert (await worker).status == "available"
+
+        # The OS releases the descendant's lock when it actually exits.
+        cleanup_deadline = monotonic() + 3
+        while True:
+            try:
+                with exclusive_file_lock(lock):
+                    break
+            except FileLockError:
+                assert monotonic() < cleanup_deadline, "Descendant remained alive after probe"
+                await asyncio.sleep(0.02)
+    finally:
+        release.touch()
+        if not worker.done():
+            stopped.set()
+            with suppress(_ProbeCancelled):
+                await worker
 
 
 @pytest.mark.asyncio

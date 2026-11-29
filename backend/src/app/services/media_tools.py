@@ -1,13 +1,17 @@
 """Resolve local FFmpeg tools and probe their live capabilities off the event loop."""
 
+from __future__ import annotations
+
 import asyncio
 import os
 import re
+import select
 import shutil
+import signal
 import subprocess
 import sys
-from collections.abc import Awaitable, Callable
-from contextlib import suppress
+from collections.abc import Awaitable, Callable, Generator
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -77,11 +81,15 @@ async def probe_settings(
     session: AsyncSession,
     data: MediaToolPaths | None,
     is_disconnected: Callable[[], Awaitable[bool]],
+    *,
+    expected_revision: int | None = None,
 ) -> MediaToolProbeResult:
     paths: MediaToolPaths | MediaToolSettings
     if data is None:
         async with session.begin():
             paths = await get_settings(session)
+        if expected_revision is not None and paths.revision != expected_revision:
+            raise HTTPException(409, "媒体工具设置已更新，请读取最新设置后重新检测")
     else:
         paths = data
     stopped = Event()
@@ -120,6 +128,8 @@ if sys.platform == "win32":
     import msvcrt
     from ctypes import wintypes
 
+    from app.windows_process import start_job_process
+
     _peek_pipe = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
     _peek_pipe.argtypes = [
         wintypes.HANDLE,
@@ -150,8 +160,62 @@ else:
             return b""
 
 
+@contextmanager
+def _start_probe_process(
+    start: Callable[[int], subprocess.Popen[bytes]],
+) -> Generator[subprocess.Popen[bytes], None, None]:
+    if sys.platform == "win32":
+        with start_job_process(start) as process:
+            yield process
+    else:
+        with start(0) as process:
+            try:
+                yield process
+            finally:
+                # The unreaped group leader keeps its PID reserved through cleanup.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    # macOS can report EPERM for an exited but unreaped leader.
+                    # Confirm the group is gone after reaping, using signal zero.
+                    if sys.platform != "darwin" or process.poll() is None:
+                        raise
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, 0)
+                        raise
+
+
+@contextmanager
+def _watch_process_exit(
+    process: subprocess.Popen[bytes],
+) -> Generator[Callable[[], bool], None, None]:
+    if sys.platform == "win32":
+        yield lambda: process.poll() is not None
+    elif sys.platform == "darwin":
+        # Python 3.11 on macOS has no os.waitid. kqueue also observes exit
+        # without reaping the process and releasing its PID for reuse.
+        with closing(select.kqueue()) as queue:
+            event = select.kevent(
+                process.pid, filter=select.KQ_FILTER_PROC, fflags=select.KQ_NOTE_EXIT
+            )
+            try:
+                queue.control([event], 0, 0)
+            except ProcessLookupError:
+                yield lambda: True
+            else:
+                yield lambda: bool(queue.control(None, 1, 0))
+    else:
+        flags = os.WEXITED | os.WNOHANG | os.WNOWAIT
+        yield lambda: os.waitid(os.P_PID, process.pid, flags) is not None
+
+
 def _collect_output(
-    process: subprocess.Popen[bytes], deadline: float, stopped: Event
+    process: subprocess.Popen[bytes],
+    has_exited: Callable[[], bool],
+    deadline: float,
+    stopped: Event,
 ) -> _CommandResult:
     assert process.stdout is not None
     descriptor = process.stdout.fileno()
@@ -159,6 +223,7 @@ def _collect_output(
         os.set_blocking(descriptor, False)
     output = bytearray()
     idle_deadline = monotonic() + _IDLE_TIMEOUT
+    exited = False
     while True:
         if stopped.is_set():
             raise _ProbeCancelled
@@ -167,7 +232,7 @@ def _collect_output(
             return _CommandResult("timed_out", "探测超时，请检查可执行文件")
 
         # Poll before reading so an exit cannot race with an empty pipe read.
-        code = process.poll()
+        exited = exited or has_exited()
         chunk = _read_available(descriptor, min(4096, _OUTPUT_LIMIT - len(output) + 1))
         if chunk:
             output.extend(chunk)
@@ -175,9 +240,7 @@ def _collect_output(
                 return _CommandResult("failed", "探测输出超过大小限制")
             idle_deadline = monotonic() + _IDLE_TIMEOUT
             continue
-        if code is not None:
-            if code != 0:
-                return _CommandResult("failed", f"工具退出，状态码 {code}")
+        if exited:
             return _CommandResult("available", output=output.decode("utf-8", errors="replace"))
         stopped.wait(min(0.025, deadline - now, idle_deadline - now))
 
@@ -189,22 +252,25 @@ def _run_command(
         raise _ProbeCancelled
     if monotonic() >= deadline:
         return _CommandResult("timed_out", "探测超时，请检查可执行文件")
-    try:
-        with subprocess.Popen(
+
+    def start(creationflags: int) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(
             [path, *arguments],
             executable=path,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             shell=False,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
-        ) as process:
-            try:
-                return _collect_output(process, deadline, stopped)
-            finally:
-                if process.poll() is None:
-                    process.kill()
-                # The Popen context waits for and reaps the child even after a failure.
+            start_new_session=sys.platform != "win32",
+            creationflags=creationflags,
+        )
+
+    try:
+        with _start_probe_process(start) as process, _watch_process_exit(process) as has_exited:
+            result = _collect_output(process, has_exited, deadline, stopped)
+        if result.status == "available" and process.returncode != 0:
+            return _CommandResult("failed", f"工具退出，状态码 {process.returncode}")
+        return result
     except PermissionError:
         return _CommandResult("not_executable", "无法执行此文件，请检查执行权限")
     except (OSError, ValueError):

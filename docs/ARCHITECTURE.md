@@ -77,9 +77,9 @@ Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在�
 
 两类本机路由共用回环访问校验，检查真实 ASGI peer 和请求来源，不信任转发头；官方启动器和开发服务禁用 Uvicorn proxy headers。测试显式指定回环 ASGI client，不在生产代码放行测试主机名。
 
-`media_tool_settings` 以 `id = 1` 保存可空的 `ffmpeg_path`／`ffprobe_path`、`revision` 和 `updated_at`。`GET/PUT /api/settings/media-tools` 读取与 CAS 保存整组路径，空值恢复自动查找；`POST /api/settings/media-tools/probe` 无 body 时检测当前配置，有 body 时检测临时路径而不写库。探测结果不持久化，配置随主数据库备份，不备份工具可执行文件。
+`media_tool_settings` 以 `id = 1` 保存可空的 `ffmpeg_path`／`ffprobe_path`、`revision` 和 `updated_at`。`GET/PUT /api/settings/media-tools` 读取与 CAS 保存整组路径，空值恢复自动查找；`POST /api/settings/media-tools/probe` 无 body 时检测当前配置，有 body 时检测临时路径而不写库。页面检测已保存配置时附带 `expected_revision`，服务读取配置快照后核对版本，不匹配则返回 409，页面重新读取配置再检测，避免将另一配置的结果显示在旧路径旁。跨系统恢复的已保存路径直接进入工具诊断；新草稿仍按当前平台校验路径。探测结果不持久化，配置随主数据库备份，不备份工具可执行文件。
 
-`services/media_tools.py` 集中解析自定义路径、PATH 与同目录 FFprobe，执行固定版本及编码器命令并汇总能力。工作线程使用参数数组调用 `subprocess.Popen`，禁止 shell，有界捕获输出；超时或取消主动终止并回收进程，不使用 asyncio 子进程 API。编码器按实际 `ffmpeg -hide_banner -encoders` 输出识别，不由工具存在推定可用。四项能力为 MKV 代理准备、H.264/AAC 视频转码、MP3 音频切片与 JPEG 截帧；仅表示所需工具与编码器已探测，不代表已验证媒体输入或播放器支持。
+`services/media_tools.py` 集中解析自定义路径、PATH 与同目录 FFprobe，执行固定版本及编码器命令并汇总能力。工作线程使用参数数组调用 `subprocess.Popen`，禁止 shell，有界捕获输出，不使用 asyncio 子进程 API。每次命令独立管理进程树：POSIX 创建独立进程组，结束时先清理组内派生进程再回收组长；Windows 先挂起创建、加入独立 Job Object 后恢复执行，退出时关闭 Job，覆盖成功、失败、超时和取消。Windows Job 定义由后端与开发启动器共用。编码器按实际 `ffmpeg -hide_banner -encoders` 输出识别，不由工具存在推定可用。四项能力为 MKV 代理准备、H.264/AAC 视频转码、MP3 音频切片与 JPEG 截帧；仅表示所需工具与编码器已探测，不代表已验证媒体输入或播放器支持。
 
 ### 3.1 实体
 

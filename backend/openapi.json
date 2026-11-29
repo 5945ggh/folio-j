@@ -14509,6 +14509,25 @@
     "/api/settings/media-tools/probe": {
       "post": {
         "operationId": "probeMediaTools",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expected_revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Revision"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14536,6 +14555,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "待检测的媒体工具设置已更新"
           },
           "422": {
             "content": {

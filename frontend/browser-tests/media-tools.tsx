@@ -7,6 +7,7 @@ const home = "C:\\Users\\日本語と中文";
 const bin = `${home}\\bin`;
 const ffmpeg = `${bin}\\ffmpeg.exe`;
 const ffprobe = `${bin}\\ffprobe.exe`;
+const foreignFfmpeg = "/opt/ffmpeg/bin/ffmpeg";
 const missing = `${home}\\missing`;
 const recentDirectoryKey = "folio-j:local-fs:last-directory";
 
@@ -44,13 +45,18 @@ function probeResponse(
 	paths: Schema["MediaToolPaths"],
 	stale = false,
 ): Schema["MediaToolProbeResult"] {
+	const foreign = paths.ffmpeg_path === foreignFfmpeg;
 	return {
 		ffmpeg: {
 			path: paths.ffmpeg_path ?? ffmpeg,
 			source: paths.ffmpeg_path ? "custom" : "path",
-			status: "available",
-			version: stale ? "迟到的 FFmpeg 结果" : "ffmpeg version 8.0",
-			message: null,
+			status: foreign ? "not_executable" : "available",
+			version: foreign
+				? null
+				: stale
+					? "迟到的 FFmpeg 结果"
+					: "ffmpeg version 8.0",
+			message: foreign ? "请选择本机磁盘上的可执行文件" : null,
 		},
 		ffprobe: {
 			path: paths.ffprobe_path,
@@ -59,13 +65,13 @@ function probeResponse(
 			version: null,
 			message: "找不到 ffprobe。",
 		},
-		encoders: ["aac", "libmp3lame", "mjpeg"],
-		encoder_status: "available",
+		encoders: foreign ? null : ["aac", "libmp3lame", "mjpeg"],
+		encoder_status: foreign ? "unavailable" : "available",
 		encoder_message: null,
 		mkv_remux_ready: false,
 		video_transcode_ready: false,
-		audio_clip_ready: true,
-		frame_capture_ready: true,
+		audio_clip_ready: !foreign,
+		frame_capture_ready: !foreign,
 	};
 }
 
@@ -83,6 +89,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 	const writes: Schema["MediaToolSettingsUpdate"][] = [];
 	const writeCount = () => writes.length;
 	const listings: string[] = [];
+	const savedProbeRevisions: string[] = [];
 	let stored: Schema["MediaToolSettings"] = {
 		ffmpeg_path: null,
 		ffprobe_path: null,
@@ -122,8 +129,31 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			url.pathname === "/api/settings/media-tools/probe" &&
 			request.method === "POST"
 		) {
-			const paths: Schema["MediaToolPaths"] = await request.json();
-			check(!("revision" in paths), "Probe must only send the input paths");
+			const expected = url.searchParams.get("expected_revision");
+			let paths: Schema["MediaToolPaths"];
+			if (request.body) {
+				paths = await request.json();
+				check(
+					expected === null && !("revision" in paths),
+					"Draft detection must send only the input paths",
+				);
+				check(
+					paths.ffmpeg_path !== foreignFfmpeg,
+					"Cross-platform saved paths must not be sent as draft input",
+				);
+			} else {
+				check(
+					expected !== null,
+					"Saved detection must send the expected revision",
+				);
+				savedProbeRevisions.push(expected);
+				if (expected !== String(stored.revision))
+					return Response.json(
+						{ detail: "媒体工具设置已更新，请读取最新设置后重试" },
+						{ status: 409 },
+					);
+				paths = stored;
+			}
 			if (!preview && !pendingProbe) {
 				pendingProbe = request.signal;
 				await firstProbe.promise;
@@ -356,6 +386,54 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			() => !shows("路径已保存"),
 			"Success feedback must clear automatically",
 		);
+		const editedFfmpeg = `${bin}\\ffmpeg-new.exe`;
+		const editedFfprobe = `${bin}\\ffprobe-new.exe`;
+		const ffmpegInput = draftPath();
+		check(ffmpegInput, "FFmpeg input must remain available after saving");
+		inputValue(ffmpegInput, editedFfmpeg);
+		await until(
+			() => findButton("保存路径")?.disabled === false,
+			"Editing must enable saving",
+		);
+		stored = { ...stored, ffprobe_path: editedFfprobe, revision: 3 };
+		click("保存路径");
+		await until(
+			() => findButton("保留输入并准备重新保存")?.disabled === false,
+			"A second stale save must preserve the draft and reload the latest revision",
+		);
+		inputValue(ffmpegInput, ffmpeg);
+		await until(
+			() => !shows("有未保存的修改") && !shows("当前输入已保留"),
+			"Undoing the local edit must adopt the latest baseline and clear the stale conflict",
+		);
+		inputValue(ffmpegInput, editedFfmpeg);
+		await until(
+			() => findButton("保存路径")?.disabled === false,
+			"A fresh edit after undoing a conflict must be savable",
+		);
+		click("保存路径");
+		await until(
+			() => shows("路径已保存") && shows("ffmpeg version 8.0"),
+			"The fresh edit must save and be diagnosed",
+		);
+		check(
+			writes.at(-1)?.revision === 3 &&
+				writes.at(-1)?.ffmpeg_path === editedFfmpeg &&
+				writes.at(-1)?.ffprobe_path === editedFfprobe,
+			"The new edit must preserve paths from the adopted revision",
+		);
+		stored = { ...stored, ffmpeg_path: foreignFfmpeg, revision: 5 };
+		click("重新检测");
+		await until(
+			() =>
+				draftPath()?.value === foreignFfmpeg &&
+				shows("请选择本机磁盘上的可执行文件"),
+			"Saved detection must reload a newer revision and diagnose its cross-platform path",
+		);
+		check(
+			savedProbeRevisions.slice(-2).join(",") === "4,5",
+			"A saved probe must reject an outdated revision and retry against the refreshed snapshot",
+		);
 		click("恢复自动探测（ffmpeg）");
 		await until(
 			() => draftPath()?.value === "",
@@ -376,7 +454,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			"Save-and-leave must proceed after saving",
 		);
 		check(
-			writes[2]?.revision === 2 && writes[2]?.ffmpeg_path === null,
+			writes.at(-1)?.revision === 5 && writes.at(-1)?.ffmpeg_path === null,
 			"Restore automatic must save a null path with the latest revision",
 		);
 		check(
@@ -394,7 +472,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 				"Capture must show the media tools page",
 			);
 		}
-		return `media tools ${innerWidth}px: directory navigation, fallback and focus, current draft detection, CAS conflict, save-and-leave`;
+		return `media tools ${innerWidth}px: directory navigation, focus, saved and draft detection, CAS merge and undo, save-and-leave`;
 	} finally {
 		firstProbe.release();
 		staleWrite.release();
