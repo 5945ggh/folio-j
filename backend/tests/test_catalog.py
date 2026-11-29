@@ -247,3 +247,69 @@ async def test_catalog_sort_filters_and_aggregates(
                 assert (await client.get("/api/materials", params=params)).status_code == 422
         finally:
             await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_catalog_filters_stored_modality_without_loading_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+    from collections.abc import Generator
+    from contextlib import contextmanager
+
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+    from support_material_assets import seed_video_material
+
+    monkeypatch.setattr("app.services.materials.compile_epub_bytes", compiled)
+    database = tmp_path / "modalities.db"
+    async with api_client(database) as client:
+        source = (await client.post("/api/sources", json={"title": "共通来源"})).json()["id"]
+        uploaded = await client.post(
+            f"/api/sources/{source}/materials",
+            content=b"book",
+            headers={"content-type": "application/epub+zip"},
+        )
+        assert uploaded.status_code == 200
+        book = uploaded.json()["material"]
+        video = seed_video_material(database, source, tmp_path / "missing.mp4")
+        # Broken bytes ensure these public paths cannot depend on EPUB decoding.
+        with sqlite3.connect(database) as connection:
+            connection.execute("UPDATE epub_materials SET compiled_bundle=X'00'")
+
+        @contextmanager
+        def no_blob_reads() -> Generator[None]:
+            def check(
+                _connection: object,
+                _cursor: object,
+                statement: str,
+                _parameters: object,
+                _context: object,
+                _many: bool,
+            ) -> None:
+                if statement.lstrip().upper().startswith("SELECT"):
+                    projection = statement.split("FROM", 1)[0]
+                    assert "compiled_bundle" not in projection
+                    assert "original_bytes" not in projection
+                    assert "raw_bundle" not in projection
+
+            event.listen(Engine, "before_cursor_execute", check)
+            try:
+                yield
+            finally:
+                event.remove(Engine, "before_cursor_execute", check)
+
+        with no_blob_reads():
+            catalog = await client.get("/api/materials", params={"type": "book"})
+            assert catalog.status_code == 200
+            assert catalog.json()["total"] == 1
+            assert [(item["id"], item["type"]) for item in catalog.json()["items"]] == [
+                (book["id"], "book")
+            ]
+            assert (await client.get("/api/materials", params={"type": "video"})).status_code == 422
+            listed = (await client.get(f"/api/sources/{source}/materials")).json()
+            assert [item["id"] for item in listed] == [book["id"]]
+            for material_id in (book["id"], video):
+                assert (await client.get(f"/api/materials/{material_id}/usage")).status_code == 200
+            sources = (await client.get("/api/catalog/sources")).json()
+            assert sources["items"][0]["material_count"] == 2

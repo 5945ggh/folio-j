@@ -17,8 +17,7 @@ from app.readings_schemas import (
     MaterialReadingsResponse,
     MaterialReadingsSummary,
 )
-from app.services.epub_readings import chapter_resources as chapter_resources
-from app.services.epub_readings import text_resources
+from app.services.material_content import MaterialIdentity, load_material_text, require_material
 from app.services.sources import begin_write, utc_now
 
 if TYPE_CHECKING:
@@ -99,8 +98,6 @@ async def prepare(
     material_id: str,
     data: MaterialReadingsPrepare,
 ) -> MaterialReadingsSummary:
-    from app.services.materials import bundle, require_material
-
     material = await require_material(session, material_id)
     if material.version_id != data.version_id:
         raise HTTPException(409, "原书版本已变化，请重新打开本书")
@@ -108,13 +105,14 @@ async def prepare(
     if active is not None and not data.force:
         return summary(active)
     observed_id = active.id if active else None
-    book = await asyncio.to_thread(bundle, material)
+    identity = MaterialIdentity.from_material(material)
+    text = await load_material_text(session, identity)
     await session.rollback()
-    generated = await build(text_resources(book))
+    generated = await build(text.text_resources())
     try:
         await begin_write(session)
         material = await require_material(session, material_id)
-        if material.version_id != data.version_id:
+        if MaterialIdentity.from_material(material) != identity:
             raise HTTPException(409, "原书版本已变化，请重新打开本书")
         asset = await publish(session, material, generated, observed_id)
         result = summary(asset)

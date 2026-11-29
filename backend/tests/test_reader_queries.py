@@ -143,7 +143,7 @@ async def test_full_search_images_gates_and_read_only(
 
 def test_query_scope_and_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.epub_storage import encode
-    from app.material_models import Material
+    from app.services.material_content import EpubContent, MaterialIdentity
     from app.services.reader_queries import scan_illustrations, scan_search
 
     book = query_book(b"")
@@ -179,18 +179,20 @@ def test_query_scope_and_empty(monkeypatch: pytest.MonkeyPatch) -> None:
             }
         ),
     ]
-    material = Material(
-        id="m",
-        version_id="v",
+    material = EpubContent(
+        identity=MaterialIdentity(
+            "m", "s", "a" * 64, "v", book.product_sha256, book.contract, "book"
+        ),
+        warnings=(),
         compiled_bundle=encode(book.model_copy(update={"chapters": chapters})),
     )
     assert scan_search(material, ".*]", 0, 40).total == 0  # Cannot cross a chapter boundary.
     assert scan_illustrations(material, 0, 40).total == 0
 
-    def unexpected(_material: Material) -> CompiledBook:
+    def unexpected(_material: EpubContent) -> CompiledBook:
         raise AssertionError("Whitespace search must not decompress or scan")
 
-    monkeypatch.setattr("app.services.reader_queries.bundle", unexpected)
+    monkeypatch.setattr(EpubContent, "book", unexpected)
     assert scan_search(material, "", 0, 40).total == 0
 
 
@@ -201,14 +203,16 @@ async def test_search_cpu_is_off_event_loop(
 ) -> None:
     import threading
 
-    from app.material_models import Material
     from app.material_schemas import MaterialSearchResponse
+    from app.services.material_content import EpubContent
     from app.services.reader_queries import scan_search
 
     main_thread = threading.get_ident()
     thread_ids: list[int] = []
 
-    def observed(material: Material, query: str, offset: int, limit: int) -> MaterialSearchResponse:
+    def observed(
+        material: EpubContent, query: str, offset: int, limit: int
+    ) -> MaterialSearchResponse:
         thread_ids.append(threading.get_ident())
         return scan_search(material, query, offset, limit)
 

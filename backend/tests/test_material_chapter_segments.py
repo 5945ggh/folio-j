@@ -256,7 +256,7 @@ async def test_final_read_rechecks_visibility_and_immutable_content(
         validate = material_segments.validate_page
 
         def delayed(
-            identity: material_segments.MaterialIdentity,
+            identity: material_segments.EpubSnapshot,
             chapter: str,
             rows: list[material_segments.Candidate],
         ) -> dict[str, tuple[MaterialChapterSegment | None, bool]]:
@@ -297,7 +297,7 @@ async def test_final_read_rechecks_visibility_and_immutable_content(
                         )
                     elif mutation == "bundle":
                         connection.execute(
-                            "UPDATE materials SET compiled_bundle=? WHERE id=?",
+                            "UPDATE epub_materials SET compiled_bundle=? WHERE material_id=?",
                             (b"changed", material["id"]),
                         )
                     else:
@@ -397,7 +397,7 @@ async def test_corrupt_material_cannot_emit_exact_markers(
                 changed = book.resources[0].model_copy(update={"text": "前き"})
                 book = book.model_copy(update={"resources": [changed, *book.resources[1:]]})
                 connection.execute(
-                    "UPDATE materials SET compiled_bundle=? WHERE id=?",
+                    "UPDATE epub_materials SET compiled_bundle=? WHERE material_id=?",
                     (
                         b"broken" if corruption == "bundle" else encode(book),
                         material["id"],

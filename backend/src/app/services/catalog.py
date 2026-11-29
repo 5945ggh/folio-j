@@ -4,7 +4,6 @@ from typing import Literal, cast
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
 
 from app.analysis_models import Analysis
 from app.catalog_schemas import (
@@ -18,7 +17,13 @@ from app.catalog_schemas import (
     SourceCatalogItem,
     SourceCatalogPage,
 )
-from app.material_models import Material, MaterialCover, MaterialCustomCover, MaterialUsage
+from app.material_models import (
+    EpubMaterial,
+    Material,
+    MaterialCover,
+    MaterialCustomCover,
+    MaterialUsage,
+)
 from app.models import Segment, Source
 from app.services.covers import cover_url
 from app.services.material_provenance import catalog_provenance_summaries
@@ -41,12 +46,14 @@ async def material_catalog(
     order: Order,
     page: int,
     page_size: int,
+    material_type: Literal["book"] = "book",
 ) -> MaterialCatalogPage:
     if source_id:
         await require_source(session, source_id)
     statement = (
         select(
             Material,
+            EpubMaterial.warnings,
             Source.title,
             MaterialUsage.status,
             MaterialUsage.revision,
@@ -57,11 +64,15 @@ async def material_catalog(
             MaterialCustomCover.material_id,
         )
         .join(Source, Material.source_id == Source.id)
+        .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
         .outerjoin(MaterialUsage, MaterialUsage.material_id == Material.id)
         .outerjoin(MaterialCover, MaterialCover.material_id == Material.id)
         .outerjoin(MaterialCustomCover, MaterialCustomCover.material_id == Material.id)
-        .options(defer(Material.compiled_bundle))
-        .where(Source.deleted_at.is_(None), Material.deleted_at.is_(None))
+        .where(
+            Source.deleted_at.is_(None),
+            Material.deleted_at.is_(None),
+            Material.material_type == material_type,
+        )
     )
     if source_id:
         statement = statement.where(Material.source_id == source_id)
@@ -85,9 +96,11 @@ async def material_catalog(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
+    rows = (await session.execute(statement)).all()
     items: list[MaterialCatalogItem] = []
     for (
         material,
+        warnings,
         source_title,
         usage_status,
         revision,
@@ -96,10 +109,11 @@ async def material_catalog(
         media_type,
         cover_version,
         custom_id,
-    ) in (await session.execute(statement)).all():
+    ) in rows:
         items.append(
             MaterialCatalogItem(
-                **summary(material).model_dump(),
+                **summary(material, warnings or []).model_dump(),
+                type=cast(Literal["book"], material.material_type),
                 source_title=source_title,
                 cover_url=cover_url(
                     material,

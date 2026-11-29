@@ -1,9 +1,11 @@
-"""Immutable managed EPUB bundles and mutable reading positions."""
+"""Material identity, managed content, and mutable use state."""
 
 from datetime import datetime
+from typing import Literal
 
 from sqlalchemy import (
     JSON,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -23,9 +25,11 @@ from app.db import Base
 class Material(Base):
     __tablename__ = "materials"
     __table_args__ = (
+        CheckConstraint("material_type IN ('book', 'video')", name="ck_material_type"),
         Index(
             "uq_material_source_bytes",
             "source_id",
+            "material_type",
             "source_sha256",
             unique=True,
             sqlite_where=text("deleted_at IS NULL"),
@@ -33,6 +37,9 @@ class Material(Base):
     )
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     source_id: Mapped[str] = mapped_column(ForeignKey("sources.id"), nullable=False, index=True)
+    material_type: Mapped[Literal["book", "video"]] = mapped_column(
+        String(20), nullable=False, default="book", server_default="book"
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     title: Mapped[str] = mapped_column(Text, nullable=False)
     metadata_revision: Mapped[int] = mapped_column(
@@ -42,10 +49,54 @@ class Material(Base):
     version_id: Mapped[str] = mapped_column(String(26), nullable=False, unique=True)
     product_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     contract_version: Mapped[str] = mapped_column(String(64), nullable=False)
-    original_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
-    warnings: Mapped[list[str]] = mapped_column(JSON, nullable=False)
-    compiled_bundle: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EpubMaterial(Base):
+    """Immutable raw EPUB and the compiled reading bundle."""
+
+    __tablename__ = "epub_materials"
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), primary_key=True)
+    original_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    compiled_bundle: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    warnings: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+
+
+class TimedTextMaterial(Base):
+    """Immutable managed subtitle input and its compiled timeline."""
+
+    __tablename__ = "timed_text_materials"
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), primary_key=True)
+    raw_bundle: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    compiled_bundle: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    warnings: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class MediaFileBinding(Base):
+    """Optional local media file and independently editable sync settings."""
+
+    __tablename__ = "media_file_bindings"
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), primary_key=True)
+    media_path: Mapped[str] = mapped_column(Text, nullable=False)
+    media_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    probe_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    preferred_audio_stream: Mapped[int | None] = mapped_column(Integer)
+    sync_offset_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    binding_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MediaPlaybackPosition(Base):
+    """Mutable playback progress and display preferences for timed media."""
+
+    __tablename__ = "media_playback_positions"
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), primary_key=True)
+    position_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    playback_rate: Mapped[float] = mapped_column(Float, nullable=False)
+    display_prefs_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class ReadingPosition(Base):

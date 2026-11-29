@@ -23,10 +23,11 @@ def immutable_snapshot(database: Path) -> dict[str, list[tuple[Any, ...]]]:
         result = {
             "materials": connection.execute(
                 "SELECT id,source_id,source_sha256,version_id,product_sha256,contract_version,"
-                "original_bytes,warnings,compiled_bundle,created_at FROM materials"
+                "created_at FROM materials"
             ).fetchall()
         }
         for table in (
+            "epub_materials",
             "sources",
             "reading_positions",
             "chapter_reading_positions",

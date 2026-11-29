@@ -121,7 +121,7 @@ async def test_catalog_provenance_never_guesses_chapter(
         other = (await client.post("/api/sources", json={"title": "不可见材料"})).json()["id"]
         with sqlite3.connect(database) as connection:
             if damage == "bundle":
-                connection.execute("UPDATE materials SET compiled_bundle = ?", (b"broken",))
+                connection.execute("UPDATE epub_materials SET compiled_bundle = ?", (b"broken",))
             elif damage == "version":
                 connection.execute("UPDATE materials SET version_id = ?", ("0" * 26,))
             elif damage == "payload":
@@ -171,7 +171,9 @@ async def test_catalog_provenance_rechecks_deletion_after_decode(
                 if deleted == "rename":
                     connection.execute("UPDATE materials SET title = '并发改名'")
                 elif deleted == "product":
-                    connection.execute("UPDATE materials SET compiled_bundle = ?", (b"changed",))
+                    connection.execute(
+                        "UPDATE epub_materials SET compiled_bundle = ?", (b"changed",)
+                    )
                 else:
                     table, identity = {
                         "source": ("sources", source),

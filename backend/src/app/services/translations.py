@@ -8,7 +8,6 @@ from typing import Any, cast
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
 
 from app.config import load_settings
 from app.ids import new_ulid
@@ -135,11 +134,7 @@ async def model_for(session: AsyncSession, model_id: str) -> tuple[ProviderModel
 
 async def visible_task(session: AsyncSession, task: TranslationTask) -> Material:
     await require_source(session, task.source_id)
-    material = await session.scalar(
-        select(Material)
-        .options(defer(Material.compiled_bundle))
-        .where(Material.id == task.material_id)
-    )
+    material = await session.scalar(select(Material).where(Material.id == task.material_id))
     if material is None:
         raise HTTPException(404, "书籍不存在")
     if material.deleted_at is not None or task.reader_deleted_at is not None:
@@ -256,9 +251,7 @@ async def get_result(session: AsyncSession, result_id: str) -> TranslationResult
 async def history(
     session: AsyncSession, material_id: str, offset: int, limit: int, identity: str | None
 ) -> TranslationHistoryResponse:
-    material = await session.scalar(
-        select(Material).options(defer(Material.compiled_bundle)).where(Material.id == material_id)
-    )
+    material = await session.scalar(select(Material).where(Material.id == material_id))
     if material is None or material.deleted_at is not None:
         raise HTTPException(404, "书籍不存在")
     await require_source(session, material.source_id)
@@ -422,9 +415,7 @@ async def remove_reader_history(
 ) -> TranslationRemovalResponse:
     """Remove an exact reader target while preserving adopted snapshots and receipts."""
     await begin_write(session)
-    material = await session.scalar(
-        select(Material).options(defer(Material.compiled_bundle)).where(Material.id == material_id)
-    )
+    material = await session.scalar(select(Material).where(Material.id == material_id))
     if material is None or material.deleted_at is not None:
         raise HTTPException(404, "书籍不存在")
     await require_source(session, material.source_id)
@@ -680,9 +671,7 @@ async def revoke_tasks(
 async def delete_impact(
     session: AsyncSession, material_id: str, *, excluded_segment_ids: list[str] | None = None
 ) -> TranslationDeleteImpact:
-    material = await session.scalar(
-        select(Material).options(defer(Material.compiled_bundle)).where(Material.id == material_id)
-    )
+    material = await session.scalar(select(Material).where(Material.id == material_id))
     if material is None:
         raise HTTPException(404, "书籍不存在")
     await require_source(session, material.source_id)

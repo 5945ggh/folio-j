@@ -18,8 +18,7 @@ from app.services.material_provenance import (
     identity_sha256,
     validate_reference,
 )
-from app.services.material_segments import MaterialIdentity
-from app.services.materials import require_material
+from app.services.material_segments import EpubSnapshot, load_snapshot
 from app.services.sources import as_utc
 from app.translation_models import TranslationResult, TranslationTask
 from app.translation_schemas import MaterialChapterTranslation, MaterialChapterTranslations
@@ -90,7 +89,7 @@ def _visible_results(material_id: str) -> Select[str, str, str, str, str, dateti
 
 
 async def _chapter_candidates(
-    session: AsyncSession, identity: MaterialIdentity, chapter_id: str
+    session: AsyncSession, identity: EpubSnapshot, chapter_id: str
 ) -> list[Candidate]:
     # CASE protects each extraction independently of SQLite's WHERE evaluation order.
     payload = case((func.json_valid(TranslationTask.payload), TranslationTask.payload), else_="{}")
@@ -117,9 +116,7 @@ async def _recheck_candidates(
     return rows
 
 
-def decode_cursor(
-    after: str | None, identity: MaterialIdentity, chapter_id: str
-) -> Position | None:
+def decode_cursor(after: str | None, identity: EpubSnapshot, chapter_id: str) -> Position | None:
     if after is None:
         return None
     try:
@@ -143,7 +140,7 @@ def decode_cursor(
 
 
 def validate_candidates(
-    identity: MaterialIdentity, chapter_id: str, rows: list[Candidate]
+    identity: EpubSnapshot, chapter_id: str, rows: list[Candidate]
 ) -> dict[str, tuple[Validated | None, bool]]:
     try:
         book = decode_epub(identity.compiled_bundle)
@@ -214,7 +211,7 @@ async def list_chapter_translations(
     limit: int,
 ) -> MaterialChapterTranslations:
     try:
-        identity = MaterialIdentity.capture(await require_material(session, material_id))
+        identity = await load_snapshot(session, material_id)
         if identity.version_id != version_id:
             raise failure("stale_provenance", "原书版本不可用，请重新打开本书", 409)
         position = decode_cursor(after, identity, chapter_id)
@@ -225,7 +222,7 @@ async def list_chapter_translations(
         # SQLite's legacy SELECT mode does not begin a real transaction on its own.
         # Keep material identity and every visibility batch in one fresh read snapshot.
         await session.execute(text("BEGIN"))
-        current = MaterialIdentity.capture(await require_material(session, material_id))
+        current = await load_snapshot(session, material_id)
         if current != identity:
             raise failure("stale_provenance", "原书内容已变化，请重新打开本书", 409)
         visible = {

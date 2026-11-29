@@ -28,8 +28,7 @@ from app.services.material_provenance import (
     identity_sha256,
     validate_reference,
 )
-from app.services.material_segments import MaterialIdentity
-from app.services.materials import require_material
+from app.services.material_segments import EpubSnapshot, load_snapshot
 from app.services.reader_queries import selected_chapters
 from app.translation_models import TranslationResult, TranslationTask
 
@@ -47,7 +46,7 @@ class Candidate:
 
 
 async def candidates(
-    session: AsyncSession, identity: MaterialIdentity, kind: RecordSearchKind
+    session: AsyncSession, identity: EpubSnapshot, kind: RecordSearchKind
 ) -> list[Candidate]:
     if kind == "segment":
         rows = (
@@ -168,7 +167,7 @@ def _bookmark_position(book: CompiledBook, payload: str, version_id: str) -> Pos
 
 
 def scan_records(
-    identity: MaterialIdentity,
+    identity: EpubSnapshot,
     kind: RecordSearchKind,
     rows: list[Candidate],
     query: str,
@@ -277,7 +276,7 @@ async def search(
     chapter_ids: list[str] | None = None,
 ) -> MaterialRecordSearchResponse:
     try:
-        identity = MaterialIdentity.capture(await require_material(session, material_id))
+        identity = await load_snapshot(session, material_id)
         if identity.version_id != version_id:
             raise HTTPException(409, "原书版本已变化，请重新打开本书")
         rows = await candidates(session, identity, kind)
@@ -288,7 +287,7 @@ async def search(
         # raced with the scan must not leak stale text or resurrect an older result.
         await session.execute(text("BEGIN"))
         session.expire_all()
-        current = MaterialIdentity.capture(await require_material(session, material_id))
+        current = await load_snapshot(session, material_id)
         if current != identity:
             raise HTTPException(409, "原书版本已变化，请重新打开本书")
         fresh = await candidates(session, identity, kind)

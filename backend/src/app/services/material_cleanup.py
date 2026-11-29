@@ -1,4 +1,4 @@
-"""Discard managed reading assets while retaining material and learning identities."""
+"""Discard managed material assets while retaining material and learning identities."""
 
 from datetime import datetime
 
@@ -7,13 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.material_models import (
     ChapterReadingPosition,
+    EpubMaterial,
     Material,
     MaterialCover,
     MaterialCustomCover,
     MaterialReadingsCurrent,
     MaterialReadingsGeneration,
     MaterialUsage,
+    MediaFileBinding,
+    MediaPlaybackPosition,
     ReadingPosition,
+    TimedTextMaterial,
 )
 
 
@@ -24,15 +28,14 @@ async def clear_material_assets(
     await session.execute(
         update(Material)
         .where(Material.id.in_(material_ids))
-        .values(
-            deleted_at=func.coalesce(Material.deleted_at, deleted),
-            original_bytes=b"",
-            compiled_bundle=b"",
-            warnings=[],
-        )
+        .values(deleted_at=func.coalesce(Material.deleted_at, deleted))
     )
     # Include old tombstones with retained assets; remove pointers before generations.
     for asset in (
+        EpubMaterial,
+        TimedTextMaterial,
+        MediaFileBinding,
+        MediaPlaybackPosition,
         ReadingPosition,
         ChapterReadingPosition,
         MaterialUsage,

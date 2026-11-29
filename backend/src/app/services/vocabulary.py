@@ -4,10 +4,6 @@ import asyncio
 
 from fastapi import HTTPException
 
-from app.epub_schemas import CompiledBook
-from app.epub_storage import decode as decode_epub
-from app.nlp.assets import decode
-from app.nlp.contracts import DecodedReadings, TextResource
 from app.nlp.vocabulary import (
     VOCABULARY_RULE_VERSION,
     VocabularyOccurrence,
@@ -17,12 +13,13 @@ from app.nlp.vocabulary import (
     compute_vocabulary,
     normalize_query,
 )
-from app.services.epub_readings import text_resources
+from app.services.material_text import EpubNavigationTarget, MaterialText, TextSpan
 from app.services.statistics import (
     SessionFactory,
     StatisticsInput,
-    load_bundle,
+    decode_analysis,
     load_payload,
+    load_text,
     resolve_input,
     verify_input,
 )
@@ -35,19 +32,8 @@ from app.vocabulary_schemas import (
 )
 
 
-def _decode(
-    bundle: bytes, payload: bytes, configuration: str
-) -> tuple[CompiledBook, list[TextResource], DecodedReadings]:
-    book = decode_epub(bundle)
-    inputs = text_resources(book)
-    decoded = decode(payload, inputs)
-    if decoded.configuration != configuration:
-        raise ValueError("分词配置与资产不一致")
-    return book, inputs, decoded
-
-
 def _vocabulary_result(
-    bundle: bytes,
+    text: MaterialText,
     payload: bytes,
     configuration: str,
     query: str,
@@ -56,7 +42,8 @@ def _vocabulary_result(
     offset: int,
     limit: int,
 ) -> bytes:
-    _, inputs, decoded = _decode(bundle, payload, configuration)
+    inputs = text.text_resources()
+    decoded = decode_analysis(payload, inputs, configuration)
     return (
         compute_vocabulary(
             inputs, decoded, query=query, pos=pos, sort=sort, offset=offset, limit=limit
@@ -66,48 +53,21 @@ def _vocabulary_result(
     )
 
 
-def _location(book: CompiledBook, item: VocabularyOccurrence) -> MaterialVocabularyOccurrence:
-    # Counts use resource identity. Repeated spine presentations therefore map
-    # each token to the first chapter containing its complete contiguous range.
-    for chapter in book.chapters:
-        for index, part in enumerate(chapter.parts):
-            if part.resource_id != item.resource_id or not part.start <= item.start < part.end:
-                continue
-            end = part.end
-            for following_index in range(index + 1, len(chapter.parts)):
-                following = chapter.parts[following_index]
-                if (
-                    following.resource_id != part.resource_id
-                    or following.spine_index != part.spine_index
-                    or following.start != end
-                    or end >= item.end
-                ):
-                    break
-                end = following.end
-            if end >= item.end:
-                return MaterialVocabularyOccurrence(
-                    chapter_id=chapter.id,
-                    chapter_title=chapter.title,
-                    part_index=index,
-                    spine_index=part.spine_index,
-                    resource_id=item.resource_id,
-                    text_sha256=item.text_sha256,
-                    start=item.start,
-                    end=item.end,
-                    before=item.before,
-                    match=item.surface,
-                    after=item.after,
-                    reading=item.reading,
-                    parts_of_speech=item.parts_of_speech,
-                    is_oov=item.is_oov,
-                )
-    # Extractable source can straddle a chapter boundary or lack a presentation.
-    # Keep the occurrence and count, while withholding an unverifiable jump.
+def _location(text: MaterialText, item: VocabularyOccurrence) -> MaterialVocabularyOccurrence:
+    span = TextSpan(item.resource_id, item.text_sha256, item.start, item.end)
+    target = next(
+        (
+            target
+            for target in text.navigation_targets(span)
+            if isinstance(target, EpubNavigationTarget)
+        ),
+        None,
+    )
     return MaterialVocabularyOccurrence(
-        chapter_id=None,
-        chapter_title=None,
-        part_index=None,
-        spine_index=None,
+        chapter_id=target.chapter_id if target else None,
+        chapter_title=target.chapter_title if target else None,
+        part_index=target.part_index if target else None,
+        spine_index=target.spine_index if target else None,
         resource_id=item.resource_id,
         text_sha256=item.text_sha256,
         start=item.start,
@@ -122,7 +82,7 @@ def _location(book: CompiledBook, item: VocabularyOccurrence) -> MaterialVocabul
 
 
 def _occurrences_result(
-    bundle: bytes,
+    text: MaterialText,
     payload: bytes,
     configuration: str,
     word: str,
@@ -130,7 +90,8 @@ def _occurrences_result(
     offset: int,
     limit: int,
 ) -> bytes:
-    book, inputs, decoded = _decode(bundle, payload, configuration)
+    inputs = text.text_resources()
+    decoded = decode_analysis(payload, inputs, configuration)
     page = compute_occurrences(inputs, decoded, word, pos=pos, offset=offset, limit=limit)
     return (
         MaterialVocabularyOccurrencesPage(
@@ -139,7 +100,7 @@ def _occurrences_result(
             total=page.total,
             offset=offset,
             limit=limit,
-            items=tuple(_location(book, item) for item in page.items),
+            items=tuple(_location(text, item) for item in page.items),
         )
         .model_dump_json()
         .encode()
@@ -155,13 +116,13 @@ async def _vocabulary(
     offset: int,
     limit: int,
 ) -> bytes:
-    bundle = await load_bundle(factory, identity)
-    payload = await load_payload(factory, identity)
     assert identity.configuration is not None
     try:
+        text = await load_text(factory, identity)
+        payload = await load_payload(factory, identity)
         return await asyncio.to_thread(
             _vocabulary_result,
-            bundle,
+            text,
             payload,
             identity.configuration,
             query,
@@ -182,12 +143,12 @@ async def _occurrences(
     offset: int,
     limit: int,
 ) -> bytes:
-    bundle = await load_bundle(factory, identity)
-    payload = await load_payload(factory, identity)
     assert identity.configuration is not None
     try:
+        text = await load_text(factory, identity)
+        payload = await load_payload(factory, identity)
         return await asyncio.to_thread(
-            _occurrences_result, bundle, payload, identity.configuration, word, pos, offset, limit
+            _occurrences_result, text, payload, identity.configuration, word, pos, offset, limit
         )
     except ValueError as exc:
         raise HTTPException(503, "词汇在原文中的位置加载失败，请重试") from exc

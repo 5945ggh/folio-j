@@ -21,8 +21,9 @@ from alembic.script import ScriptDirectory
 from alembic.util.exc import CommandError
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import timed_text_storage
 from app.config import load_settings
-from app.epub_storage import decode
+from app.epub_storage import decode as decode_epub
 from app.platform_io import (
     FileLockError,
     chmod_posix,
@@ -42,6 +43,7 @@ from app.services.dictionary_store import (
 )
 
 FIRST_SUPPORTED_REVISION = "0004_translation_reader_removal"
+LEGACY_MATERIAL_REVISIONS = {FIRST_SUPPORTED_REVISION, "0005_anki_settings"}
 COMPONENTS = {
     "credentials": ("credentials", ".secrets"),
     "dictionary_index": ("dictionary.sqlite3", ".dictionary.sqlite3"),
@@ -167,6 +169,90 @@ def _supported_revisions() -> set[str]:
         raise BackupError("无法读取应用支持的数据库版本") from exc
 
 
+def _check_epub(
+    contract: str, payload: object, product_digest: str, original: object, source_digest: str
+) -> None:
+    if contract != "epub-reading-v2":
+        raise BackupError("此应用版本无法处理数据库文件中的书籍数据，请使用与数据匹配的应用版本")
+    if not isinstance(payload, bytes) or not isinstance(original, bytes):
+        raise BackupError("数据库文件中的书籍缺少有效的托管资源")
+    try:
+        book = decode_epub(payload)
+    except ValueError as exc:
+        raise BackupError("无法读取数据库文件中的书籍阅读数据") from exc
+    if book.contract != contract or book.product_sha256 != product_digest:
+        raise BackupError("数据库文件中的书籍阅读数据未通过完整性检查")
+    if hashlib.sha256(original).hexdigest() != source_digest:
+        raise BackupError("数据库文件中的 EPUB 原文件未通过完整性检查")
+
+
+def _check_timed_text(
+    contract: str,
+    payload: object,
+    product_digest: str,
+    original: object,
+    source_digest: str,
+    duration_ms: object,
+) -> None:
+    if contract != timed_text_storage.CONTRACT:
+        raise BackupError("此应用版本无法处理数据库文件中的字幕数据，请使用与数据匹配的应用版本")
+    if not isinstance(payload, bytes) or not isinstance(original, bytes) or not original:
+        raise BackupError("数据库文件中的视频缺少有效的托管字幕")
+    if hashlib.sha256(original).hexdigest() != source_digest:
+        raise BackupError("数据库文件中的字幕原始数据未通过完整性检查")
+
+    try:
+        if not isinstance(duration_ms, int):
+            raise ValueError("字幕时长无效")
+        timed_text_storage.decode(payload, product_sha256=product_digest, duration_ms=duration_ms)
+    except ValueError as exc:
+        raise BackupError("数据库文件中的字幕数据未通过完整性检查") from exc
+
+
+def _check_materials(connection: sqlite3.Connection, revision: str) -> None:
+    if revision in LEGACY_MATERIAL_REVISIONS:
+        for contract, payload, product_digest, original, source_digest in connection.execute(
+            "SELECT contract_version, compiled_bundle, product_sha256, original_bytes, "
+            "source_sha256 FROM materials WHERE deleted_at IS NULL"
+        ):
+            _check_epub(contract, payload, product_digest, original, source_digest)
+            del payload, original
+        return
+
+    for (
+        material_type,
+        contract,
+        product_digest,
+        source_digest,
+        epub_original,
+        epub_compiled,
+        subtitle_original,
+        subtitle_compiled,
+        duration_ms,
+    ) in connection.execute(
+        "SELECT m.material_type, m.contract_version, m.product_sha256, m.source_sha256, "
+        "e.original_bytes, e.compiled_bundle, t.raw_bundle, t.compiled_bundle, t.duration_ms "
+        "FROM materials m "
+        "LEFT JOIN epub_materials e ON e.material_id = m.id "
+        "LEFT JOIN timed_text_materials t ON t.material_id = m.id "
+        "WHERE m.deleted_at IS NULL"
+    ):
+        if material_type == "book" and subtitle_compiled is None:
+            _check_epub(contract, epub_compiled, product_digest, epub_original, source_digest)
+        elif material_type == "video" and epub_compiled is None:
+            _check_timed_text(
+                contract,
+                subtitle_compiled,
+                product_digest,
+                subtitle_original,
+                source_digest,
+                duration_ms,
+            )
+        else:
+            raise BackupError("数据库文件中的材料类型与托管资源不匹配")
+        del epub_original, epub_compiled, subtitle_original, subtitle_compiled
+
+
 def _check_database(path: Path, credentials: Path, expected_revision: str | None = None) -> str:
     with closing(_connect(path)) as connection:
         _check_sqlite(connection)
@@ -176,24 +262,7 @@ def _check_database(path: Path, credentials: Path, expected_revision: str | None
         revision = str(versions[0][0])
         if expected_revision is not None and revision != expected_revision:
             raise BackupError("数据库文件的版本与备份清单不一致")
-        for contract, payload, product_sha256, original, source_sha256 in connection.execute(
-            "SELECT contract_version, compiled_bundle, product_sha256, original_bytes, "
-            "source_sha256 FROM materials "
-            "WHERE deleted_at IS NULL"
-        ):
-            if contract != "epub-reading-v2":
-                raise BackupError(
-                    "此应用版本无法处理数据库文件中的书籍数据，请使用与数据匹配的应用版本"
-                )
-            try:
-                book = decode(payload)
-            except ValueError as exc:
-                raise BackupError("无法读取数据库文件中的书籍阅读数据") from exc
-            if book.contract != contract or book.product_sha256 != product_sha256:
-                raise BackupError("数据库文件中的书籍阅读数据未通过完整性检查")
-            if hashlib.sha256(original).hexdigest() != source_sha256:
-                raise BackupError("数据库文件中的 EPUB 原文件未通过完整性检查")
-            del book, payload, original
+        _check_materials(connection, revision)
         queries = [
             f"SELECT DISTINCT credential_ref FROM {table} WHERE credential_ref IS NOT NULL"
             for table in ("providers", "runs", "chat_jobs")

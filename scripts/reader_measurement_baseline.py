@@ -7,6 +7,8 @@ chapter_progress and transaction/time helpers are shared with the application;
 the measured query/control/scan flows below remain frozen at the named revision.
 The local import in the original get_readings is removed to bind these frozen
 bundle/require_material functions instead of production implementations.
+The material query joins the current EPUB table to match the schema while
+preserving the original projection of the compiled BLOB on each lookup.
 """
 
 import asyncio
@@ -14,17 +16,18 @@ import base64
 import binascii
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from html.parser import HTMLParser
 
 from fastapi import HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
 
 from app.epub_schemas import ChapterPart, CompiledBook, CompiledChapter
 from app.epub_storage import decode as decode_epub
 from app.material_models import (
     ChapterReadingPosition,
+    EpubMaterial,
     Material,
     MaterialReadingsCurrent,
     MaterialReadingsGeneration,
@@ -45,28 +48,33 @@ from app.services.sources import begin_write, utc_now
 BASELINE_REVISION = "7747434d1a3622a65c583efa1eec4f7f4df5c7a2"
 
 
-def bundle(material: Material) -> CompiledBook:
+@dataclass(frozen=True)
+class MaterialSnapshot:
+    id: str
+    version_id: str
+    compiled_bundle: bytes
+
+
+def bundle(material: MaterialSnapshot) -> CompiledBook:
     return decode_epub(material.compiled_bundle)
 
 
-async def require_material(
-    session: AsyncSession, material_id: str, *, with_bundle: bool = True
-) -> Material:
+async def require_material(session: AsyncSession, material_id: str) -> MaterialSnapshot:
     statement = (
-        select(Material)
+        select(Material, EpubMaterial.compiled_bundle, EpubMaterial.warnings)
         .join(Source, Material.source_id == Source.id)
+        .join(EpubMaterial, Material.id == EpubMaterial.material_id)
         .where(
             Material.id == material_id,
             Material.deleted_at.is_(None),
             Source.deleted_at.is_(None),
         )
     )
-    if not with_bundle:
-        statement = statement.options(defer(Material.compiled_bundle))
-    material = await session.scalar(statement)
-    if material is None:
+    row = (await session.execute(statement)).one_or_none()
+    if row is None:
         raise HTTPException(404, "材料不存在")
-    return material
+    material, compiled, _ = row
+    return MaterialSnapshot(material.id, material.version_id, compiled)
 
 
 async def save_position(
@@ -138,7 +146,9 @@ async def save_position(
         raise
 
 
-async def current(session: AsyncSession, material: Material) -> MaterialReadingsGeneration | None:
+async def current(
+    session: AsyncSession, material: MaterialSnapshot
+) -> MaterialReadingsGeneration | None:
     asset = await session.scalar(
         select(MaterialReadingsGeneration)
         .join(
@@ -189,7 +199,7 @@ async def get_readings(
     )
 
 
-async def _material(session: AsyncSession, material_id: str, version_id: str) -> Material:
+async def _material(session: AsyncSession, material_id: str, version_id: str) -> MaterialSnapshot:
     material = await require_material(session, material_id)
     if material.version_id != version_id:
         raise HTTPException(409, "材料版本已变更，请重新打开")
@@ -236,7 +246,7 @@ def _images(
                 yield chapter, index, part, image_id, alt, source
 
 
-def _content(material: Material, ordinal: int) -> tuple[bytes, str]:
+def _content(material: MaterialSnapshot, ordinal: int) -> tuple[bytes, str]:
     for index, (_, _, _, _, _, source) in enumerate(_images(bundle(material))):
         if index != ordinal:
             continue

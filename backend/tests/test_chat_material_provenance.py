@@ -147,7 +147,7 @@ async def test_unavailable_origin_keeps_status_without_unverified_location(
                 )
             elif change == "bundle":
                 connection.execute(
-                    "UPDATE materials SET compiled_bundle=? WHERE id=?",
+                    "UPDATE epub_materials SET compiled_bundle=? WHERE material_id=?",
                     (b"broken", seed["material"]["id"]),
                 )
             else:

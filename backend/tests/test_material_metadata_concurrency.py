@@ -13,8 +13,7 @@ from support_covers import PNG, cover_input, import_book, jpeg_fixture
 from support_epub import compiled
 
 from app.epub_schemas import CompiledBook
-from app.material_models import Material
-from app.services import material_metadata
+from app.services.material_content import EpubContent
 
 
 @contextmanager
@@ -22,15 +21,15 @@ def paused_first_decode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Generator[tuple[threading.Event, threading.Event], None, None]:
     entered, release = threading.Event(), threading.Event()
-    original = material_metadata.bundle
+    original = EpubContent.book
 
-    def pause(material: Material) -> CompiledBook:
+    def pause(material: EpubContent) -> CompiledBook:
         if not entered.is_set():
             entered.set()
             assert release.wait(10), "test did not release bundle decoding"
         return original(material)
 
-    monkeypatch.setattr(material_metadata, "bundle", pause)
+    monkeypatch.setattr(EpubContent, "book", pause)
     try:
         yield entered, release
     finally:
@@ -175,7 +174,15 @@ async def test_metadata_visibility_is_rechecked_after_decode(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "field", ["source_id", "source_sha256", "version_id", "product_sha256", "contract_version"]
+    "field",
+    [
+        "source_id",
+        "source_sha256",
+        "version_id",
+        "product_sha256",
+        "contract_version",
+        "material_type",
+    ],
 )
 async def test_metadata_rejects_changed_immutable_identity_after_decode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
@@ -193,7 +200,14 @@ async def test_metadata_rejects_changed_immutable_identity_after_decode(
                 connection.execute("PRAGMA foreign_keys=ON")
                 connection.execute(
                     f"UPDATE materials SET {field}=? WHERE id=?",
-                    (other if field == "source_id" else "changed", url.rsplit("/", 1)[1]),
+                    (
+                        other
+                        if field == "source_id"
+                        else "video"
+                        if field == "material_type"
+                        else "changed",
+                        url.rsplit("/", 1)[1],
+                    ),
                 )
 
         with paused_first_decode(monkeypatch) as (entered, release):

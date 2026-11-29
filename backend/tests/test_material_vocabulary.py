@@ -6,11 +6,13 @@ import json
 import sqlite3
 import threading
 import zlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 from support_api import chat_client
 from support_epub import compiled
 from support_statistics import characters, seed, source, vocabulary_sample
@@ -19,7 +21,10 @@ from app.epub_schemas import CompiledBook
 from app.nlp.contracts import DecodedReadings, TextResource
 from app.nlp.tokenization import GeneratedReadings
 from app.nlp.vocabulary import VocabularySort
-from app.services import vocabulary
+from app.services import statistics, vocabulary
+from app.services.epub_readings import EpubMaterialText
+from app.services.material_content import MaterialIdentity
+from app.services.material_text import MaterialText, NavigationTarget, TextSpan
 
 
 def fixture_book(empty: bool = False) -> tuple[CompiledBook, DecodedReadings]:
@@ -102,6 +107,78 @@ def saved_reading_state(database: Path) -> list[tuple[str, list[tuple[Any, ...]]
         ]
 
 
+def test_epub_material_text_retains_order_and_verifies_span_identity() -> None:
+    book, _ = fixture_book()
+    text = EpubMaterialText(book)
+    source = book.resources[0]
+    resource = TextResource(source.id, source.text, source.text_sha256)
+    assert tuple(text.text_resources()) == (resource, resource)
+    span = TextSpan(resource.resource_id, resource.text_sha256, 4, 7)
+    assert [
+        (target.chapter_id, target.part_index, target.spine_index)
+        for target in text.navigation_targets(span)
+    ] == [("c1", 0, 0), ("repeated-chapter", 0, 1)]
+    assert list(text.navigation_targets(TextSpan("wrong", resource.text_sha256, 4, 7))) == []
+    assert list(text.navigation_targets(TextSpan(resource.resource_id, "wrong", 4, 7))) == []
+    empty = TextSpan(resource.resource_id, resource.text_sha256, 4, 4)
+    assert list(text.navigation_targets(empty)) == []
+
+
+@pytest.mark.asyncio
+async def test_text_learning_accepts_navigation_without_epub_coordinates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_fixture(monkeypatch)
+    resources, _ = vocabulary_sample()
+    resource = resources[0]
+    projected: list[TextSpan] = []
+
+    @dataclass(frozen=True)
+    class SyntheticTarget:
+        offset: int
+        kind: str = "synthetic"
+
+    class SyntheticText:
+        def text_resources(self) -> Sequence[TextResource]:
+            return (resource, resource)
+
+        def navigation_targets(self, span: TextSpan) -> Iterator[NavigationTarget]:
+            projected.append(span)
+            yield SyntheticTarget(span.start)
+
+    class SyntheticContent:
+        def material_text(self) -> MaterialText:
+            return SyntheticText()
+
+    async def load(_session: AsyncSession, _identity: MaterialIdentity) -> SyntheticContent:
+        return SyntheticContent()
+
+    async with chat_client(tmp_path / "synthetic-text.db") as (client, _app):
+        _, material = await seed(client)
+        monkeypatch.setattr(statistics, "load_material_content", load)
+        base = f"/api/materials/{material['id']}"
+        params = {"version_id": material["version_id"]}
+        stats = await client.get(base + "/statistics", params=params)
+        assert stats.status_code == 200, stats.text
+        assert stats.json()["text"]["character_count"] == len(resource.text)
+        assert stats.json()["lexical"]["counted_token_count"] == 7
+        words = await client.get(base + "/vocabulary", params=params)
+        assert words.status_code == 200, words.text
+        assert words.json()["total"] == 4
+        occurrences = await client.get(
+            base + "/vocabulary/occurrences",
+            params={**params, "generation_id": words.json()["generation_id"], "word": "猫"},
+        )
+        assert occurrences.status_code == 200, occurrences.text
+        items = occurrences.json()["items"]
+        assert [item["match"] for item in items] == ["猫", "猫"]
+        assert projected == [
+            TextSpan(resource.resource_id, resource.text_sha256, item["start"], item["end"])
+            for item in items
+        ]
+        assert all(item["chapter_id"] is None and item["spine_index"] is None for item in items)
+
+
 @pytest.mark.asyncio
 async def test_saved_vocabulary_and_occurrences_are_read_only_and_navigable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -166,7 +243,9 @@ async def test_saved_vocabulary_and_occurrences_are_read_only_and_navigable(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("presentation", ["cross-chapter", "same-chapter-parts", "later-repeat"])
+@pytest.mark.parametrize(
+    "presentation", ["cross-chapter", "cross-spine", "same-chapter-parts", "later-repeat"]
+)
 async def test_occurrence_jump_requires_a_complete_contiguous_presentation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, presentation: str
 ) -> None:
@@ -180,6 +259,9 @@ async def test_occurrence_jump_requires_a_complete_contiguous_presentation(
             first.model_copy(update={"parts": [left]}),
             first.model_copy(update={"id": "second", "parts": [right]}),
         ]
+    elif presentation == "cross-spine":
+        other_spine = right.model_copy(update={"spine_index": 1})
+        book.chapters[:] = [first.model_copy(update={"parts": [left, other_spine]})]
     elif presentation == "same-chapter-parts":
         book.chapters[:] = [first.model_copy(update={"parts": [left, right]})]
     else:
@@ -203,7 +285,7 @@ async def test_occurrence_jump_requires_a_complete_contiguous_presentation(
         assert result["total"] == 2
         crossing = result["items"][0]
         assert crossing["match"] == "生きた" and (crossing["start"], crossing["end"]) == (4, 7)
-        if presentation == "cross-chapter":
+        if presentation in {"cross-chapter", "cross-spine"}:
             assert all(
                 crossing[field] is None
                 for field in (
@@ -351,7 +433,7 @@ async def test_inflight_list_and_expanded_occurrences_keep_the_same_generation(
     calls = 0
 
     def delayed(
-        bundle: bytes,
+        text: MaterialText,
         payload: bytes,
         configuration: str,
         query: str,
@@ -365,7 +447,7 @@ async def test_inflight_list_and_expanded_occurrences_keep_the_same_generation(
         if calls == 1:
             started.set()
             assert release.wait(5)
-        return original(bundle, payload, configuration, query, pos, sort, offset, limit)
+        return original(text, payload, configuration, query, pos, sort, offset, limit)
 
     async with chat_client(database) as (client, _app):
         _, material = await seed(client)

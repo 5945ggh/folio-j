@@ -7,7 +7,9 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import zlib
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -17,6 +19,7 @@ from alembic.config import Config
 from support_api import accept, chat_client, seed_chat
 from support_dictionary_store import archive, chunks, record, seed_legacy
 from support_epub import publication
+from support_material_assets import seed_video_material
 from support_paths import symlink_or_skip
 
 from alembic import command
@@ -29,7 +32,9 @@ from app.backup import (
     create_backup,
     restore_backup,
 )
+from app.epub_storage import encode
 from app.services.dictionary_store import DictionaryStore
+from app.services.epub import compile_epub_bytes
 from app.services.settings import read_credential
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -199,9 +204,13 @@ async def test_cli_roundtrip_preserves_epub_bookmark_dictionary_credentials_and_
         )
         assert preset.status_code == 201, preset.text
         job = await accept(client, seed)
+    media = tmp_path / "missing-original.mp4"
+    video_id = seed_video_material(database, seed["source"]["id"], media)
     before = _rows(database)
     assert before["runs"] == []
     assert before["material_bookmarks"]
+    assert before["timed_text_materials"][0][0] == video_id
+    assert not media.exists()
     with sqlite3.connect(database) as connection:
         credential_ref = connection.execute("SELECT credential_ref FROM providers").fetchone()
         anki_ref = connection.execute(
@@ -221,6 +230,7 @@ async def test_cli_roundtrip_preserves_epub_bookmark_dictionary_credentials_and_
         "dictionary_library": True,
     }
     assert "app.db" in manifest["files"]
+    assert media.name not in (backup / "manifest.json").read_text(encoding="utf-8")
     for name, expected in manifest["files"].items():
         raw = (backup / name).read_bytes()
         assert len(raw) == expected["size"]
@@ -247,6 +257,137 @@ async def test_cli_roundtrip_preserves_epub_bookmark_dictionary_credentials_and_
         assert lookup.json()["matches"]
         assert (await client.get(f"/api/jobs/{job['id']}")).status_code == 200
     assert _rows(restored)["runs"] == []
+
+
+def test_cli_restores_0005_package_with_legacy_epub_before_migrating(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backup_cli: Cli
+) -> None:
+    database = tmp_path / "legacy.db"
+    monkeypatch.setenv("FOLIO_J_DATABASE_PATH", str(database))
+    config = Config()
+    config.set_main_option("script_location", str(ROOT / "backend/alembic"))
+    command.upgrade(config, "0005_anki_settings")
+    raw = publication(tmp_path)
+    book = compile_epub_bytes(raw)
+    compiled = encode(book)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO sources (id,title,description,note,created_at,updated_at) "
+            "VALUES ('legacy-source','旧书来源','','','2026-01-01','2026-01-01')"
+        )
+        connection.execute(
+            "INSERT INTO materials (id,source_id,title,source_sha256,version_id,product_sha256,"
+            "contract_version,original_bytes,warnings,compiled_bundle,created_at) "
+            "VALUES ('legacy-book','legacy-source','旧书',?,'legacy-version',"
+            "?,?,?,?,?,'2026-01-01')",
+            (
+                hashlib.sha256(raw).hexdigest(),
+                book.product_sha256,
+                book.contract,
+                raw,
+                json.dumps(book.warnings),
+                compiled,
+            ),
+        )
+    before = _rows(database)
+    backup = tmp_path / "legacy-backup"
+    restored = tmp_path / "legacy-restored"
+    _success(backup_cli("create", backup))
+    _success(backup_cli("restore", backup, restored))
+    restored_database = restored / "app.db"
+    assert before["alembic_version"] == [("0005_anki_settings",)]
+    assert _rows(restored_database) == before
+
+    monkeypatch.setenv("FOLIO_J_DATABASE_PATH", str(restored_database))
+    command.upgrade(config, "head")
+    after = _rows(restored_database)
+    assert after["epub_materials"] == [("legacy-book", raw, compiled, json.dumps(book.warnings))]
+    assert after["alembic_version"] == [("0006_multimodal_materials",)]
+    assert _rows(database) == before
+
+
+@pytest.mark.parametrize(
+    "damage",
+    (
+        "missing_bundle",
+        "source_digest",
+        "product_digest",
+        "manifest_revision",
+        "contract",
+        "payload_contract",
+        "trailing_stream",
+        "cue_shape",
+        "duplicate_cue",
+        "text_nfc",
+        "duration",
+    ),
+)
+def test_restore_validates_timed_text_beyond_database_file_digest(
+    tmp_path: Path, database: Path, damage: str
+) -> None:
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO sources (id,title,description,note,created_at,updated_at) "
+            "VALUES ('video-source','合成来源','','','2026-01-01','2026-01-01')"
+        )
+    seed_video_material(database, "video-source", tmp_path / "unavailable.mp4")
+    backup = create_backup(tmp_path / "backup", database)
+    manifest_path = backup / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    payload_file = backup / "app.db"
+    with closing(sqlite3.connect(payload_file)) as connection, connection:
+        if damage == "missing_bundle":
+            connection.execute("DELETE FROM timed_text_materials")
+        elif damage == "source_digest":
+            connection.execute("UPDATE timed_text_materials SET raw_bundle=X'0001'")
+        elif damage == "product_digest":
+            connection.execute("UPDATE materials SET product_sha256=?", ("0" * 64,))
+        elif damage == "manifest_revision":
+            manifest["database"]["revision"] = "0005_anki_settings"
+        elif damage == "contract":
+            connection.execute("UPDATE materials SET contract_version='timed-text-v99'")
+        elif damage == "duration":
+            connection.execute("UPDATE timed_text_materials SET duration_ms=899")
+        elif damage == "trailing_stream":
+            (compiled,) = connection.execute(
+                "SELECT compiled_bundle FROM timed_text_materials"
+            ).fetchone()
+            connection.execute(
+                "UPDATE timed_text_materials SET compiled_bundle=?",
+                (compiled + zlib.compress(b"{}"),),
+            )
+        else:
+            (compiled,) = connection.execute(
+                "SELECT compiled_bundle FROM timed_text_materials"
+            ).fetchone()
+            contents = json.loads(zlib.decompress(compiled))
+            if damage == "payload_contract":
+                contents["contract"] = "timed-text-v99"
+            elif damage == "cue_shape":
+                del contents["primary_cues"][0]["start_ms"]
+            elif damage == "duplicate_cue":
+                contents["primary_cues"].append(contents["primary_cues"][0].copy())
+            elif damage == "text_nfc":
+                contents["primary_cues"][0]["text"] = "か\u3099"
+            product = json.dumps(contents, ensure_ascii=False).encode()
+            connection.execute(
+                "UPDATE timed_text_materials SET compiled_bundle=?", (zlib.compress(product),)
+            )
+            connection.execute(
+                "UPDATE materials SET product_sha256=?", (hashlib.sha256(product).hexdigest(),)
+            )
+    payload = payload_file.read_bytes()
+    manifest["files"]["app.db"] = {
+        "size": len(payload),
+        "sha256": hashlib.sha256(payload).hexdigest(),
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    target = tmp_path / "invalid"
+    expected = "版本与备份清单" if damage == "manifest_revision" else "字幕"
+    with pytest.raises(BackupError, match=expected):
+        restore_backup(backup, target)
+    assert not target.exists()
 
 
 def test_cli_accepts_0004_backup_and_rejects_missing_anki_credential(
@@ -596,14 +737,14 @@ async def test_cli_does_not_revive_committed_dictionary_deletion_with_retained_c
 def test_cli_backup_protocol_survives_a_normal_forward_schema_migration(
     tmp_path: Path, database: Path, backup_cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    baseline = "0005_anki_settings"
-    successor = "0006_test_backup_upgrade"
+    baseline = "0006_multimodal_materials"
+    successor = "0007_test_backup_upgrade"
     installation = tmp_path / "new-installation"
     migrations = installation / "backend/alembic"
     shutil.copytree(
         ROOT / "backend/alembic", migrations, ignore=shutil.ignore_patterns("__pycache__")
     )
-    (migrations / "versions/0006_test_backup_upgrade.py").write_text(
+    (migrations / "versions" / f"{successor}.py").write_text(
         "from alembic import op\n"
         "import sqlalchemy as sa\n"
         f"revision = {successor!r}\n"

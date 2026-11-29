@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app import epub_storage
 from app.db import Base, create_engine
-from app.material_models import Material
 from app.material_schemas import ReadingPositionUpdate
 from app.nlp import assets
 from app.services.epub_readings import text_resources
@@ -75,7 +74,8 @@ async def test_measurement_decoders_count_threads_and_restore_imported_aliases()
     try:
         with measurement.instrument_decoders():
             await asyncio.to_thread(alias.decode, compiled)
-            await asyncio.to_thread(measurement.baseline.bundle, Material(compiled_bundle=compiled))
+            snapshot = measurement.baseline.MaterialSnapshot("test", "version", compiled)
+            await asyncio.to_thread(measurement.baseline.bundle, snapshot)
             await asyncio.to_thread(assets.decode, generated.payload, text_resources(book))
         assert probe.epub_decodes == 2
         assert probe.readings_decodes == 1
@@ -127,7 +127,9 @@ async def test_frozen_baseline_runs_all_three_flows_and_keeps_historical_blob_co
     ) -> None:
         nonlocal compiled_reads
         projection = statement.lower().split("from", 1)[0]
-        compiled_reads += int("select" in projection and "materials.compiled_bundle" in projection)
+        compiled_reads += int(
+            "select" in projection and "epub_materials.compiled_bundle" in projection
+        )
 
     try:
         async with engine.begin() as connection:

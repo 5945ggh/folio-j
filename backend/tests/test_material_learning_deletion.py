@@ -103,7 +103,8 @@ async def test_selected_book_deletes_exact_learning_scope_and_retries(
             )
             # Deletion and impact use only immutable IDs, never decompress the book.
             connection.execute(
-                "UPDATE materials SET compiled_bundle=X'0000' WHERE id=?", (material["id"],)
+                "UPDATE epub_materials SET compiled_bundle=X'0000' WHERE material_id=?",
+                (material["id"],),
             )
         immutable = table_snapshot(
             database, ("analysis_revisions", "analysis_sections", "segment_material_provenance")
@@ -124,8 +125,9 @@ async def test_selected_book_deletes_exact_learning_scope_and_retries(
         # Changes after preview belong to the actual commit, without another confirmation.
         with sqlite3.connect(database) as connection:
             connection.execute(
-                "UPDATE materials SET compiled_bundle="
-                "(SELECT compiled_bundle FROM materials WHERE id=?) WHERE id=?",
+                "UPDATE epub_materials SET compiled_bundle="
+                "(SELECT compiled_bundle FROM epub_materials WHERE material_id=?) "
+                "WHERE material_id=?",
                 (other_book["id"], material["id"]),
             )
         late = await create_segment(client, source_id, provenance(material, span("r1", 2, 0, 1)))
@@ -133,7 +135,8 @@ async def test_selected_book_deletes_exact_learning_scope_and_retries(
         immutable = table_snapshot(database, tuple(immutable))
         with sqlite3.connect(database) as connection:
             connection.execute(
-                "UPDATE materials SET compiled_bundle=X'0000' WHERE id=?", (material["id"],)
+                "UPDATE epub_materials SET compiled_bundle=X'0000' WHERE material_id=?",
+                (material["id"],),
             )
         expected_ids = sorted([target, extra.json()["id"], late.json()["id"]])
         thread = await client.post(

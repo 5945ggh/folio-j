@@ -67,7 +67,7 @@ flowchart LR
 
 Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在同一写事务中标记来源、所属材料及学习内容，并清理全部下属材料的托管副本与派生阅读数据，具体范围见第 3.1 节。独立材料删除保留 Material 身份墓碑并清理其托管副本及派生阅读数据，默认保留学习积累。显式选择一并删除时，同事务处理精确关联片段及其讲解、讨论和任务，具体规则见第 3.1 节。独立翻译任务按第 4.8 节撤销。接受问答、成功保存持久讲解或建立精确材料出处时，在对应短写事务中首次设置 `text_locked_at`；共同保护函数不提交事务、不递增片段记录 revision，也不重写已有锁定时间。原文编辑、来源／片段删除共用事务校验边界。
 
-数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，当前 head 共 32 张业务表。空库顺序执行五份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
+数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，当前 head 共 36 张业务表。空库顺序执行六份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
 
 迁移与应用读取同一配置的数据库路径，连接始终启用外键。迁移使用显式 `BEGIN IMMEDIATE` 与事务性 DDL，提交前执行全库 `foreign_key_check`；执行或校验失败会回滚 DDL、数据及版本记录。初始基线支持显式完整降级到 base，该操作删除全部应用表，包含自引用历史的降级回归已通过。`just dev`／`just start` 先执行迁移，不自动删库或修改版本标签。需保留日常数据或发布第一版后继续维护增量升级路径；旧开发库边界见[升级与备份](UPGRADING.md#当前迁移基线)，等价性及本机对齐证据见[迁移基线验收](handovers/archived/DATABASE_MIGRATION_ACCEPTANCE.md)。
 
@@ -91,7 +91,11 @@ Source、Segment、Material、Analysis 等独立记录使用 ULID 身份；Profi
 | `SegmentMaterialProvenance` | segment_id、material_id、version_id、范围 payload、请求身份及请求依据 | 一对一精确出处与创建凭据，材料删除后保留 |
 | `Source` | `title`、`note`、来源描述 | 用户声明的来源范围；未来可容纳不同形式的输入，不等于文件或 Collection |
 | `Segment` | `source_id`、`text`、译文、语境、备注、听写、`source_ref`、`text_locked_at` | 学习目标原文入库做 NFC；`source_ref` 为自由文本出处，精确材料出处经独立关系保存；片段分词数据待后续接入 |
-| `Material` | `source_id`、标题、源字节摘要、`version_id`、产物摘要、契约版本、原 EPUB 字节、压缩编译包 | 同 Source 同源字节复用身份；版本、正文与资源不可变，章节及 spine 资源在包内表达 |
+| `Material` | `source_id`、`material_type`、标题、源字节摘要、`version_id`、产物摘要、契约版本 | 零大 BLOB 的公共身份表；同 Source、同模态、同源字节的活跃材料复用身份，删除后保留墓碑 |
+| `EpubMaterial` | `material_id` PK/FK、`original_bytes`、`compiled_bundle`、`warnings` | EPUB 不可变内容，增量迁移保留原字节与编译包 |
+| `TimedTextMaterial` | `material_id` PK/FK、`raw_bundle`、`compiled_bundle`、`warnings`、`duration_ms` | 时间轴文本存储底座；视频解析与导入尚未开放 |
+| `MediaFileBinding` | `material_id` PK/FK、本机路径、指纹、探测 JSON、首选音轨、同步偏移、绑定 revision、更新时间 | 可选媒体绑定，变更不改变材料版本；不托管外部文件 |
+| `MediaPlaybackPosition` | `material_id` PK/FK、毫秒位置、倍速、呈现偏好 JSON、revision、更新时间 | 独立于 EPUB 阅读位置的时间轴播放状态底座 |
 | `MaterialCustomCover` | `material_id`、媒体类型、用户上传图片字节 | 持久展示覆盖，独立于可重建封面缓存；信息修订由 Material 的 `metadata_revision` 管理 |
 | `ReadingPosition` | `material_id`、`revision`、位置与三项阅读设置的 `payload`、`updated_at` | 每材料最多一条，按条件版本更新；位置绑定具体版本、章、part 和资源 |
 | `MaterialBookmark` | material_id、version_id、position、chapter_title、excerpt、note、request_id、revision、deleted_at | 独立持久回访点；书中排序字段由验证后的原文和图片位置派生，材料删除后保留并隐藏 |
@@ -109,7 +113,7 @@ Source、Segment、Material、Analysis 等独立记录使用 ULID 身份；Profi
 
 Occurrence整理行为见[PRD F5](PRD.md#f5-学习条目创建与整理)。存储契约保留pending／learning／reference及独立的软删除编码（待定），不得用dismissed混合忽略与删除。出处引用具体不可变修订，整理或再次调用不能迁移历史引用。创建来源、引用约束及删除保留策略仍须在实现前落实。
 
-预留、不建表的实体：`ReviewItem`、`KnowledgeCluster`、`Lexeme`。`materials` 与 `reading_positions` 保存 EPUB 材料与全书阅读位置；原始字节、不可变编译包和版本身份由 Material 承载，资源与逻辑章节在版本包内表达，不为每个逻辑层单建表。发布、删除与恢复约束分别见[导入发布](#导入发布与状态反馈)、[材料删除](#材料删除与来源清理)与[阅读位置](#阅读位置写入与章末恢复)；初次导入切片的设计及验收证据见[历史契约](handovers/archived/epub-reading/SLICE_1_DRAFT.md)与[EPUB 阶段入口](handovers/epub-reading/README.md)。
+预留、不建表的实体：`ReviewItem`、`KnowledgeCluster`、`Lexeme`。`materials` 保存公共材料身份，`epub_materials` 承载原始字节与不可变编译包，`reading_positions` 保存 EPUB 全书阅读位置，资源与逻辑章节在版本包内表达，不为每个逻辑层单建表。发布、删除与恢复约束分别见[导入发布](#导入发布与状态反馈)、[材料删除](#材料删除与来源清理)与[阅读位置](#阅读位置写入与章末恢复)；初次导入切片的设计及验收证据见[历史契约](handovers/archived/epub-reading/SLICE_1_DRAFT.md)与[EPUB 阶段入口](handovers/epub-reading/README.md)。
 
 #### EPUB 身份与原文坐标
 
@@ -119,7 +123,7 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 
 #### 导入发布与状态反馈
 
-`POST /api/sources/{source_id}/materials` 接受 `application/epub+zip` 原始请求体，流式读入内存，上限 32 MiB；类型不符返回 415，超限返回 413，无效／不支持的 EPUB 返回 422。编译、压缩及完整分词生成移出事件循环，不占写事务。短写事务重新核对 Source 存活、按源字节 SHA-256 对活跃材料判重，将原始字节、压缩编译包、材料身份和首个分词资产原子发布；未提交的失败／取消由事务回滚，响应丢失后同字节重导可核实已有活跃材料。并发重复只发布一个活跃对象，响应的 `reused` 表达实际复用事实；同 Source 同字节保留活跃材料的用户编辑信息，跨 Source 保留独立材料与版本身份，不按标题／文件名判重。删除后显式重导创建新的 material_id 和 version_id，不恢复旧位置、展示信息或历史出处；迟到的旧材料操作仍受删除门禁约束。
+`POST /api/sources/{source_id}/materials` 接受 `application/epub+zip` 原始请求体，流式读入内存，上限 32 MiB；类型不符返回 415，超限返回 413，无效／不支持的 EPUB 返回 422。编译、压缩及完整分词生成移出事件循环，不占写事务。短写事务重新核对 Source 存活、按 Source、`material_type=book` 与源字节 SHA-256 对活跃材料判重，将原始字节、压缩编译包、材料身份和首个分词资产原子发布；未提交的失败／取消由事务回滚，响应丢失后同字节重导可核实已有活跃材料。并发重复只发布一个活跃对象，响应的 `reused` 表达实际复用事实；同 Source 同字节保留活跃材料的用户编辑信息，跨 Source 保留独立材料与版本身份，不按标题／文件名判重。删除后显式重导创建新的 material_id 和 version_id，不恢复旧位置、展示信息或历史出处；迟到的旧材料操作仍受删除门禁约束。
 
 前端提交后关闭导入弹窗，以当前标签页内存保存文件、来源与请求状态，站内导航不取消该请求；网格占位不是正式 Material。后端仍通过同步 HTTP 请求完成编译与完整分词并原子发布，不新增持久导入任务或 API／schema。成功后刷新目录与来源计数，当前筛选或页码未包含结果时保留临时可点击入口；失败允许同文件重试或移除提示。刷新或关闭页面后不承诺恢复该内存状态；响应丢失后的同字节重导沿用后端复用规则。
 
@@ -127,7 +131,7 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 
 #### EPUB 编译与存储格式
 
-原 EPUB 与编译包均存 SQLite BLOB，避免文件和数据库的双提交；备份须遵循 WAL 一致性规则。编译不解包到磁盘，不读取远程资源或开放任意包成员路径；拒绝路径穿越、重复成员、加密／DRM 及不支持的固定版式。归档上限为 5000 项、总展开 128 MiB、单成员 16 MiB、展开比例 200，编译产物上限 64 MiB；构建时计入标题、属性、警告及 JSON 转义和结构，超限及时终止；安全预算失败不能降为可选资源警告。受支持的固定图片 spine 页仅保留图像并给出不恢复固定几何的警告。作者 HTML 经白名单清洗，脚本及活动节点不进入呈现包；CSS 仅展开包内 import，深度上限 8、展开预算 4 MiB。每个 part 使用无脚本同源 sandbox iframe，CSP 禁止脚本、连接和外部资源，仅允许受控 data 图片／字体与内联样式。
+原 EPUB 与编译包均存 `epub_materials` 的 SQLite BLOB，避免文件和数据库的双提交；备份须遵循 WAL 一致性规则。编译不解包到磁盘，不读取远程资源或开放任意包成员路径；拒绝路径穿越、重复成员、加密／DRM 及不支持的固定版式。归档上限为 5000 项、总展开 128 MiB、单成员 16 MiB、展开比例 200，编译产物上限 64 MiB；构建时计入标题、属性、警告及 JSON 转义和结构，超限及时终止；安全预算失败不能降为可选资源警告。受支持的固定图片 spine 页仅保留图像并给出不恢复固定几何的警告。作者 HTML 经白名单清洗，脚本及活动节点不进入呈现包；CSS 仅展开包内 import，深度上限 8、展开预算 4 MiB。每个 part 使用无脚本同源 sandbox iframe，CSP 禁止脚本、连接和外部资源，仅允许受控 data 图片／字体与内联样式。
 
 编译器先检查全部 ZIP 成员元数据及 DRM 声明，再读取成员；归档只打开一次、每个成员只读取一次。私有 `_Publication` 保存已校验文件、包文档、类型化资源、临时完整资源 HTML 与全书输出预算，供清洗及目录组章共享。完整资源 HTML 仅在编译期间用于目录解析和分片，不进入最终产物；清洗构建预算及完整资源与章节同时存在时的保守工作预算继续保留，最终 JSON 预算只计实际产物。
 
@@ -137,19 +141,25 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 
 存储 envelope 解压上限为 128 MiB，为片段结构开销留出有界空间；逻辑 JSON 编码与还原仍各限 64 MiB。解码检查格式版本、整条压缩流、章／part 数量、空骨架及引用类型／范围，先检查骨架逻辑大小，再累计全书 JSON 转义后的片段字节数，重复图片引用在拼接 HTML 前逐次计入预算。v1 图片池包、旧裸 zlib 包、无版本 JSON、未知版本及含冗余 `resource_html` 的 envelope 均拒绝，不设转换或回退。阅读、出处、翻译、片段和统计共用该 interface；章节 HTTP 响应本就不含完整资源 HTML，本次不改变该响应结构，注音资产沿用原格式。开发库重建与历史数据边界见[升级与备份](UPGRADING.md#epub-存储格式与开发库重建)，收益与验证范围见[存储验收](handovers/archived/EPUB_STORAGE_ACCEPTANCE.md)。
 
+#### 时间轴文本存储底座
+
+V0-A 为 `video` 建立托管时间轴文本表及备份读取契约，尚无导入、解析或播放入口。`timed_text_storage.py` 读取单条 zlib 压缩 UTF-8 JSON，解压预算 64 MiB；结构包含 `contract=timed-text-v1`、非空 `primary_cues` 和可选 `secondary_cues`。Cue 保存 `cue_id`、`start_ms`、`end_ms`、NFC `text`，ID 在各轨内唯一，区间须落在 `duration_ms` 内。产物摘要基于解压后的 JSON 字节，原始输入摘要基于 `raw_bundle`；后续编码器与此契约共同演进。
+
+原生备份先按 revision 区分 `0004`／`0005` 的原表结构与 `0006` 后的模态子表，再分别核验 EPUB 或时间轴文本。外部绑定路径和未来播放缓存不进入文件清单，路径失联不影响字幕资产的备份恢复。实际兼容边界见[升级与备份](UPGRADING.md#当前迁移基线)。
+
 #### 材料删除与来源清理
 
 `GET /api/materials/{material_id}/delete-impact` 按精确材料出处统计关联活跃 Segment、讲解、讨论、消息与活动任务，同时返回翻译的隐藏／保留数量。`delete_learning_content` 默认为 false，选择 true 时计算删除这些片段后仍可从其他活跃片段访问的译文快照。预览数量只供确认时参考，删除事务重新按材料身份确定实际范围。
 
 `DELETE /api/materials/{material_id}` 默认返回 204，保留学习积累。可选 query `delete_learning_content=true` 在同一短写事务内，按 `SegmentMaterialProvenance.material_id` 及 Source 关系选择活跃片段，复用 Segment 软删除规则处理讲解、讨论及 Run，撤销活动 Job 的执行令牌，再清理书籍资源。接受讨论与删除共用 dispatch lock，提交成功后才尽力取消进程内执行。任一步骤失败全部回滚。选中该模式时返回 200，正文包含 `material_id` 与 `deleted_segment_ids`，其中包括该材料下此前已软删除的片段，使响应丢失后的重试仍能清理相同缓存。
 
-两种模式均核对所属 Source 存活，设置 Material.deleted_at，保留 id、source_id、title、源字节摘要、版本身份及创建／删除时间等出处依据。original_bytes 与 compiled_bundle 清为空 BLOB，warnings 清空，仅已删除材料允许缺少内容。删除该材料的全书／章节位置、使用状态、自动／自定义封面、分词当前指针与全部分词代次，先删指针后删代次。书签及备注仍保留并随材料隐藏。重复删除可补齐清理，已删材料的明确身份也允许继续清理关联片段，无须读取已清空的编译包。不存在或所属 Source 已删除返回 404。普通删除保留片段任务，其他材料、其片段及无材料出处的手动片段均保留。
+两种模式均核对所属 Source 存活，设置 Material.deleted_at，保留 id、source_id、title、源字节摘要、版本身份及创建／删除时间等出处依据。删除对应 `epub_materials`／`timed_text_materials` 内容行，以及 `media_file_bindings` 和 `media_playback_positions` 行，仅已删除材料允许缺少内容。外部媒体路径只作为绑定数据清理，绝不删除路径指向的用户文件。删除该材料的全书／章节位置、使用状态、自动／自定义封面、分词当前指针与全部分词代次，先删指针后删代次。书签及备注仍保留并随材料隐藏。重复删除可补齐清理，已删材料的明确身份也允许继续清理关联片段，无须读取已删除的编译包。不存在或所属 Source 已删除返回 404。普通删除保留片段任务，其他材料、其片段及无材料出处的手动片段均保留。
 
 前端以材料身份和所选模式区分影响查询，校验响应目标。删除成功后按回执中的片段 ID 批量取消在途读取，清理片段、讲解、讨论和任务缓存，再刷新来源聚合、目录与阅读标记。新状态不被迟到结果恢复，其他片段继续沿用自己的缓存。
 
 `DELETE /api/sources/{source_id}` 在同一写事务中对该来源全部材料执行上述托管与派生数据清理，包括已软删材料的遗留资源；设置尚未删除材料的 `deleted_at`，保留已有删除时间。材料身份、版本身份、历史出处、书签及备注保留，Source→Segment／Analysis／讨论／Run 的既有软删除范围不变。独立翻译任务在同一事务中撤销，已有译文结果及采用记录保留并受来源可见性约束；仅提交成功后才尽力取消进程内调用。任一清理失败均回滚来源、材料、学习内容与任务状态，不能留下已删除但资源未清理的部分结果。不自动追溯清理此前已删除的来源，材料对话的删除影响留待其切片。
 
-存储回收沿用 SQLite 的空页复用：清空 BLOB 和删除派生行后，释放的页可供后续写入使用，数据库文件不保证立即缩小。材料或来源删除均不执行全库 VACUUM，避免一次删除引入全库重建、额外磁盘需求及锁竞争；本轮不改变 auto_vacuum 设置。本轮不提供 VACUUM 或其他空间维护入口。依据见 [SQLite auto_vacuum](https://www.sqlite.org/pragma.html#pragma_auto_vacuum) 与 [VACUUM](https://www.sqlite.org/lang_vacuum.html)。
+存储回收沿用 SQLite 的空页复用：删除内容行和派生行后，释放的页可供后续写入使用，数据库文件不保证立即缩小。材料或来源删除均不执行全库 VACUUM，避免一次删除引入全库重建、额外磁盘需求及锁竞争；本轮不改变 auto_vacuum 设置。本轮不提供 VACUUM 或其他空间维护入口。依据见 [SQLite auto_vacuum](https://www.sqlite.org/pragma.html#pragma_auto_vacuum) 与 [VACUUM](https://www.sqlite.org/lang_vacuum.html)。
 
 材料读取、派生查询、封面及写入均核对 Material 与 Source 存活，耗时生成发布和统计缓存返回前再次核验，删除后返回 404。材料列表、目录总数、来源材料数和 Source 删除影响中的书籍数量只计活跃材料，清理范围仍覆盖该来源的全部材料。前端成功删除后取消并清除旧材料查询，刷新目录和来源计数，迟到结果不回填可读正文。未来外置资源须另建可恢复发布协议，不改变既有内容保留语义。
 
@@ -181,7 +191,7 @@ GET、PUT 与前端即时显示采用相同进度口径：章末标志为 true �
 
 | GET 路径（省略 `/api`） | 筛选与搜索范围 | 排序白名单与默认值 |
 |---|---|---|
-| `/materials` | type 固定 book，可选 source_id、status；q 匹配材料／Source 标题 | title／created_at／last_opened_at；默认 title 升序 |
+| `/materials` | type 对外仅允许 book，SQL 按实际 material_type 筛选；可选 source_id、status；q 匹配材料／Source 标题 | title／created_at／last_opened_at；默认 title 升序 |
 | `/catalog/sources` | q 匹配 Source 标题 | title／created_at／updated_at；默认 title 升序 |
 | `/sources/{source_id}/catalog/segments` | q 匹配原文／自由文本出处 | created_at／updated_at；默认 created_at 降序 |
 | `/sources/{source_id}/catalog/analyses` | q 匹配讲解标题／摘录 | title／created_at／updated_at；默认 title 升序 |
@@ -308,6 +318,10 @@ TanStack Query key 包含材料／版本／查询／分页，输入法组合期�
 
 ### 3.1.4 文本分析与统计契约
 
+`services/material_content.py` 集中公共 `MaterialIdentity` 与内容装载。轻量 `require_material` 只查公共身份和来源可见性；`load_material_content` 按完整身份核验后显式装载模态内容，V0-A 仅提供 EPUB adapter，其他模态读取暂返回不可用。目录、usage、翻译可见性与删除门禁不读取 EPUB BLOB；旧列表的 warnings 通过批量小字段查询保留 HTTP 兼容。出处核验仍显式读取内容快照并在发布时复核，不因拆表削弱保护。
+
+`services/material_text.py` 的 `MaterialText` seam 提供 `text_resources()` 和 `navigation_targets(TextSpan)`。EPUB adapter 保留资源顺序、重复 spine 和同章连续 part 的范围核验；导航目标按 kind 区分，旧词汇 HTTP 响应在序列化处收窄为 EPUB 投影。注音、统计与词汇计算只依赖文本资源接口，字幕 adapter 留待后续切片。注音发布前复核完整材料身份，统计与词汇在短会话外解包和计算，返回前继续核验可见性及确切代次。
+
 B1 已建立 `nlp/contracts.py` 的词法契约、`nlp/assets.py` 的完整资产解码与 `services/epub_readings.py` 的格式适配。解码预算按输入正文规模集中计算，检查压缩流完整性、资源顺序／身份／摘要、原文范围和六项词性，保留合法零跨度。旧阅读 DTO 以原类名重导出，API wire format 未变；完整资产解码无需 chapter。B2 的纯计算位于 `nlp/statistics.py`，资源读取位于 `services/statistics.py`，API 包装在 `statistics_schemas.py`。
 
 2026-10-20 在 S0 确认，按 B1／B2 实施；交付状态见[实施基线](handovers/MVP_IMPLEMENTATION_BASELINE.md)。词法分析接收有序文本资源，每项仅含 `resource_id`、NFC `text` 与 `text_sha256`，不依赖 EPUB 呈现类型。EPUB adapter 负责转换；原始资源顺序与重复 spine 条目、token 字段、配置和资产摘要语义保持兼容。内部词法契约与阅读 API DTO 分开，完整资产解码独立于 chapter；章节投影留在 EPUB 适配。现有构建／发布与代次门禁继续生效。
@@ -356,6 +370,10 @@ GET `/api/materials/{material_id}/vocabulary/occurrences` 必填 `version_id`、
 erDiagram
   Source ||--o{ Segment : contains
   Source ||--o{ Material : contains
+  Material ||--o| EpubMaterial : epub_content
+  Material ||--o| TimedTextMaterial : timed_text
+  Material ||--o| MediaFileBinding : binds
+  Material ||--o| MediaPlaybackPosition : playback
   Material ||--o| ReadingPosition : resumes
   Material ||--o{ ChapterReadingPosition : remembers
   Material ||--o{ MaterialBookmark : bookmarks

@@ -228,7 +228,8 @@ def paused_decode(monkeypatch: pytest.MonkeyPatch) -> tuple[threading.Event, thr
 def observe_asset_reads(seed: Seed) -> Generator[set[str], None, None]:
     with closing(sqlite3.connect(seed.database)) as connection:
         bundle, readings = connection.execute(
-            "SELECT m.compiled_bundle, g.payload FROM materials m "
+            "SELECT e.compiled_bundle, g.payload FROM materials m "
+            "JOIN epub_materials e ON e.material_id=m.id "
             "JOIN material_readings_generations g ON g.material_id = m.id WHERE m.id = ?",
             (seed.material_id,),
         ).fetchone()

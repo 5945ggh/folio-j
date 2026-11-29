@@ -52,6 +52,7 @@ from app.epub_schemas import (
     CompiledResource,
 )
 from app.material_models import (
+    EpubMaterial,
     Material,
     MaterialReadingsCurrent,
     MaterialReadingsGeneration,
@@ -319,13 +320,18 @@ async def publish_fixture(
                 version_id=version,
                 product_sha256=book.product_sha256,
                 contract_version=book.contract,
-                original_bytes=b"synthetic-no-original",
-                compiled_bundle=encoded,
-                warnings=book.warnings,
                 created_at=now,
             )
         )
         await session.flush()
+        session.add(
+            EpubMaterial(
+                material_id=identifier,
+                original_bytes=b"synthetic-no-original",
+                compiled_bundle=encoded,
+                warnings=book.warnings,
+            )
+        )
         session.add(
             MaterialReadingsGeneration(
                 id=identifier,
@@ -424,6 +430,8 @@ def source_hashes() -> dict[str, str]:
         for path in (
             Path(__file__).resolve(),
             ROOT / "scripts/reader_measurement_baseline.py",
+            ROOT / "backend/src/app/material_models.py",
+            ROOT / "backend/src/app/services/material_content.py",
             ROOT / "backend/src/app/services/materials.py",
             ROOT / "backend/src/app/services/readings.py",
             ROOT / "backend/src/app/services/reader_queries.py",
@@ -467,7 +475,7 @@ async def benchmark(args: argparse.Namespace) -> dict[str, object]:
             probe.sql += 1
             projection = statement.lower().split("from", 1)[0]
             if "select" in projection:
-                probe.bundle_selects += int("materials.compiled_bundle" in projection)
+                probe.bundle_selects += int("epub_materials.compiled_bundle" in projection)
                 probe.readings_selects += int("material_readings_generations.payload" in projection)
 
         event.listen(engine.sync_engine, "before_cursor_execute", sql_probe)
@@ -516,7 +524,8 @@ async def benchmark(args: argparse.Namespace) -> dict[str, object]:
         "baseline_revision": baseline.BASELINE_REVISION,
         "baseline_scope": (
             "benchmark-local frozen position/readings/image service flows; shared current "
-            "models/decoders/pure chapter/progress helpers; original position reads BLOB twice"
+            "models/decoders/pure chapter/progress helpers; join the split EPUB table; "
+            "original position reads BLOB twice"
         ),
         "source_sha256": hashes,
         "reset_hook": args.reset_hook,

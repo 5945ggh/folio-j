@@ -102,7 +102,7 @@ def test_sql_insert_defaults_remain_available(database_connection: sqlite3.Conne
     connection.execute(
         "INSERT INTO materials "
         "(id,source_id,title,source_sha256,version_id,product_sha256,contract_version,"
-        "original_bytes,warnings,compiled_bundle,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "created_at) VALUES (?,?,?,?,?,?,?,?)",
         (
             SEGMENT_ID,
             SOURCE_ID,
@@ -111,12 +111,10 @@ def test_sql_insert_defaults_remain_available(database_connection: sqlite3.Conne
             THREAD_ID,
             "b" * 64,
             "v1",
-            b"original",
-            "[]",
-            b"bundle",
             STAMP,
         ),
     )
+    assert connection.execute("SELECT material_type FROM materials").fetchone() == ("book",)
     connection.execute("INSERT INTO material_covers (material_id) VALUES (?)", (SEGMENT_ID,))
     assert connection.execute("SELECT metadata_revision FROM materials").fetchone() == (0,)
     assert connection.execute(

@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.material_models import Material
+from app.material_models import EpubMaterial, Material
 from app.models import Segment, SegmentMaterialProvenance
 from app.provenance_schemas import SegmentProvenanceResponse
 from app.services import material_provenance
@@ -30,13 +30,14 @@ async def _basis(session: AsyncSession, segment_id: str) -> tuple[Any, ...]:
                 Material.metadata_revision,
                 Material.title,
                 Material.deleted_at,
-                Material.compiled_bundle,
+                EpubMaterial.compiled_bundle,
             )
             .select_from(Segment)
             .outerjoin(
                 SegmentMaterialProvenance, SegmentMaterialProvenance.segment_id == Segment.id
             )
             .outerjoin(Material, Material.id == SegmentMaterialProvenance.material_id)
+            .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
             .where(Segment.id == segment_id)
         )
     ).first()

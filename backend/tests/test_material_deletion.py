@@ -18,7 +18,13 @@ from support_database import (
     rebuild_database,
 )
 from support_epub import compiled
-from support_material_assets import asset_snapshot, material_snapshot, seed_assets
+from support_material_assets import (
+    VIDEO_ASSET_TABLES,
+    asset_snapshot,
+    material_snapshot,
+    seed_assets,
+    seed_video_material,
+)
 
 
 @pytest.mark.asyncio
@@ -136,10 +142,6 @@ async def test_delete_preserves_learning_content_gates_every_entry_and_reimports
         with sqlite3.connect(database) as connection:
             for table, rows in retained.items():
                 assert connection.execute(f"SELECT * FROM {table}").fetchall() == rows
-            assert connection.execute(
-                "SELECT original_bytes,compiled_bundle,warnings FROM materials WHERE id=?",
-                (first["id"],),
-            ).fetchone() == (b"", b"", "[]")
             assert connection.execute(
                 "SELECT id,source_id,title,source_sha256,version_id,created_at FROM materials "
                 "WHERE id=?",
@@ -315,15 +317,54 @@ async def test_asset_cleanup_and_tombstone_commit_or_roll_back_together(
         assert not any(asset_snapshot(database, material_id).values())
         with sqlite3.connect(database) as connection:
             row = connection.execute(
-                "SELECT original_bytes,compiled_bundle,warnings,deleted_at FROM materials "
-                "WHERE id=?",
+                "SELECT deleted_at FROM materials WHERE id=?",
                 (material_id,),
             ).fetchone()
-            assert row is not None and row[:3] == (b"", b"", "[]") and row[3] is not None
+            assert row is not None and row[0] is not None
             if already_deleted:
-                assert row[3] == "2020-01-02"
+                assert row[0] == "2020-01-02"
             assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         assert (await client.delete(url)).status_code == 204
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delete_source", [False, True])
+async def test_video_cleanup_preserves_identity_and_external_file(
+    tmp_path: Path, delete_source: bool
+) -> None:
+    database = tmp_path / "video-cleanup.db"
+    media = tmp_path / "outside-database.mp4"
+    media.write_bytes(b"external media")
+    async with api_client(database) as client:
+        source_id = (await client.post("/api/sources", json={"title": "動画"})).json()["id"]
+        material_id = seed_video_material(database, source_id, media)
+        url = f"/api/sources/{source_id}" if delete_source else f"/api/materials/{material_id}"
+        assets = asset_snapshot(database, material_id, VIDEO_ASSET_TABLES)
+        identity_query = (
+            "SELECT id,source_id,material_type,title,metadata_revision,source_sha256,version_id,"
+            "product_sha256,contract_version,created_at,deleted_at FROM materials WHERE id=?"
+        )
+        with sqlite3.connect(database) as connection:
+            identity = connection.execute(identity_query, (material_id,)).fetchone()
+            connection.execute(
+                "CREATE TRIGGER reject_media_cleanup BEFORE DELETE ON media_playback_positions "
+                "BEGIN SELECT RAISE(ABORT, 'injected video cleanup failure'); END"
+            )
+        assert identity is not None and identity[-1] is None and all(assets.values())
+        with pytest.raises(IntegrityError, match="injected video cleanup failure"):
+            await client.delete(url)
+        assert asset_snapshot(database, material_id, VIDEO_ASSET_TABLES) == assets
+        assert media.read_bytes() == b"external media"
+        with sqlite3.connect(database) as connection:
+            assert connection.execute(identity_query, (material_id,)).fetchone() == identity
+            connection.execute("DROP TRIGGER reject_media_cleanup")
+        assert (await client.delete(url)).status_code == 204
+        assert not any(asset_snapshot(database, material_id, VIDEO_ASSET_TABLES).values())
+        assert media.read_bytes() == b"external media"
+        with sqlite3.connect(database) as connection:
+            cleared = connection.execute(identity_query, (material_id,)).fetchone()
+            assert cleared is not None and cleared[:-1] == identity[:-1] and cleared[-1] is not None
+            assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 @pytest.mark.asyncio
@@ -352,10 +393,6 @@ async def test_removed_material_pages_are_available_for_explicit_reimport(
         with sqlite3.connect(database) as connection:
             free_removed = connection.execute("PRAGMA freelist_count").fetchone()
             assert free_removed is not None and free_removed[0] > free_before[0]
-            assert connection.execute(
-                "SELECT length(original_bytes),length(compiled_bundle) FROM materials WHERE id=?",
-                (old["id"],),
-            ).fetchone() == (0, 0)
         assert not any(asset_snapshot(database, old["id"]).values())
         fresh = (await client.post(upload_url, content=raw, headers=headers)).json()["material"]
         assert fresh["id"] != old["id"] and fresh["version_id"] != old["version_id"]
@@ -363,7 +400,7 @@ async def test_removed_material_pages_are_available_for_explicit_reimport(
             free_reimported = connection.execute("PRAGMA freelist_count").fetchone()
             assert free_reimported is not None and free_reimported[0] < free_removed[0]
             assert connection.execute(
-                "SELECT original_bytes FROM materials WHERE id=?", (fresh["id"],)
+                "SELECT original_bytes FROM epub_materials WHERE material_id=?", (fresh["id"],)
             ).fetchone() == (raw,)
             assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
             assert connection.execute("PRAGMA foreign_key_check").fetchall() == []

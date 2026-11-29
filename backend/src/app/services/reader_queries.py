@@ -19,7 +19,12 @@ from app.material_schemas import (
     MaterialSearchResponse,
 )
 from app.services.epub import MAX_PRODUCT_BYTES as MAX_PRODUCT_BYTES
-from app.services.materials import bundle, require_material
+from app.services.material_content import (
+    EpubContent,
+    MaterialIdentity,
+    load_material_content,
+    require_material,
+)
 
 if TYPE_CHECKING:
     from app.services.reader_views import ReaderViews
@@ -59,7 +64,7 @@ def selected_chapters(book: CompiledBook, chapter_ids: list[str] | None) -> set[
 
 
 def scan_search(
-    material: Material,
+    material: EpubContent,
     query: str,
     offset: int,
     limit: int,
@@ -68,7 +73,7 @@ def scan_search(
     items: list[MaterialSearchItem] = []
     total = 0
     if query or chapter_ids is not None:
-        book = bundle(material)
+        book = material.book()
         selected = selected_chapters(book, chapter_ids)
         resources = {resource.id: resource for resource in book.resources}
         for chapter in book.chapters:
@@ -102,8 +107,8 @@ def scan_search(
                     total += 1
                     cursor = start + 1
     return MaterialSearchResponse(
-        material_id=material.id,
-        version_id=material.version_id,
+        material_id=material.identity.id,
+        version_id=material.identity.version_id,
         query=query,
         total=total,
         offset=offset,
@@ -129,9 +134,7 @@ async def search(
         material.product_sha256,
         material.contract_version,
     )
-    snapshot = Material(
-        id=material.id, version_id=material.version_id, compiled_bundle=material.compiled_bundle
-    )
+    snapshot = await load_material_content(session, MaterialIdentity.from_material(material))
     await session.rollback()
     result = (
         await asyncio.to_thread(scan_search, snapshot, query, offset, limit)
@@ -191,11 +194,11 @@ def _images(
 
 
 def scan_illustrations(
-    material: Material, offset: int, limit: int
+    material: EpubContent, offset: int, limit: int
 ) -> MaterialIllustrationsResponse:
     items: list[MaterialIllustrationItem] = []
     total = 0
-    for ordinal, (chapter, index, part, image_id, alt, _) in enumerate(_images(bundle(material))):
+    for ordinal, (chapter, index, part, image_id, alt, _) in enumerate(_images(material.book())):
         total += 1
         if offset <= ordinal < offset + limit:
             items.append(
@@ -208,13 +211,14 @@ def scan_illustrations(
                     resource_id=part.resource_id,
                     image_id=image_id,
                     alt=alt,
-                    content_url=f"/api/materials/{quote(material.id, safe='')}/illustrations/"
-                    f"{ordinal}/content?version_id={quote(material.version_id, safe='')}",
+                    content_url=f"/api/materials/{quote(material.identity.id, safe='')}"
+                    "/illustrations/"
+                    f"{ordinal}/content?version_id={quote(material.identity.version_id, safe='')}",
                 )
             )
     return MaterialIllustrationsResponse(
-        material_id=material.id,
-        version_id=material.version_id,
+        material_id=material.identity.id,
+        version_id=material.identity.version_id,
         total=total,
         offset=offset,
         limit=limit,
@@ -223,11 +227,11 @@ def scan_illustrations(
 
 
 def scan_illustration_location(
-    material: Material, chapter_id: str, part_index: int, image_id: int
+    material: EpubContent, chapter_id: str, part_index: int, image_id: int
 ) -> MaterialIllustrationsResponse:
     found: MaterialIllustrationItem | None = None
     total = 0
-    for ordinal, (chapter, index, part, candidate, alt, _) in enumerate(_images(bundle(material))):
+    for ordinal, (chapter, index, part, candidate, alt, _) in enumerate(_images(material.book())):
         total += 1
         if chapter.id == chapter_id and index == part_index and candidate == image_id:
             found = MaterialIllustrationItem(
@@ -239,14 +243,15 @@ def scan_illustration_location(
                 resource_id=part.resource_id,
                 image_id=candidate,
                 alt=alt,
-                content_url=f"/api/materials/{quote(material.id, safe='')}/illustrations/"
-                f"{ordinal}/content?version_id={quote(material.version_id, safe='')}",
+                content_url=f"/api/materials/{quote(material.identity.id, safe='')}"
+                "/illustrations/"
+                f"{ordinal}/content?version_id={quote(material.identity.version_id, safe='')}",
             )
     if found is None:
         raise HTTPException(404, "该图已不可用")
     return MaterialIllustrationsResponse(
-        material_id=material.id,
-        version_id=material.version_id,
+        material_id=material.identity.id,
+        version_id=material.identity.version_id,
         total=total,
         offset=found.ordinal,
         limit=1,
@@ -262,7 +267,8 @@ async def illustrations(
     limit: int,
 ) -> MaterialIllustrationsResponse:
     material = await _material(session, material_id, version_id)
-    return await asyncio.to_thread(scan_illustrations, material, offset, limit)
+    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    return await asyncio.to_thread(scan_illustrations, content, offset, limit)
 
 
 async def locate_illustration(
@@ -274,8 +280,9 @@ async def locate_illustration(
     image_id: int,
 ) -> MaterialIllustrationsResponse:
     material = await _material(session, material_id, version_id)
+    content = await load_material_content(session, MaterialIdentity.from_material(material))
     return await asyncio.to_thread(
-        scan_illustration_location, material, chapter_id, part_index, image_id
+        scan_illustration_location, content, chapter_id, part_index, image_id
     )
 
 

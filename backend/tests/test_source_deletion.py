@@ -222,12 +222,11 @@ async def test_source_delete_cleans_all_books_and_retains_learning_and_other_sou
                 == identities
             )
             cleared = connection.execute(
-                "SELECT original_bytes,compiled_bundle,warnings,deleted_at FROM materials "
-                "WHERE source_id=?",
+                "SELECT deleted_at FROM materials WHERE source_id=?",
                 (SOURCE_ID,),
             ).fetchall()
             assert len(cleared) == 3
-            assert all(row[:3] == (b"", b"", "[]") and row[3] is not None for row in cleared)
+            assert all(row[0] is not None for row in cleared)
             assert connection.execute(
                 "SELECT deleted_at FROM materials WHERE id=?", (historical["id"],)
             ).fetchone() == ("2020-01-02",)

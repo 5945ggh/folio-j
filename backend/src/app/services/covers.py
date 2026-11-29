@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.material_models import Material, MaterialCover, MaterialCustomCover
+from app.material_models import EpubMaterial, Material, MaterialCover, MaterialCustomCover
 from app.services.epub import EpubError, package_tag, parse_package_xml, resolve_package_path
 from app.services.materials import require_material
 from app.services.sources import begin_write
@@ -306,21 +306,21 @@ def inspect_cover(raw: bytes) -> CoverExtraction:
 
 
 async def get_cover(session: AsyncSession, material_id: str) -> tuple[bytes, str]:
-    await require_material(session, material_id, with_bundle=False)
+    await require_material(session, material_id)
     custom = await custom_cover_content(session, material_id)
     if custom is not None:
         return custom
     cached = await session.get(MaterialCover, material_id)
     if cached is None or cached.rule_version != COVER_RULE_VERSION:
         raw = await session.scalar(
-            select(Material.original_bytes).where(Material.id == material_id)
+            select(EpubMaterial.original_bytes).where(EpubMaterial.material_id == material_id)
         )
         await session.rollback()
         result = await asyncio.to_thread(inspect_cover, raw or b"")
         extracted = result.cover
         try:
             await begin_write(session)
-            await require_material(session, material_id, with_bundle=False)
+            await require_material(session, material_id)
             custom = await custom_cover_content(session, material_id)
             if custom is not None:
                 await session.commit()

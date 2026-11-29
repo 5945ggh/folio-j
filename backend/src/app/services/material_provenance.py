@@ -16,7 +16,7 @@ from app.catalog_schemas import SegmentProvenanceSummary
 from app.epub_schemas import CompiledBook, CompiledResource
 from app.epub_storage import decode as decode_epub
 from app.ids import new_ulid
-from app.material_models import Material
+from app.material_models import EpubMaterial, Material
 from app.models import Segment, SegmentMaterialProvenance, Source
 from app.provenance_schemas import (
     ASSEMBLY_RULE,
@@ -29,6 +29,7 @@ from app.provenance_schemas import (
     SegmentProvenanceResponse,
 )
 from app.schemas import SegmentCreate, SegmentProvenanceMatches, SegmentResponse
+from app.services.material_content import EpubContent, MaterialIdentity, load_material_content
 from app.services.sources import (
     begin_write,
     lock_segment_text,
@@ -270,14 +271,17 @@ class PreparedReference:
 
 
 def _validate_bundle(
-    material: Material,
+    material: EpubContent,
     reference: MaterialProvenance,
 ) -> tuple[MaterialProvenance, str, str, list[ProvenancePart]]:
     try:
         book = decode_epub(material.compiled_bundle)
     except ValueError as exc:
         raise ProvenanceError("书籍内容无法读取，请重新打开本书", snapshot=True) from exc
-    if book.product_sha256 != material.product_sha256 or book.contract != material.contract_version:
+    if (
+        book.product_sha256 != material.identity.product_sha256
+        or book.contract != material.identity.contract_version
+    ):
         raise ProvenanceError("书籍内容与当前版本不符，请重新打开本书", snapshot=True)
     return validate_reference(book, reference)
 
@@ -300,22 +304,25 @@ async def prepare_reference(
         raise failure("not_found", "书籍不存在或不属于当前来源", 404)
     if material.version_id != reference.version_id:
         raise failure("stale_provenance", "原书版本不可用，请重新打开本书", 409)
-    # expire_on_commit=False is the application's session contract; capture values before rollback.
+    try:
+        content = await load_material_content(session, MaterialIdentity.from_material(material))
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            raise failure("not_found", "书籍不存在", 404) from exc
+        raise failure("invalid_provenance", "书籍内容无法读取，请重新打开本书") from exc
+    # Capture values before rollback expires ORM state.
     source, product, contract, compiled = (
         material.source_id,
         material.product_sha256,
         material.contract_version,
-        material.compiled_bundle,
+        content.compiled_bundle,
     )
     # Validation runs in a thread on an independent value, never a live ORM object.
-    material_copy = Material(
-        compiled_bundle=compiled, product_sha256=product, contract_version=contract
-    )
     await session.rollback()
     try:
         normalized, target, chapter, parts = await asyncio.to_thread(
             _validate_bundle,
-            material_copy,
+            content,
             reference,
         )
     except ProvenanceError as exc:
@@ -343,7 +350,10 @@ async def recheck_reference(session: AsyncSession, prepared: PreparedReference) 
         material.version_id != prepared.reference.version_id
         or material.product_sha256 != prepared.product_sha256
         or material.contract_version != prepared.contract_version
-        or material.compiled_bundle != prepared.compiled_bundle
+        or await session.scalar(
+            select(EpubMaterial.compiled_bundle).where(EpubMaterial.material_id == material.id)
+        )
+        != prepared.compiled_bundle
     ):
         raise failure("stale_provenance", "原书内容已变化，请重新打开本书", 409)
     return material
@@ -747,7 +757,7 @@ class _CatalogMaterial:
     compiled_bundle: bytes
 
     @classmethod
-    def snapshot(cls, material: Material) -> "_CatalogMaterial":
+    def snapshot(cls, material: Material, compiled_bundle: bytes | None) -> "_CatalogMaterial":
         return cls(
             material.source_id,
             material.title,
@@ -755,7 +765,7 @@ class _CatalogMaterial:
             material.version_id,
             material.product_sha256,
             material.contract_version,
-            material.compiled_bundle,
+            compiled_bundle or b"",
         )
 
     def identity(self) -> tuple[str, str, str, bytes]:
@@ -855,9 +865,13 @@ async def catalog_provenance_summaries(
     }
     material_ids = {origin.material_id for origin in origins.values()}
     materials = {
-        material.id: _CatalogMaterial.snapshot(material)
-        for material in (
-            await session.scalars(select(Material).where(Material.id.in_(material_ids)))
+        material.id: _CatalogMaterial.snapshot(material, compiled)
+        for material, compiled in (
+            await session.execute(
+                select(Material, EpubMaterial.compiled_bundle)
+                .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
+                .where(Material.id.in_(material_ids))
+            )
         ).all()
     }
     # Release the read snapshot before potentially expensive EPUB validation.
@@ -865,10 +879,11 @@ async def catalog_provenance_summaries(
     summaries = await asyncio.to_thread(_catalog_summaries, source_id, origins, materials)
     await require_source(session, source_id)
     current_materials = {
-        material.id: _CatalogMaterial.snapshot(material)
-        for material in (
-            await session.scalars(
-                select(Material)
+        material.id: _CatalogMaterial.snapshot(material, compiled)
+        for material, compiled in (
+            await session.execute(
+                select(Material, EpubMaterial.compiled_bundle)
+                .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
                 .where(Material.id.in_(material_ids))
                 .execution_options(populate_existing=True)
             )

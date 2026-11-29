@@ -385,7 +385,7 @@ async def test_unavailable_material_returns_explicit_status_and_preserves_text(
                 changed = book.resources[0].model_copy(update={"text": "前き"})
                 book = book.model_copy(update={"resources": [changed, *book.resources[1:]]})
             connection.execute(
-                "UPDATE materials SET compiled_bundle=? WHERE id=?",
+                "UPDATE epub_materials SET compiled_bundle=? WHERE material_id=?",
                 (
                     b"broken" if corruption == "bundle" else encode(book),
                     material["id"],
@@ -470,7 +470,7 @@ async def test_validation_outside_write_lock_rechecks_deletion_and_identity(
                         )
                     else:
                         connection.execute(
-                            "UPDATE materials SET compiled_bundle=? WHERE id=?",
+                            "UPDATE epub_materials SET compiled_bundle=? WHERE material_id=?",
                             (b"changed immutable payload", material["id"]),
                         )
                     connection.commit()

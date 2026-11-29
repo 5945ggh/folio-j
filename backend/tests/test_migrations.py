@@ -1,5 +1,7 @@
 """Fixed baseline and incremental revisions rebuild and preserve existing data."""
 
+import hashlib
+import json
 import shutil
 import sqlite3
 from pathlib import Path
@@ -27,6 +29,7 @@ from app import (
     anki_settings_models,
     chat_models,
     context_copy_models,
+    epub_storage,
     material_models,
     models,
     segment_context_models,
@@ -34,6 +37,7 @@ from app import (
     translation_models,
 )
 from app.db import Base
+from app.services.epub import compile_epub_bytes
 
 _ = (
     analysis_models,
@@ -50,8 +54,10 @@ BASELINE = "0001_schema_baseline"
 COPY_SETTINGS = "0002_context_copy_settings"
 BOOKMARKS = "0003_material_bookmarks"
 TRANSLATION_REMOVAL = "0004_translation_reader_removal"
-HEAD = "0005_anki_settings"
+ANKI_SETTINGS = "0005_anki_settings"
+HEAD = "0006_multimodal_materials"
 SCRIPTS = Path(__file__).resolve().parents[1] / "alembic"
+EPUB = Path(__file__).with_name("fixtures") / "epub" / "synthetic-reading.epub"
 
 
 def _config(database: Path, monkeypatch: pytest.MonkeyPatch, scripts: Path = SCRIPTS) -> Config:
@@ -146,12 +152,14 @@ def test_empty_database_rebuilds_current_schema(
     revisions = list(scripts.walk_revisions())
     assert [revision.revision for revision in revisions] == [
         HEAD,
+        ANKI_SETTINGS,
         TRANSLATION_REMOVAL,
         BOOKMARKS,
         COPY_SETTINGS,
         BASELINE,
     ]
     assert [revision.down_revision for revision in revisions] == [
+        ANKI_SETTINGS,
         TRANSLATION_REMOVAL,
         BOOKMARKS,
         COPY_SETTINGS,
@@ -187,6 +195,7 @@ def test_empty_database_rebuilds_current_schema(
                 ("chat_jobs", "execution_state"): "'{}'",
                 ("material_covers", "rule_version"): "'1'",
                 ("material_covers", "diagnostic_reason"): "'legacy_cache'",
+                ("materials", "material_type"): "'book'",
                 ("materials", "metadata_revision"): "'0'",
                 ("runs", "purpose"): "'verification'",
                 ("segments", "revision"): "'1'",
@@ -224,8 +233,9 @@ def test_repeated_upgrade_preserves_all_existing_rows_and_schema(
 ) -> None:
     database = tmp_path / "preserved.db"
     config = _config(database, monkeypatch)
-    command.upgrade(config, "head")
+    command.upgrade(config, ANKI_SETTINGS)
     _seed_history(database)
+    command.upgrade(config, "head")
     before, schema = _rows(database), _schema(database)
     command.upgrade(config, "head")
     command.upgrade(config, "head")
@@ -240,7 +250,9 @@ def test_full_downgrade_and_rebuild_with_self_referencing_history(
     config = _config(database, monkeypatch)
     command.upgrade(config, "head")
     original_schema = _schema(database)
+    command.downgrade(config, ANKI_SETTINGS)
     _seed_history(database)
+    command.upgrade(config, "head")
     command.downgrade(config, "base")
     assert _rows(database) == {"alembic_version": []}
     command.upgrade(config, "head")
@@ -287,8 +299,10 @@ def test_failed_future_ddl_and_data_are_rolled_back_with_foreign_keys_enabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database = tmp_path / "failed.db"
-    command.upgrade(_config(database, monkeypatch), "head")
+    config = _config(database, monkeypatch)
+    command.upgrade(config, ANKI_SETTINGS)
     _seed_history(database)
+    command.upgrade(config, "head")
     before, schema = _rows(database), _schema(database)
     scripts = _temporary_revision(
         tmp_path,
@@ -305,7 +319,8 @@ def test_final_foreign_key_check_rejects_existing_orphans_and_rolls_back_ddl(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database = tmp_path / "orphan.db"
-    command.upgrade(_config(database, monkeypatch), "head")
+    config = _config(database, monkeypatch)
+    command.upgrade(config, ANKI_SETTINGS)
     with sqlite3.connect(database) as connection:
         connection.execute("PRAGMA foreign_keys=OFF")
         connection.execute(
@@ -316,9 +331,8 @@ def test_final_foreign_key_check_rejects_existing_orphans_and_rolls_back_ddl(
         )
         assert connection.execute("PRAGMA foreign_key_check").fetchall()
     before, schema = _rows(database), _schema(database)
-    scripts = _temporary_revision(tmp_path, "")
     with pytest.raises(RuntimeError, match="外键校验失败"):
-        command.upgrade(_config(database, monkeypatch, scripts), "head")
+        command.upgrade(config, "head")
     assert _rows(database) == before
     assert _schema(database) == schema
 
@@ -452,13 +466,126 @@ def test_anki_settings_upgrade_adds_empty_tables_without_changing_existing_data(
         connection.execute("INSERT INTO context_copy_settings VALUES (1,0,2,3,45,67,8)")
     before, schema = _rows(database), _schema(database)
 
-    command.upgrade(config, HEAD)
+    command.upgrade(config, ANKI_SETTINGS)
     after = _rows(database)
     assert after.pop("anki_connection_settings") == []
     assert after.pop("anki_export_configurations") == []
-    assert after == {**before, "alembic_version": [(HEAD,)]}
+    assert after == {**before, "alembic_version": [(ANKI_SETTINGS,)]}
     assert [entry for entry in _schema(database) if "anki_" not in entry[1]] == schema
 
     command.downgrade(config, TRANSLATION_REMOVAL)
+    assert _rows(database) == before
+    assert _schema(database) == schema
+
+
+def test_multimodal_migration_preserves_existing_epub_bytes_and_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "multimodal-upgrade.db"
+    config = _config(database, monkeypatch)
+    command.upgrade(config, ANKI_SETTINGS)
+    _seed_history(database)
+    original = EPUB.read_bytes()
+    book = compile_epub_bytes(original)
+    compiled = epub_storage.encode(book)
+    warnings = json.dumps(book.warnings, ensure_ascii=False, indent=2)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE materials SET source_sha256=?, product_sha256=?, contract_version=?, "
+            "original_bytes=?, compiled_bundle=?, warnings=?, metadata_revision=8",
+            (
+                hashlib.sha256(original).hexdigest(),
+                book.product_sha256,
+                book.contract,
+                original,
+                compiled,
+                warnings,
+            ),
+        )
+        connection.execute(
+            "INSERT INTO materials (id,source_id,title,source_sha256,version_id,product_sha256,"
+            "contract_version,original_bytes,warnings,compiled_bundle,created_at,deleted_at) "
+            "SELECT 'deleted',source_id,title,source_sha256,'deleted-version',product_sha256,"
+            "contract_version,X'','[]',X'',created_at,'2020-02-01' FROM materials"
+        )
+        legacy_columns = connection.execute("PRAGMA table_info(materials)").fetchall()
+    before = _rows(database)
+
+    command.upgrade(config, HEAD)
+    after = _rows(database)
+    assert after.pop("alembic_version") == [(HEAD,)]
+    assert after.pop("timed_text_materials") == []
+    assert after.pop("media_file_bindings") == []
+    assert after.pop("media_playback_positions") == []
+    assert after.pop("epub_materials") == [
+        ("material", original, compiled, warnings),
+        ("deleted", b"", b"", "[]"),
+    ]
+    legacy_rows = before["materials"]
+    assert after.pop("materials") == [(*row[:7], *row[10:], "book") for row in legacy_rows]
+    assert after == {
+        table: rows
+        for table, rows in before.items()
+        if table not in {"materials", "alembic_version"}
+    }
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        # Tombstones created after this revision omit the payload row entirely.
+        connection.execute("DELETE FROM epub_materials WHERE material_id='deleted'")
+
+    command.downgrade(config, ANKI_SETTINGS)
+    assert _rows(database) == before
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA table_info(materials)").fetchall() == legacy_columns
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+@pytest.mark.parametrize("deleted_at", [None, "2020-02-01"], ids=["active", "tombstone"])
+def test_multimodal_downgrade_rejects_video_identities_without_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deleted_at: str | None
+) -> None:
+    database = tmp_path / "video-downgrade.db"
+    config = _config(database, monkeypatch)
+    command.upgrade(config, ANKI_SETTINGS)
+    _seed_history(database)
+    command.upgrade(config, HEAD)
+    with sqlite3.connect(database) as connection:
+        insert = (
+            "INSERT INTO materials (id,source_id,material_type,title,source_sha256,version_id,"
+            "product_sha256,contract_version,created_at,deleted_at) "
+            "SELECT ?,source_id,?,title,source_sha256,?,product_sha256,contract_version,"
+            "created_at,? FROM materials WHERE id='material'"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="ck_material_type"):
+            connection.execute(insert, ("audio", "audio", "audio-version", None))
+        with pytest.raises(sqlite3.IntegrityError, match="UNIQUE constraint failed"):
+            connection.execute(insert, ("same-book", "book", "same-book-version", None))
+        connection.execute(insert, ("video", "video", "video-version", deleted_at))
+    before, schema = _rows(database), _schema(database)
+
+    with pytest.raises(RuntimeError, match="旧版无法保存视频资料"):
+        command.downgrade(config, ANKI_SETTINGS)
+
+    assert _rows(database) == before
+    assert _schema(database) == schema
+
+
+def test_multimodal_downgrade_rolls_back_parent_swap_on_foreign_key_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "orphan-downgrade.db"
+    config = _config(database, monkeypatch)
+    command.upgrade(config, HEAD)
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys=OFF")
+        connection.execute(
+            "INSERT INTO reading_positions (material_id,revision,payload,updated_at) "
+            "VALUES ('missing',9,'{}','2020-01-04')"
+        )
+    before, schema = _rows(database), _schema(database)
+
+    with pytest.raises(RuntimeError, match="外键校验失败"):
+        command.downgrade(config, ANKI_SETTINGS)
+
     assert _rows(database) == before
     assert _schema(database) == schema

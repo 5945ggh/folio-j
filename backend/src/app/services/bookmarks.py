@@ -15,8 +15,9 @@ from app.ids import new_ulid
 from app.material_models import MaterialBookmark
 from app.material_schemas import PositionAnchor
 from app.services.bookmark_positions import BookmarkLocation, nearby_distance
+from app.services.material_content import MaterialIdentity
 from app.services.materials import require_material
-from app.services.reader_views import MaterialIdentity, ReaderViews
+from app.services.reader_views import ReaderViews
 from app.services.sources import as_utc, begin_write, utc_now
 
 
@@ -35,7 +36,7 @@ def _response(bookmark: MaterialBookmark) -> BookmarkResponse:
 
 
 async def _require(session: AsyncSession, material_id: str, bookmark_id: str) -> MaterialBookmark:
-    await require_material(session, material_id, with_bundle=False)
+    await require_material(session, material_id)
     bookmark = await session.scalar(
         select(MaterialBookmark).where(
             MaterialBookmark.material_id == material_id,
@@ -74,7 +75,7 @@ async def list_bookmarks(
     limit: int,
     reader_views: ReaderViews,
 ) -> BookmarksResponse:
-    material = await require_material(session, material_id, with_bundle=False)
+    material = await require_material(session, material_id)
     if material.version_id != version_id:
         raise HTTPException(409, "原书版本已变化，请重新打开本书")
     conditions = (
@@ -141,7 +142,7 @@ async def create_bookmark(
     data = data.model_copy(deep=True)
     payload = data.position.model_dump_json()
     # A saved request wins before re-projecting a retried position or checking proximity.
-    await require_material(session, material_id, with_bundle=False)
+    await require_material(session, material_id)
     saved = await session.scalar(
         select(MaterialBookmark).where(
             MaterialBookmark.material_id == material_id,
@@ -159,7 +160,7 @@ async def create_bookmark(
     identity, location = await reader_views.bookmark_location(material_id, data.position)
     try:
         await begin_write(session)
-        material = await require_material(session, material_id, with_bundle=False)
+        material = await require_material(session, material_id)
         if MaterialIdentity.from_material(material) != identity:
             raise HTTPException(409, "原书版本已变化，请重新打开本书")
         existing = await session.scalar(

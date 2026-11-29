@@ -15,6 +15,7 @@ from support_statistics import seed
 from app.nlp.contracts import DecodedReadings, TextResource
 from app.nlp.statistics import LexicalStatistics, TextStatistics
 from app.services import statistics
+from app.services.material_text import MaterialText
 
 
 def durable_state(database: Path) -> list[tuple[Any, ...]]:
@@ -131,10 +132,10 @@ async def test_source_deletion_blocks_cached_and_inflight_statistics(
     started, release = threading.Event(), threading.Event()
     original = statistics._text_result  # pyright: ignore[reportPrivateUsage]
 
-    def delayed(bundle: bytes) -> bytes:
+    def delayed(text: MaterialText) -> bytes:
         started.set()
         assert release.wait(5)
-        return original(bundle)
+        return original(text)
 
     async with chat_client(tmp_path / "delete.db") as (client, _app):
         source, material = await seed(client)
@@ -181,13 +182,13 @@ async def test_generation_switch_during_compute_keeps_old_identity_and_reuses_te
         text_calls += 1
         return text_compute(inputs)
 
-    def delayed(bundle: bytes, payload: bytes, configuration: str) -> bytes:
+    def delayed(material: MaterialText, payload: bytes, configuration: str) -> bytes:
         nonlocal lexical_calls
         lexical_calls += 1
         if lexical_calls == 1:
             started.set()
             assert release.wait(5)
-        return original(bundle, payload, configuration)
+        return original(material, payload, configuration)
 
     monkeypatch.setattr(statistics, "compute_text", text)
     monkeypatch.setattr(statistics, "_lexical_result", delayed)

@@ -220,7 +220,7 @@ async def test_validation_only_receives_current_chapter_attribution(
         original = chapter_translations.validate_candidates
 
         def observe(
-            identity: chapter_translations.MaterialIdentity,
+            identity: chapter_translations.EpubSnapshot,
             chapter: str,
             rows: list[chapter_translations.Candidate],
         ) -> dict[str, tuple[chapter_translations.Validated | None, bool]]:
@@ -429,7 +429,7 @@ async def test_final_gate_rechecks_visibility_and_immutable_values(
         original = chapter_translations.validate_candidates
 
         def delayed(
-            identity: chapter_translations.MaterialIdentity,
+            identity: chapter_translations.EpubSnapshot,
             chapter: str,
             rows: list[chapter_translations.Candidate],
         ) -> dict[str, tuple[chapter_translations.Validated | None, bool]]:
@@ -465,7 +465,7 @@ async def test_final_gate_rechecks_visibility_and_immutable_values(
                             (material["id"],),
                         ),
                         "bundle": (
-                            "UPDATE materials SET compiled_bundle=? WHERE id=?",
+                            "UPDATE epub_materials SET compiled_bundle=? WHERE material_id=?",
                             (b"changed", material["id"]),
                         ),
                         "payload": (

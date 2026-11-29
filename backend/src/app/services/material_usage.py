@@ -27,7 +27,7 @@ def usage_response(usage: MaterialUsage) -> MaterialUsageResponse:
 
 
 async def get_usage(session: AsyncSession, material_id: str) -> MaterialUsageResponse:
-    material = await require_material(session, material_id, with_bundle=False)
+    material = await require_material(session, material_id)
     usage = await session.get(MaterialUsage, material_id)
     if usage:
         return usage_response(usage)
@@ -45,7 +45,7 @@ async def mutate_usage(
 ) -> MaterialUsageResponse:
     try:
         await begin_write(session)
-        material = await require_material(session, material_id, with_bundle=False)
+        material = await require_material(session, material_id)
         usage = await session.get(MaterialUsage, material_id)
         if usage is None:
             usage = MaterialUsage(

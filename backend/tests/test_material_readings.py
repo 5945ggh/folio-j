@@ -9,10 +9,11 @@ import pytest
 from support_api import api_client
 from support_epub import compiled
 from support_material_assets import asset_snapshot, material_snapshot, seed_assets
+from support_statistics import seed
 
 from app.nlp.contracts import TextResource
 from app.nlp.tokenization import GeneratedReadings
-from app.services.epub_readings import text_resources
+from app.services.epub_readings import chapter_resources, text_resources
 
 
 @pytest.mark.asyncio
@@ -170,7 +171,6 @@ async def test_old_generation_reads_and_late_force_cannot_replace_newer(
 
 def test_chapter_response_filters_resource_ranges_without_changing_token_offsets() -> None:
     from app.nlp.tokenization import generate
-    from app.services.readings import chapter_resources
 
     book = compiled(b"")
     asset = generate(text_resources(book))
@@ -185,7 +185,6 @@ def test_chapter_response_filters_resource_ranges_without_changing_token_offsets
 
 def test_repeated_spine_keeps_legacy_duplicate_chapter_readings() -> None:
     from app.nlp.tokenization import generate
-    from app.services.readings import chapter_resources
 
     book = compiled(b"")
     repeated_part = book.chapters[0].parts[0].model_copy(update={"spine_index": 1})
@@ -204,6 +203,46 @@ def test_repeated_spine_keeps_legacy_duplicate_chapter_readings() -> None:
         assert len(projected) == 2
         assert projected[0] == projected[1]
         assert [token.surface for token in projected[0].tokens] == ["日本", "語"]
+
+
+@pytest.mark.asyncio
+async def test_changed_product_blocks_publication_even_with_the_same_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.nlp import tokenization
+
+    monkeypatch.setattr("app.services.materials.compile_epub_bytes", compiled)
+    database = tmp_path / "changed-product.db"
+    async with api_client(database) as client:
+        _, material = await seed(client)
+        material_id = material["id"]
+        tables = ("material_readings_current", "material_readings_generations")
+        original = asset_snapshot(database, material_id, tables)
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def delayed(resources: Sequence[TextResource]) -> GeneratedReadings:
+            started.set()
+            await release.wait()
+            return tokenization.generate(resources)
+
+        monkeypatch.setattr(tokenization, "FORMAT_VERSION", "test-changed-product")
+        monkeypatch.setattr("app.services.readings.build", delayed)
+        pending = asyncio.create_task(
+            client.post(
+                f"/api/materials/{material_id}/readings/prepare",
+                json={"version_id": material["version_id"], "force": True},
+            )
+        )
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            with sqlite3.connect(database) as connection:
+                connection.execute(
+                    "UPDATE materials SET product_sha256=? WHERE id=?", ("b" * 64, material_id)
+                )
+        finally:
+            release.set()
+        assert (await pending).status_code == 409
+        assert asset_snapshot(database, material_id, tables) == original
 
 
 @pytest.mark.asyncio

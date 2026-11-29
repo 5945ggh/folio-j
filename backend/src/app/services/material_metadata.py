@@ -12,13 +12,15 @@ from app.catalog_schemas import ReadingStatus
 from app.material_models import Material, MaterialCover, MaterialCustomCover, MaterialUsage
 from app.metadata_schemas import MaterialDetailsResponse, MaterialMetadataUpdate
 from app.services.covers import MAX_COVER_BYTES, cover_url, valid_static_raster
-from app.services.materials import bundle, require_material, summary
+from app.services.material_content import MaterialIdentity, load_material_content, material_warnings
+from app.services.materials import require_material, summary
 from app.services.sources import as_utc, begin_write, require_source
 
 
 async def get_details(session: AsyncSession, material_id: str) -> MaterialDetailsResponse:
     material = await require_material(session, material_id)
-    book = await asyncio.to_thread(bundle, material)
+    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    book = await asyncio.to_thread(content.book)
     return await _details(
         session, material, original_title=book.title, chapter_count=len(book.chapters)
     )
@@ -34,7 +36,7 @@ async def _details(
     cached = await session.get(MaterialCover, material_id)
     custom = await session.get(MaterialCustomCover, material_id) is not None
     return MaterialDetailsResponse(
-        **summary(material).model_dump(),
+        **summary(material, await material_warnings(session, material.id)).model_dump(),
         source_title=source.title,
         cover_url=cover_url(
             material,
@@ -50,16 +52,6 @@ async def _details(
         chapter_count=chapter_count,
         metadata_revision=material.metadata_revision,
         custom_cover=custom,
-    )
-
-
-def _version_identity(material: Material) -> tuple[str, str, str, str, str]:
-    return (
-        material.source_id,
-        material.source_sha256,
-        material.version_id,
-        material.product_sha256,
-        material.contract_version,
     )
 
 
@@ -83,17 +75,16 @@ async def update_metadata(
     image = await asyncio.to_thread(decode_cover, data)
     try:
         material = await require_material(session, material_id)
-        identity = _version_identity(material)
-        # Detach before rollback expires ORM state; decoding needs only immutable bytes.
-        session.expunge(material)
+        identity = MaterialIdentity.from_material(material)
+        content = await load_material_content(session, MaterialIdentity.from_material(material))
         await session.rollback()
-        book = await asyncio.to_thread(bundle, material)
+        book = await asyncio.to_thread(content.book)
         original_title, chapter_count = book.title, len(book.chapters)
         del book, material
 
         await begin_write(session)
-        material = await require_material(session, material_id, with_bundle=False)
-        if _version_identity(material) != identity:
+        material = await require_material(session, material_id)
+        if MaterialIdentity.from_material(material) != identity:
             raise HTTPException(409, "原书版本已更新，请刷新后重试")
         if material.metadata_revision != data.expected_revision:
             raise HTTPException(409, "书籍信息已更新，请刷新后重试")

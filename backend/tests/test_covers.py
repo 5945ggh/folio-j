@@ -55,7 +55,8 @@ async def test_cached_cover_preserves_product_and_deleted_gate(
         def snapshot() -> tuple[object, ...]:
             with sqlite3.connect(database) as connection:
                 row = connection.execute(
-                    "SELECT original_bytes,compiled_bundle,version_id FROM materials WHERE id=?",
+                    "SELECT e.original_bytes,e.compiled_bundle,m.version_id FROM materials m "
+                    "JOIN epub_materials e ON e.material_id=m.id WHERE m.id=?",
                     (material["id"],),
                 ).fetchone()
                 assert row is not None
@@ -191,7 +192,8 @@ async def test_old_cache_rebuilds_without_touching_book(
         material_id = imported["id"]
         with sqlite3.connect(database) as connection:
             before = connection.execute(
-                "SELECT original_bytes,compiled_bundle,version_id FROM materials WHERE id=?",
+                "SELECT e.original_bytes,e.compiled_bundle,m.version_id FROM materials m "
+                "JOIN epub_materials e ON e.material_id=m.id WHERE m.id=?",
                 (material_id,),
             ).fetchone()
             connection.execute(
@@ -211,7 +213,8 @@ async def test_old_cache_rebuilds_without_touching_book(
         with sqlite3.connect(database) as connection:
             assert (
                 connection.execute(
-                    "SELECT original_bytes,compiled_bundle,version_id FROM materials WHERE id=?",
+                    "SELECT e.original_bytes,e.compiled_bundle,m.version_id FROM materials m "
+                    "JOIN epub_materials e ON e.material_id=m.id WHERE m.id=?",
                     (material_id,),
                 ).fetchone()
                 == before

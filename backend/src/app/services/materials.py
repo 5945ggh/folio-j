@@ -8,14 +8,12 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
 
-from app.epub_schemas import CompiledBook
-from app.epub_storage import decode as decode_epub
 from app.epub_storage import encode as encode_epub
 from app.ids import new_ulid
 from app.material_models import (
     ChapterReadingPosition,
+    EpubMaterial,
     Material,
     ReadingPosition,
 )
@@ -38,8 +36,14 @@ from app.services import readings
 from app.services.epub import EpubError, compile_epub_bytes
 from app.services.epub_readings import text_resources
 from app.services.material_cleanup import clear_material_assets
+from app.services.material_content import (
+    MaterialIdentity,
+    load_material_content,
+)
+from app.services.material_content import (
+    require_material as require_material,
+)
 from app.services.position_progress import chapter_progress
-from app.services.reader_views import MaterialIdentity
 from app.services.sources import (
     analysis_count_for_segments,
     as_utc,
@@ -57,29 +61,7 @@ if TYPE_CHECKING:
 MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 
 
-def bundle(material: Material) -> CompiledBook:
-    return decode_epub(material.compiled_bundle)
-
-
-async def require_material(
-    session: AsyncSession, material_id: str, *, with_bundle: bool = True
-) -> Material:
-    statement = (
-        select(Material)
-        .join(Source, Material.source_id == Source.id)
-        .where(
-            Material.id == material_id, Material.deleted_at.is_(None), Source.deleted_at.is_(None)
-        )
-    )
-    if not with_bundle:
-        statement = statement.options(defer(Material.compiled_bundle))
-    material = await session.scalar(statement)
-    if material is None:
-        raise HTTPException(404, "书籍不存在")
-    return material
-
-
-def summary(material: Material) -> MaterialSummary:
+def summary(material: Material, warnings: list[str]) -> MaterialSummary:
     return MaterialSummary(
         id=material.id,
         source_id=material.source_id,
@@ -89,12 +71,13 @@ def summary(material: Material) -> MaterialSummary:
         product_sha256=material.product_sha256,
         contract_version=material.contract_version,
         created_at=as_utc(material.created_at),
-        warnings=material.warnings,
+        warnings=warnings,
     )
 
 
 async def response(session: AsyncSession, material: Material) -> MaterialResponse:
-    book = await asyncio.to_thread(bundle, material)
+    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    book = await asyncio.to_thread(content.book)
     position = await session.get(ReadingPosition, material.id)
     chapter_rows = {
         row.chapter_id: row
@@ -117,7 +100,7 @@ async def response(session: AsyncSession, material: Material) -> MaterialRespons
         )
 
     return MaterialResponse(
-        **summary(material).model_dump(),
+        **summary(material, list(content.warnings)).model_dump(),
         chapters=[
             ChapterSummary(id=c.id, title=c.title, level=c.level, part_count=len(c.parts))
             for c in book.chapters
@@ -131,15 +114,19 @@ async def response(session: AsyncSession, material: Material) -> MaterialRespons
 
 async def list_materials(session: AsyncSession, source_id: str) -> list[MaterialSummary]:
     await require_source(session, source_id)
-    materials = (
-        await session.scalars(
-            select(Material)
-            .options(defer(Material.compiled_bundle))
-            .where(Material.source_id == source_id, Material.deleted_at.is_(None))
+    rows = (
+        await session.execute(
+            select(Material, EpubMaterial.warnings)
+            .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
+            .where(
+                Material.source_id == source_id,
+                Material.material_type == "book",
+                Material.deleted_at.is_(None),
+            )
             .order_by(Material.created_at, Material.id)
         )
     ).all()
-    return [summary(m) for m in materials]
+    return [summary(material, warnings or []) for material, warnings in rows]
 
 
 async def reject_deleted_import(
@@ -151,6 +138,7 @@ async def reject_deleted_import(
         .where(
             Material.source_id == source_id,
             Material.source_sha256 == digest,
+            Material.material_type == "book",
             Material.deleted_at >= started_at,
         )
         .limit(1)
@@ -182,6 +170,7 @@ async def import_material(
         .where(
             Material.source_id == source_id,
             Material.source_sha256 == digest,
+            Material.material_type == "book",
             Material.deleted_at.is_(None),
             Source.deleted_at.is_(None),
         )
@@ -218,6 +207,7 @@ async def import_material(
             select(Material).where(
                 Material.source_id == source_id,
                 Material.source_sha256 == digest,
+                Material.material_type == "book",
                 Material.deleted_at.is_(None),
             )
         )
@@ -231,13 +221,19 @@ async def import_material(
                 version_id=new_ulid(),
                 product_sha256=book.product_sha256,
                 contract_version=book.contract,
-                original_bytes=raw,
-                warnings=book.warnings,
-                compiled_bundle=compiled,
+                material_type="book",
                 created_at=utc_now(),
             )
             session.add(material)
             await session.flush()
+            session.add(
+                EpubMaterial(
+                    material_id=material.id,
+                    original_bytes=raw,
+                    warnings=book.warnings,
+                    compiled_bundle=compiled,
+                )
+            )
         await readings.publish(session, material, generated, None)
         await session.commit()
         return MaterialImportResponse(material=await response(session, material), reused=reused)
@@ -254,7 +250,8 @@ async def get_chapter(
     session: AsyncSession, material_id: str, chapter_id: str
 ) -> MaterialChapterResponse:
     material = await require_material(session, material_id)
-    book = await asyncio.to_thread(bundle, material)
+    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    book = await asyncio.to_thread(content.book)
     chapter = next((c for c in book.chapters if c.id == chapter_id), None)
     if chapter is None:
         raise HTTPException(404, "章节不存在")
@@ -279,7 +276,7 @@ async def save_position(
         prepared = await reader_views.validate_position(material_id, data)
         await session.rollback()
         await begin_write(session)
-        material = await require_material(session, material_id, with_bundle=False)
+        material = await require_material(session, material_id)
         if material.version_id != data.version_id:
             raise HTTPException(422, "阅读位置不适用于当前版本，请重新打开本书")
         if prepared.identity != MaterialIdentity.from_material(material):

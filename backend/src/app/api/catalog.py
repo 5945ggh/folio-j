@@ -38,7 +38,7 @@ async def materials(
     page_size: Size = 50,
 ) -> MaterialCatalogPage:
     return await catalog.material_catalog(
-        session, source_id, q, status, sort, order, page, page_size
+        session, source_id, q, status, sort, order, page, page_size, material_type=type
     )
 
 

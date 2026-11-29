@@ -2,16 +2,16 @@
 
 import asyncio
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.epub_storage import decode as decode_epub
-from app.material_models import Material, MaterialReadingsCurrent, MaterialReadingsGeneration
-from app.models import Source
+from app.material_models import MaterialReadingsCurrent, MaterialReadingsGeneration
 from app.nlp.assets import decode
+from app.nlp.contracts import DecodedReadings, TextResource
 from app.nlp.statistics import (
     LEXICAL_RULE_VERSION,
     TEXT_RULE_VERSION,
@@ -20,7 +20,8 @@ from app.nlp.statistics import (
     compute_lexical,
     compute_text,
 )
-from app.services.epub_readings import text_resources
+from app.services.material_content import MaterialIdentity, load_material_content, require_material
+from app.services.material_text import MaterialText
 from app.services.statistics_runtime import CacheKey, StatisticsRuntime
 from app.statistics_schemas import MaterialStatisticsResponse
 
@@ -29,9 +30,7 @@ SessionFactory = async_sessionmaker[AsyncSession]
 
 @dataclass(frozen=True)
 class StatisticsInput:
-    material_id: str
-    version_id: str
-    product_sha256: str
+    material: MaterialIdentity
     generation_id: str | None
     asset_sha256: str | None
     configuration: str | None
@@ -39,9 +38,9 @@ class StatisticsInput:
     def text_key(self) -> CacheKey:
         return (
             "text",
-            self.material_id,
-            self.version_id,
-            self.product_sha256,
+            self.material.id,
+            self.material.version_id,
+            self.material.product_sha256,
             TEXT_RULE_VERSION,
             unicodedata.unidata_version,
         )
@@ -52,9 +51,9 @@ class StatisticsInput:
         assert self.configuration is not None
         return (
             "lexical",
-            self.material_id,
-            self.version_id,
-            self.product_sha256,
+            self.material.id,
+            self.material.version_id,
+            self.material.product_sha256,
             self.generation_id,
             self.asset_sha256,
             self.configuration,
@@ -66,19 +65,7 @@ async def resolve_input(
     factory: SessionFactory, material_id: str, version_id: str, generation_id: str | None
 ) -> StatisticsInput:
     async with factory() as session:
-        material = (
-            await session.execute(
-                select(Material.version_id, Material.product_sha256)
-                .join(Source, Material.source_id == Source.id)
-                .where(
-                    Material.id == material_id,
-                    Material.deleted_at.is_(None),
-                    Source.deleted_at.is_(None),
-                )
-            )
-        ).one_or_none()
-        if material is None:
-            raise HTTPException(404, "书籍不存在")
+        material = await require_material(session, material_id)
         if material.version_id != version_id:
             raise HTTPException(409, "原书版本已变化，请重新打开本书")
         statement = select(
@@ -100,51 +87,42 @@ async def resolve_input(
         if generation_id is not None and asset is None:
             raise HTTPException(404, "词汇统计尚不可用，请稍后重试")
         return StatisticsInput(
-            material_id,
-            version_id,
-            material.product_sha256,
+            MaterialIdentity.from_material(material),
             asset.id if asset else None,
             asset.asset_sha256 if asset else None,
             asset.configuration if asset else None,
         )
 
 
-async def load_bundle(factory: SessionFactory, identity: StatisticsInput) -> bytes:
+async def load_text(factory: SessionFactory, identity: StatisticsInput) -> MaterialText:
     async with factory() as session:
-        result = await session.scalar(
-            select(Material.compiled_bundle)
-            .join(Source, Material.source_id == Source.id)
-            .where(
-                Material.id == identity.material_id,
-                Material.deleted_at.is_(None),
-                Material.version_id == identity.version_id,
-                Material.product_sha256 == identity.product_sha256,
-                Source.deleted_at.is_(None),
-            )
-        )
-        if result is None:
-            raise HTTPException(404, "书籍不存在")
-        return result
+        content = await load_material_content(session, identity.material)
+    return await asyncio.to_thread(content.material_text)
 
 
-def _text_result(bundle: bytes) -> bytes:
-    book = decode_epub(bundle)
-    return compute_text(text_resources(book)).model_dump_json().encode()
+def _text_result(text: MaterialText) -> bytes:
+    return compute_text(text.text_resources()).model_dump_json().encode()
 
 
-def _lexical_result(bundle: bytes, payload: bytes, configuration: str) -> bytes:
-    book = decode_epub(bundle)
-    inputs = text_resources(book)
+def decode_analysis(
+    payload: bytes, inputs: Sequence[TextResource], configuration: str
+) -> DecodedReadings:
     decoded = decode(payload, inputs)
     if decoded.configuration != configuration:
         raise ValueError("分词配置与资产不一致")
+    return decoded
+
+
+def _lexical_result(text: MaterialText, payload: bytes, configuration: str) -> bytes:
+    inputs = text.text_resources()
+    decoded = decode_analysis(payload, inputs, configuration)
     return compute_lexical(inputs, decoded).model_dump_json().encode()
 
 
 async def _text(factory: SessionFactory, identity: StatisticsInput) -> bytes:
-    bundle = await load_bundle(factory, identity)
     try:
-        return await asyncio.to_thread(_text_result, bundle)
+        text = await load_text(factory, identity)
+        return await asyncio.to_thread(_text_result, text)
     except ValueError as exc:
         raise HTTPException(503, "正文统计失败，请重试") from exc
 
@@ -154,8 +132,8 @@ async def load_payload(factory: SessionFactory, identity: StatisticsInput) -> by
         payload = await session.scalar(
             select(MaterialReadingsGeneration.payload).where(
                 MaterialReadingsGeneration.id == identity.generation_id,
-                MaterialReadingsGeneration.material_id == identity.material_id,
-                MaterialReadingsGeneration.version_id == identity.version_id,
+                MaterialReadingsGeneration.material_id == identity.material.id,
+                MaterialReadingsGeneration.version_id == identity.material.version_id,
                 MaterialReadingsGeneration.asset_sha256 == identity.asset_sha256,
                 MaterialReadingsGeneration.configuration == identity.configuration,
             )
@@ -168,20 +146,20 @@ async def load_payload(factory: SessionFactory, identity: StatisticsInput) -> by
 async def verify_input(factory: SessionFactory, identity: StatisticsInput) -> None:
     """Recheck visibility and exact immutable input after cached or slow reads."""
     observed = await resolve_input(
-        factory, identity.material_id, identity.version_id, identity.generation_id
+        factory, identity.material.id, identity.material.version_id, identity.generation_id
     )
-    if observed.product_sha256 != identity.product_sha256:
+    if observed.material != identity.material:
         raise HTTPException(409, "书籍内容已变化，请刷新后重试")
     if identity.generation_id is not None and observed != identity:
         raise HTTPException(409, "词汇统计已更新，请刷新后重试")
 
 
 async def _lexical(factory: SessionFactory, identity: StatisticsInput) -> bytes:
-    bundle = await load_bundle(factory, identity)
-    payload = await load_payload(factory, identity)
     assert identity.configuration is not None
     try:
-        return await asyncio.to_thread(_lexical_result, bundle, payload, identity.configuration)
+        text = await load_text(factory, identity)
+        payload = await load_payload(factory, identity)
+        return await asyncio.to_thread(_lexical_result, text, payload, identity.configuration)
     except ValueError as exc:
         raise HTTPException(503, "词法统计失败，请重试") from exc
 

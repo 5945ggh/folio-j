@@ -20,14 +20,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.epub_schemas import CompiledBook
 from app.epub_storage import decode as decode_epub
-from app.material_models import Material, MaterialReadingsCurrent, MaterialReadingsGeneration
+from app.material_models import MaterialReadingsCurrent, MaterialReadingsGeneration
 from app.material_schemas import PositionAnchor, ReadingPositionUpdate
-from app.models import Source
 from app.nlp.assets import decode as decode_readings
 from app.nlp.contracts import MaterialReadingToken, MaterialResourceReadings
 from app.readings_schemas import MaterialReadingsResponse
 from app.services.bookmark_positions import BookmarkLocation, project_bookmark
 from app.services.epub_readings import text_resources
+from app.services.material_content import MaterialIdentity, load_material_content, require_material
 from app.services.position_progress import chapter_progress
 from app.services.reader_view_cache import Key, ViewCache
 
@@ -40,28 +40,6 @@ T = TypeVar("T")
 P = ParamSpec("P")
 
 
-@dataclass(frozen=True)
-class MaterialIdentity:
-    id: str
-    source_id: str
-    source_sha256: str
-    version_id: str
-    product_sha256: str
-    contract_version: str
-
-    @classmethod
-    def from_material(cls, material: Material) -> "MaterialIdentity":
-        """Capture only scalar identity; safe for a caller's write-transaction recheck."""
-        return cls(
-            material.id,
-            material.source_id,
-            material.source_sha256,
-            material.version_id,
-            material.product_sha256,
-            material.contract_version,
-        )
-
-
 def _identity_key(identity: MaterialIdentity) -> Key:
     return (
         identity.id,
@@ -70,6 +48,7 @@ def _identity_key(identity: MaterialIdentity) -> Key:
         identity.version_id,
         identity.product_sha256,
         identity.contract_version,
+        identity.material_type,
     )
 
 
@@ -327,27 +306,7 @@ class ReaderViews:
 
     async def _identity(self, material_id: str) -> MaterialIdentity:
         async with self._factory() as session:
-            row = (
-                await session.execute(
-                    select(
-                        Material.id,
-                        Material.source_id,
-                        Material.source_sha256,
-                        Material.version_id,
-                        Material.product_sha256,
-                        Material.contract_version,
-                    )
-                    .join(Source, Material.source_id == Source.id)
-                    .where(
-                        Material.id == material_id,
-                        Material.deleted_at.is_(None),
-                        Source.deleted_at.is_(None),
-                    )
-                )
-            ).one_or_none()
-        if row is None:
-            raise HTTPException(404, "书籍不存在")
-        return MaterialIdentity(*row)
+            return MaterialIdentity.from_material(await require_material(session, material_id))
 
     async def _check(self, identity: MaterialIdentity, *, position: bool = False) -> None:
         if await self._identity(identity.id) != identity:
@@ -382,23 +341,8 @@ class ReaderViews:
     async def _load_book(self, identity: MaterialIdentity) -> _BookView:
         async with self._computations:
             async with self._factory() as session:
-                payload = await session.scalar(
-                    select(Material.compiled_bundle)
-                    .join(Source, Material.source_id == Source.id)
-                    .where(
-                        Material.id == identity.id,
-                        Material.source_id == identity.source_id,
-                        Material.source_sha256 == identity.source_sha256,
-                        Material.version_id == identity.version_id,
-                        Material.product_sha256 == identity.product_sha256,
-                        Material.contract_version == identity.contract_version,
-                        Material.deleted_at.is_(None),
-                        Source.deleted_at.is_(None),
-                    )
-                )
-            if payload is None:
-                await self._check(identity)
-                raise HTTPException(409, "书籍内容无法读取，请重新打开本书")
+                content = await load_material_content(session, identity)
+            payload = content.compiled_bundle
             result = await asyncio.to_thread(_decode_book, payload, identity)
             await self._check(identity)
             return result

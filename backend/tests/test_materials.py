@@ -111,14 +111,14 @@ async def test_material_identity_positions_delete_and_restart(
         assert (await client.get(f"/api/sources/{source}/materials")).status_code == 404
     with sqlite3.connect(database) as connection:
         deleted = connection.execute(
-            "SELECT original_bytes,compiled_bundle,source_sha256,version_id,deleted_at "
-            "FROM materials WHERE id=?",
+            "SELECT e.original_bytes,e.compiled_bundle,m.source_sha256,m.version_id,m.deleted_at "
+            "FROM materials m LEFT JOIN epub_materials e ON e.material_id=m.id WHERE m.id=?",
             (material["id"],),
         ).fetchone()
         assert deleted is not None
         assert deleted[:4] == (
-            b"",
-            b"",
+            None,
+            None,
             hashlib.sha256(b"book").hexdigest(),
             material["version_id"],
         )
@@ -223,7 +223,7 @@ async def test_real_epub_upload_and_bounded_request(
         material = uploaded.json()["material"]
         with sqlite3.connect(database) as connection:
             stored = connection.execute(
-                "SELECT compiled_bundle FROM materials WHERE id=?", (material["id"],)
+                "SELECT compiled_bundle FROM epub_materials WHERE material_id=?", (material["id"],)
             ).fetchone()
         assert stored is not None
         logical = decode_epub(stored[0])

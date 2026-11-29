@@ -407,7 +407,7 @@ async def test_search_rechecks_records_after_cpu_scan_and_decodes_once_off_event
             return decode(bundle)
 
         def delayed_scan(
-            identity: record_search.MaterialIdentity,
+            identity: record_search.EpubSnapshot,
             kind: RecordSearchKind,
             rows: list[record_search.Candidate],
             query: str,
