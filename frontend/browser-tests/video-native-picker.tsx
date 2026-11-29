@@ -215,12 +215,12 @@ export async function videoNativePicker(h: BrowserHarness) {
 		check(element && !element.disabled, `Missing enabled action ${label}`);
 		element.click();
 	}
-	const waiting = () => Boolean(button("取消系统选择"));
+	const chooserEnabled = (label: string) => button(label)?.disabled === false;
 	async function nextPick(label: string, extensions: string) {
 		const index = picker.calls.length;
 		click(label);
 		await until(
-			() => picker.calls.length > index && waiting(),
+			() => picker.calls.length > index && button(label)?.disabled === true,
 			`Waiting for ${label}`,
 		);
 		const call = picker.calls[index];
@@ -233,6 +233,10 @@ export async function videoNativePicker(h: BrowserHarness) {
 			container.querySelectorAll("dialog").length ===
 				(container.querySelector(".video-import-dialog") ? 1 : 0),
 			"The native picker must not open a second Web dialog",
+		);
+		check(
+			!shows("请在系统窗口中选择") && !button("取消系统选择"),
+			"The native window owns the selection and cancel action",
 		);
 		return call;
 	}
@@ -324,7 +328,10 @@ export async function videoNativePicker(h: BrowserHarness) {
 			"A subtitle's current path takes precedence over the remembered directory",
 		);
 		picker.complete(systemCancelled, null);
-		await until(() => !waiting(), "System cancel must clear feedback");
+		await until(
+			() => chooserEnabled("选择本机主字幕"),
+			"System cancel must re-enable the subtitle chooser",
+		);
 		check(
 			shows(ass) &&
 				input(title).value === "自定义标题" &&
@@ -416,7 +423,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 		const videoPath = manualPath(section("本机视频"));
 		inputValue(input(videoPath), pastedMedia);
 		await until(
-			() => typedOver.signal.aborted && !waiting(),
+			() => typedOver.signal.aborted && chooserEnabled("更换视频文件"),
 			"Editing a manual path must abort the system picker before applying the path",
 		);
 		picker.complete(typedOver, mp4);
@@ -475,8 +482,8 @@ export async function videoNativePicker(h: BrowserHarness) {
 		const detailCancel = await nextPick("绑定视频文件", videos);
 		picker.complete(detailCancel, null);
 		await until(
-			() => !waiting(),
-			"System cancellation must leave details unchanged",
+			() => chooserEnabled("绑定视频文件"),
+			"System cancellation must re-enable the binding chooser",
 		);
 		check(
 			bindingCount() === 0,
@@ -502,18 +509,18 @@ export async function videoNativePicker(h: BrowserHarness) {
 			"Manual binding must display the saved path",
 		);
 
-		const webCancelled = await nextPick("重新绑定", videos);
+		const editedBinding = await nextPick("重新绑定", videos);
 		check(
-			webCancelled.input.initial_path === mp4,
+			editedBinding.input.initial_path === mp4,
 			"Details replacement must start at the existing binding",
 		);
-		click("取消系统选择");
+		inputValue(input(detailPath), pastedMedia);
 		await until(
-			() => webCancelled.signal.aborted && !waiting(),
-			"The inline cancel must abort the picker",
+			() => editedBinding.signal.aborted && chooserEnabled("重新绑定"),
+			"Editing a binding path must abort the picker",
 		);
 		const replaceBinding = await nextPick("重新绑定", videos);
-		picker.complete(webCancelled, missingListingMedia);
+		picker.complete(editedBinding, missingListingMedia);
 		picker.complete(replaceBinding, mkv);
 		await until(
 			() => bindingCount() === 3 && Boolean(button("解绑")?.disabled),
@@ -522,6 +529,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 		check(
 			button("重新绑定")?.disabled &&
 				button("应用路径", detailPath)?.disabled &&
+				input(detailPath).value === pastedMedia &&
 				bindings.at(-1)?.media_path === mkv,
 			"A late canceled result must not update the binding or unlock active controls",
 		);

@@ -212,8 +212,8 @@ AbortSignal.timeout = duration => originalTimeout(duration === 10000 ? 200 : dur
 			"File request uses the existing library draft and database types",
 		);
 		const originalPick = pending;
-		button("pick-cancel")?.click();
-		check(originalPick?.signal.aborted, "Web cancel aborts the picker");
+		setPath(manualDirectory);
+		check(originalPick?.signal.aborted, "Editing the path aborts the picker");
 		button("pick-file")?.click();
 		pending?.resolve(
 			Response.json({ status: "selected", path: alternateDatabase }),

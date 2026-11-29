@@ -6,7 +6,6 @@ import type { paths } from "../api/schema";
 import { queries, requireData } from "../content";
 import { ManualPath } from "../local-fs/ManualPath";
 import { useNativePicker } from "../local-fs/native-picker";
-import { PickerFeedback } from "../local-fs/PickerFeedback";
 import { directoryFromPath, filenameFromPath } from "../local-fs/paths";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
@@ -81,13 +80,11 @@ export function VideoImportForm({
 		},
 	);
 
-	function pickerFeedback(target: Track | "video") {
+	function pickerError(target: Track | "video") {
 		return (
-			<PickerFeedback
-				feedback={picker.feedback(target)}
-				cancel={() => picker.cancel(target)}
-				manualHint="可展开「粘贴路径」手动填写。"
-				buttonClass="import-text-button"
+			<InlineError
+				error={picker.errorFor(target)}
+				hint="可展开「粘贴路径」手动填写。"
 			/>
 		);
 	}
@@ -302,7 +299,7 @@ export function VideoImportForm({
 										</button>
 									)}
 								</div>
-								{pickerFeedback(track)}
+								{pickerError(track)}
 								<ManualPath
 									label={label}
 									value={subtitle?.input.path ?? ""}
@@ -370,7 +367,7 @@ export function VideoImportForm({
 								</button>
 							)}
 						</div>
-						{pickerFeedback("video")}
+						{pickerError("video")}
 						<ManualPath
 							label="视频"
 							value={mediaPath}

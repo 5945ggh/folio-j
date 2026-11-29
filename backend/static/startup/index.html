@@ -16,6 +16,7 @@ body { margin:0 }
 .brand svg { width:1.5em; height:auto }
 main { width:min(45rem,max(32rem,47vw),calc(100% - 40px)); margin:clamp(28px,5vh,56px) auto 48px }
 h1 { margin:0; font-size:clamp(1.875rem,3vw,2.75rem); font-weight:650; line-height:1.2; letter-spacing:-.025em }
+#welcome-face { display:inline-block; vertical-align:.3em; font-size:.65em; font-weight:500; color:var(--muted); letter-spacing:normal; white-space:nowrap }
 p { margin:10px 0; line-height:1.6; color:var(--muted) }
 #intro { margin-top:clamp(12px,2vh,20px); font-size:clamp(1rem,1.6vw,1.5rem) }
 #selection { margin-top:clamp(32px,8vh,72px) }
@@ -34,7 +35,9 @@ button.primary:not(:disabled):hover { background:#343434 }
 button.link { border:0; color:var(--link); background:transparent }
 button.link:not(:disabled):hover { text-decoration:underline }
 .path-row button { flex:none; padding-inline:6px }
-.actions,#pick-wait { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px }
+#selection[data-view="existing"] #file-choice { margin-top:4px }
+#selection[data-view="existing"] #pick-file { padding:8px 0; font-size:.9375rem }
+.actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px }
 #selection:not([data-view="recovery"]) .submit-actions button {
  width:100%; min-height:clamp(48px,4.6vw,68px); margin-top:6px; border-radius:999px; font-weight:600;
 }
@@ -63,8 +66,8 @@ hr { border:0; border-top:1px solid var(--line); margin:28px 0 }
 <span>Folio-J</span>
 </header>
 <main>
-<h1 id="title">欢迎使用 Folio-J</h1>
-<p id="intro">学习内容和设置会保存在这台电脑上。</p>
+<h1 id="title">欢迎使用 Folio-J <span id="welcome-face" aria-hidden="true">( ´▽` )ﾉ</span></h1>
+<p id="intro">选择保存学习内容和应用设置的位置。</p>
 <div id="error" class="notice" role="alert" hidden></div>
 <div id="warning" class="notice warning" hidden></div>
 <div id="progress" hidden>
@@ -92,7 +95,6 @@ hr { border:0; border-top:1px solid var(--line); margin:28px 0 }
 <button id="pick-directory" class="link" type="button">更改…</button>
 </div>
 <div id="file-choice" data-views="existing recovery" class="actions" hidden><button id="pick-file" type="button">选择数据库文件…</button></div>
-<div id="pick-wait" hidden><p role="status">请在系统窗口中选择…，如未弹出可切换窗口查看</p><button id="pick-cancel" type="button">取消</button></div>
 <p id="pick-error" class="notice small" role="alert" hidden></p>
 <p id="recovery-hint" data-views="recovery" class="small" hidden>创建新数据时，请填写数据目录。打开已有数据时，可填写数据库文件的完整路径，或填写包含 app.db 的目录。</p>
 <div class="actions submit-actions">
@@ -110,6 +112,8 @@ hr { border:0; border-top:1px solid var(--line); margin:28px 0 }
 <script nonce="__FOLIO_STARTUP_NONCE__">
 const token="__FOLIO_STARTUP_NONCE__";
 const el=id=>document.getElementById(id);
+const welcomeFace=el("welcome-face");
+const welcomeIntro=el("intro").textContent;
 const stateTimeout=4000;
 const submitTimeout=10000;
 const pollInterval=800;
@@ -174,20 +178,25 @@ function setView(next){
  el("existing").type=view==="existing"?"submit":"button";
  el("existing").classList.toggle("primary",view==="existing");
  el("existing").textContent=recovery?"打开已有数据":"打开学习库";
- el("pick-directory").textContent=welcome?"更改…":"选择目录…";
+ el("pick-file").classList.toggle("link",view==="existing");
+ el("pick-file").textContent=view==="existing"?"或直接选择 .db 文件…":"选择数据库文件…";
  field.placeholder=welcome?"粘贴目录的完整路径":"粘贴数据目录或数据库文件的完整路径";
  if(welcome){
+  el("pick-directory").textContent="更改…";
   el("path-label").textContent="保存位置";
-  el("title").textContent="欢迎使用 Folio-J";
-  el("intro").textContent="学习内容和设置会保存在这台电脑上。";
+  el("title").replaceChildren("欢迎使用 Folio-J ",welcomeFace);
+  el("intro").textContent=welcomeIntro;
  }else if(recovery){
+  el("pick-directory").textContent="选择目录…";
   el("path-label").textContent="其他数据目录或数据库文件";
   el("title").textContent="无法打开学习数据";
   el("intro").textContent="请检查数据库文件和数据目录的访问权限后重试，或选择另一份已有数据。";
  }else{
-  el("path-label").textContent="数据目录或数据库文件";
+  el("pick-directory").textContent="选择文件夹…";
+  el("path-label").textContent="学习库位置";
+  field.placeholder="粘贴学习库的完整路径";
   el("title").textContent="打开已有学习库";
-  el("intro").textContent="选择数据库文件，或选择包含 app.db 的目录。";
+  el("intro").textContent="选择以前保存学习数据的文件夹。";
  }
  updateControls();
 }
@@ -283,7 +292,6 @@ async function choose(directory,mode,retry=null){
 function cancelPicker(){
  pickerRequest?.abort();
  pickerRequest=undefined;
- el("pick-wait").hidden=true;
  el("pick-error").hidden=true;
  updateControls();
 }
@@ -294,7 +302,6 @@ async function pickPath(mode){
  if(!stateLoaded||submitting||serverBusy||pickerRequest)return;
  const controller=new AbortController();
  pickerRequest=controller;
- el("pick-wait").hidden=false;
  el("pick-error").hidden=true;
  updateControls();
  try{
@@ -321,14 +328,12 @@ async function pickPath(mode){
  }finally{
   if(pickerRequest===controller){
    pickerRequest=undefined;
-   el("pick-wait").hidden=true;
    updateControls();
   }
  }
 }
 el("pick-directory").addEventListener("click",()=>pickPath("directory"));
 el("pick-file").addEventListener("click",()=>pickPath("file"));
-el("pick-cancel").addEventListener("click",()=>{cancelPicker();el("directory").focus();});
 el("directory").addEventListener("input",cancelPicker);
 window.addEventListener("pagehide",cancelPicker);
 el("reload-state").addEventListener("click",()=>loadState());

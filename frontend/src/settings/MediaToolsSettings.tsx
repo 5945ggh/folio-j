@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState } from "react";
 import { RequestError } from "../content";
 import { useNativePicker } from "../local-fs/native-picker";
-import { PickerFeedback } from "../local-fs/PickerFeedback";
 import { InlineError } from "../Shared";
 import {
 	getMediaTools,
@@ -295,11 +294,9 @@ function MediaToolForm({
 										</button>
 									)}
 								</div>
-								<PickerFeedback
-									feedback={picker.feedback(field)}
-									cancel={() => picker.cancel(field)}
-									manualHint="可在上方输入框粘贴完整路径。"
-									buttonClass="settings-button secondary"
+								<InlineError
+									error={picker.errorFor(field)}
+									hint="可在上方输入框粘贴完整路径。"
 								/>
 								{result && <ToolDiagnosis result={result} />}
 							</section>

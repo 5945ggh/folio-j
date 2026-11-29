@@ -3,7 +3,6 @@ import { api } from "../api/client";
 import { errorMessage, RequestError } from "../content";
 import { ManualPath } from "../local-fs/ManualPath";
 import { useNativePicker } from "../local-fs/native-picker";
-import { PickerFeedback } from "../local-fs/PickerFeedback";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
 import {
@@ -114,11 +113,9 @@ export function VideoDetailFields({ book }: { book: BookDetails }) {
 							</button>
 						)}
 					</div>
-					<PickerFeedback
-						feedback={picker.feedback("video")}
-						cancel={cancel}
-						manualHint="可展开「粘贴路径」手动填写。"
-						buttonClass="book-details-action"
+					<InlineError
+						error={picker.errorFor("video")}
+						hint="可展开「粘贴路径」手动填写。"
 					/>
 					<ManualPath
 						label="视频"

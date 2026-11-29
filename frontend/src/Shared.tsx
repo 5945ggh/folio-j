@@ -209,10 +209,17 @@ export function Loading() {
 		</Shell>
 	);
 }
-export function InlineError({ error }: { error: Error | null }) {
+export function InlineError({
+	error,
+	hint,
+}: {
+	error: Error | null;
+	hint?: string;
+}) {
 	return error ? (
 		<p className="inline-error" role="alert">
 			{displayError(error)}
+			{hint && ` ${hint}`}
 		</p>
 	) : null;
 }

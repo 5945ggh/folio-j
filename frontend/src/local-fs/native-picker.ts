@@ -122,7 +122,7 @@ export function useNativePicker<Target extends string>(
 		pick,
 		cancel,
 		pending: feedback !== null && feedback.error === null,
-		feedback: (target: Target) =>
-			feedback?.target === target ? feedback : null,
+		errorFor: (target: Target) =>
+			feedback?.target === target ? feedback.error : null,
 	};
 }

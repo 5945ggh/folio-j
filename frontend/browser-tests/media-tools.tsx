@@ -138,13 +138,16 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 	};
 	const shows = (text: string) =>
 		container.textContent?.includes(text) === true;
-	const waiting = () => !!findButton("取消系统选择");
+	const chooserEnabled = (tool: "ffmpeg" | "ffprobe") =>
+		findButton(`选择文件…（${tool}）`)?.disabled === false;
 	async function nextPick(tool: "ffmpeg" | "ffprobe") {
 		const index = picker.calls.length;
 		click(`选择文件…（${tool}）`);
 		await until(
-			() => picker.calls.length > index && waiting(),
-			"A system pick request must expose inline waiting feedback",
+			() =>
+				picker.calls.length > index &&
+				findButton(`选择文件…（${tool}）`)?.disabled === true,
+			"The media picker must disable its launcher while its request is active",
 		);
 		const call = picker.calls[index];
 		check(call, "The picker request must reach the backend");
@@ -157,6 +160,10 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		check(
 			!container.querySelector("dialog"),
 			"A system picker must not add a Web dialog",
+		);
+		check(
+			!shows("请在系统窗口中选择") && !findButton("取消系统选择"),
+			"The native window owns the selection and cancel action",
 		);
 		return call;
 	}
@@ -203,7 +210,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		);
 		picker.complete(firstPick, ffmpeg);
 		await until(
-			() => draftPath()?.value === ffmpeg && !waiting(),
+			() => draftPath()?.value === ffmpeg && chooserEnabled("ffmpeg"),
 			"Selecting an extensionless executable must fill the exact path in the draft",
 		);
 		check(
@@ -253,23 +260,32 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			"A second target must use the remembered parent directory",
 		);
 		picker.complete(systemCancelled, null);
-		await until(() => !waiting(), "Native cancel must clear the wait");
+		await until(
+			() => chooserEnabled("ffprobe"),
+			"Native cancel must re-enable the chooser",
+		);
 		check(
 			!container.querySelector('[role="alert"]') &&
 				localStorage.getItem(recentDirectoryKey) === bin,
 			"Native cancel must preserve the last directory and show no error",
 		);
-		const webCancelled = await nextPick("ffmpeg");
+		const edited = await nextPick("ffmpeg");
 		check(
-			webCancelled.input.initial_path === ffmpeg,
+			edited.input.initial_path === ffmpeg,
 			"Current input must take precedence over the remembered directory",
 		);
-		click("取消系统选择");
-		await until(
-			() => webCancelled.signal.aborted && !waiting(),
-			"Inline cancel must abort the HTTP request",
+		const pendingFfmpegPath = draftPath();
+		check(
+			pendingFfmpegPath,
+			"The ffmpeg input must remain editable while choosing",
 		);
-		picker.complete(webCancelled, "D:\\late\\ffmpeg");
+		inputValue(pendingFfmpegPath, "D:\\manual\\ffmpeg");
+		await until(
+			() => edited.signal.aborted && chooserEnabled("ffmpeg"),
+			"Editing the path must abort the HTTP request",
+		);
+		inputValue(pendingFfmpegPath, ffmpeg);
+		picker.complete(edited, "D:\\late\\ffmpeg");
 		const unavailable = await nextPick("ffprobe");
 		picker.unavailable(unavailable);
 		await until(
