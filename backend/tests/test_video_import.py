@@ -14,8 +14,11 @@ from fastapi import HTTPException
 from support_api import api_client
 from support_covers import PNG, cover_input, jpeg_fixture
 
+from app.media_tools_schemas import MediaToolSettings
 from app.services import media_tools, readings, video_files
+from app.services.covers import COVER_RULE_VERSION
 from app.services.media_tools import _CommandResult  # pyright: ignore[reportPrivateUsage]
+from app.video_schemas import VideoProbeInfo
 
 LOCAL = {"host": "127.0.0.1"}
 SRT = "00:00:00,000 --> 00:00:01,000\n雨だ\n\n00:00:01,000 --> 00:00:02,000\n雨だ"
@@ -282,6 +285,143 @@ async def test_video_metadata_thumbnail_cache_custom_cover_and_rebind(
         assert updated["binding"]["probe"]["status"] == "failed"
         assert updated["version_id"] == details["version_id"]
         assert (await client.get(material + "/cover")).status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("rebind", [False, True], ids=["import", "rebind"])
+async def test_media_replacement_during_probe_rejects_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rebind: bool
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-path"))
+    db = tmp_path / "video.db"
+    original = tmp_path / "original.mp4"
+    original.write_bytes(b"original")
+    selected = tmp_path / "selected.mp4"
+    replacement = tmp_path / "replacement.mp4"
+    edge = b"A" * 65536
+    selected.write_bytes(edge + b"old" + edge)
+    replacement.write_bytes(edge + b"new" + edge)
+    assert video_files.fingerprint(selected) == video_files.fingerprint(replacement)
+
+    def replace_during_probe(
+        _settings: MediaToolSettings, path: Path, _stop: Event
+    ) -> VideoProbeInfo:
+        assert path == selected.resolve()
+        replacement.replace(path)
+        return VideoProbeInfo(status="available", duration_ms=600)
+
+    async with api_client(db) as client:
+        source = (await client.post("/api/sources", json={"title": "来源"})).json()["id"]
+        endpoint = f"/api/sources/{source}/videos"
+        data = {"primary": upload(SRT), "title": "视频"}
+        if rebind:
+            imported = await client.post(
+                endpoint, headers=LOCAL, json={**data, "media_path": str(original)}
+            )
+            assert imported.status_code == 200, imported.text
+            material_id = imported.json()["material_id"]
+            details_url = f"/api/materials/{material_id}/details"
+            initial = (await client.get(details_url)).json()
+            monkeypatch.setattr(media_tools, "inspect_video", replace_during_probe)
+            rejected = await client.put(
+                f"/api/videos/{material_id}/binding",
+                headers=LOCAL,
+                json={"media_path": str(selected)},
+            )
+            assert rejected.status_code == 409, rejected.text
+            assert (await client.get(details_url)).json() == initial
+        else:
+            monkeypatch.setattr(media_tools, "inspect_video", replace_during_probe)
+            rejected = await client.post(
+                endpoint, headers=LOCAL, json={**data, "media_path": str(selected)}
+            )
+            assert rejected.status_code == 409, rejected.text
+            assert (await client.get("/api/materials?type=video")).json()["items"] == []
+        assert selected.read_bytes() == edge + b"new" + edge
+
+
+@pytest.mark.asyncio
+async def test_video_cover_recovers_from_live_and_legacy_misses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-path"))
+    db = tmp_path / "video.db"
+    movie = tmp_path / "sample.mp4"
+    movie.write_bytes(b"original movie")
+    calls = 0
+
+    def thumbnail(_settings: MediaToolSettings, _path: Path, _stop: Event) -> bytes | None:
+        nonlocal calls
+        calls += 1
+        return jpeg_fixture() if calls > 1 else None
+
+    monkeypatch.setattr(media_tools, "video_thumbnail", thumbnail)
+    async with api_client(db) as client:
+        source = (await client.post("/api/sources", json={"title": "来源"})).json()["id"]
+        imported = await client.post(
+            f"/api/sources/{source}/videos",
+            headers=LOCAL,
+            json={"primary": upload(SRT), "title": "视频", "media_path": str(movie)},
+        )
+        assert imported.status_code == 200, imported.text
+        material_id = imported.json()["material_id"]
+        material = f"/api/materials/{material_id}"
+        url = (await client.get(material + "/details")).json()["cover_url"]
+        assert (await client.get(url)).status_code == 404
+        with sqlite3.connect(db) as connection:
+            assert connection.execute("SELECT COUNT(*) FROM material_covers").fetchone() == (0,)
+            connection.execute(
+                "INSERT INTO material_covers (material_id, rule_version, diagnostic_reason) "
+                "VALUES (?, ?, 'no_video_frame')",
+                (material_id, COVER_RULE_VERSION),
+            )
+
+        offline = movie.rename(tmp_path / "disconnected.mp4")
+        assert (await client.get(material + "/details")).json()["cover_url"] == url
+        catalog = (await client.get("/api/materials?type=video")).json()
+        assert catalog["items"][0]["cover_url"] == url
+        assert (await client.get(url)).status_code == 404
+        offline.rename(movie)
+
+        cover = await client.get(url + "&retry=1")
+        assert cover.status_code == 200 and cover.content == jpeg_fixture()
+        assert (await client.get(url)).content == jpeg_fixture()
+        assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_video_cover_discards_frame_if_file_changes_during_capture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-path"))
+    db = tmp_path / "video.db"
+    movie = tmp_path / "sample.mp4"
+    movie.write_bytes(b"original movie")
+    replacement = tmp_path / "replacement.mp4"
+    replacement.write_bytes(b"replacement movie")
+
+    def thumbnail(_settings: MediaToolSettings, path: Path, _stop: Event) -> bytes:
+        if replacement.exists():
+            replacement.replace(path)
+        return jpeg_fixture()
+
+    monkeypatch.setattr(media_tools, "video_thumbnail", thumbnail)
+    async with api_client(db) as client:
+        source = (await client.post("/api/sources", json={"title": "来源"})).json()["id"]
+        imported = await client.post(
+            f"/api/sources/{source}/videos",
+            headers=LOCAL,
+            json={"primary": upload(SRT), "title": "视频", "media_path": str(movie)},
+        )
+        assert imported.status_code == 200, imported.text
+        material_id = imported.json()["material_id"]
+        cover_url = f"/api/materials/{material_id}/cover"
+        assert (await client.get(cover_url)).status_code == 404
+        assert movie.read_bytes() == b"replacement movie"
+        with sqlite3.connect(db) as connection:
+            assert connection.execute("SELECT COUNT(*) FROM material_covers").fetchone() == (0,)
+        movie.write_bytes(b"original movie")
+        assert (await client.get(cover_url)).content == jpeg_fixture()
 
 
 def test_fingerprint_samples_only_edges_and_includes_file_size(tmp_path: Path) -> None:

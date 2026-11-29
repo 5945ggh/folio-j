@@ -77,8 +77,9 @@ class _Binding:
 
 def _inspect_binding(value: str, settings: MediaToolSettings, stopped: Event) -> _Binding:
     file = video_files.local_file(value, video_files.VIDEO_EXTENSIONS)
-    fingerprint = video_files.fingerprint(file)
-    return _Binding(str(file), fingerprint, media_tools.inspect_video(settings, file, stopped))
+    with video_files.stable_video_file(file) as fingerprint:
+        probe = media_tools.inspect_video(settings, file, stopped)
+    return _Binding(str(file), fingerprint, probe)
 
 
 async def _prepare_binding(

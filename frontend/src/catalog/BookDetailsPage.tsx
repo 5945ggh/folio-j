@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { BookImportWarnings } from "../materials/BookImportWarnings";
 import { returnDestination } from "../navigation";
 import { dateLabel, InlineError, Shell } from "../Shared";
-import { bookDetailsKey, getBookDetails } from "./api";
+import { type Book, bookDetailsKey, getBookDetails } from "./api";
 import { BookCoverPlaceholder } from "./BookCoverPlaceholder";
 import { BookDeleteDialog } from "./BookDeleteDialog";
 import { BookEditDialog } from "./BookEditDialog";
@@ -30,7 +30,7 @@ function BookDetails({ id }: { id: string }) {
 	const book = details.data;
 	const video = book?.material_type === "video";
 	const noun = book ? (video ? "视频" : "书籍") : "素材";
-	const [deleting, setDeleting] = useState(false);
+	const [deleting, setDeleting] = useState<Book | null>(null);
 	const back = returnDestination(location.state, {
 		to: video ? "/materials?type=video" : "/materials",
 		label: "素材库",
@@ -122,7 +122,7 @@ function BookDetails({ id }: { id: string }) {
 										type="button"
 										id="video-delete"
 										className="book-details-action text-danger"
-										onClick={() => setDeleting(true)}
+										onClick={() => setDeleting(book)}
 									>
 										删除视频
 									</button>
@@ -188,11 +188,11 @@ function BookDetails({ id }: { id: string }) {
 			{details.isSuccess && book && !video && (
 				<BookStatistics materialId={book.id} versionId={book.version_id} />
 			)}
-			{deleting && book && (
+			{deleting && (
 				<BookDeleteDialog
-					book={book}
+					book={deleting}
 					restoreFocusId="video-delete"
-					close={() => setDeleting(false)}
+					close={() => setDeleting(null)}
 					onDeleted={() =>
 						navigate(back.to, { replace: true, state: back.state })
 					}

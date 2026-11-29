@@ -45,7 +45,7 @@ _SRT_TIMING = re.compile(
     r"(?:\s+[XY][12]:\s*-?[0-9]+)*\s*"
 )
 _SRT_INDEX = re.compile(r"\s*[0-9]+\s*")
-_SRT_TIMING_PREFIX = re.compile(r"\s*[+-]?[0-9]+\s*:")
+_SRT_CLOCK_PREFIX = re.compile(r"\s*[+-]?\d+\s*:\s*\d+\s*:")
 _KANA = re.compile(r"[\u3041-\u309f\u30a1-\u30fa\u30fc-\u30ff\uff66-\uff9f]")
 _HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
 _IGNORED_STYLE = re.compile(
@@ -161,6 +161,11 @@ class _Tracks:
             bool(self.primary)
             and (self.secondary_file is None or bool(self.secondary))
             and not self.needs_encoding_confirmation
+        )
+
+    def to_bundle(self) -> TimedTextBundle:
+        return TimedTextBundle(
+            contract=storage.CONTRACT, primary_cues=self.primary, secondary_cues=self.secondary
         )
 
 
@@ -346,6 +351,10 @@ def _parse_ass(text: str) -> tuple[list[_ParsedCue], dict[str, int], list[str]]:
     return cues, styles, warnings
 
 
+def _srt_next_cue_has_index(lines: list[str]) -> bool:
+    return len(lines) >= 2 and not lines[-2] and _SRT_INDEX.fullmatch(lines[-1]) is not None
+
+
 def _srt_events(text: str) -> Iterator[tuple[int, int, list[str]]]:
     timing: tuple[int, int] | None = None
     lines: list[str] = []
@@ -353,8 +362,12 @@ def _srt_events(text: str) -> Iterator[tuple[int, int, list[str]]]:
     for line in _check_lines(text):
         match = _SRT_TIMING.fullmatch(line)
         if match is None:
-            if "-->" in line and _SRT_TIMING_PREFIX.match(line):
-                raise SubtitleError("format", "SRT 字幕时间码格式无效")
+            if "-->" in line and (
+                timing is None or (lines and (not lines[-1] or _srt_next_cue_has_index(lines)))
+            ):
+                start, _, end = line.partition("-->")
+                if _SRT_CLOCK_PREFIX.match(start) and _SRT_CLOCK_PREFIX.match(end):
+                    raise SubtitleError("format", "SRT 字幕时间码格式无效")
             if timing is not None:
                 if line.strip():
                     lines.append(line)
@@ -369,7 +382,7 @@ def _srt_events(text: str) -> Iterator[tuple[int, int, list[str]]]:
             raise SubtitleError("event_limit", "单个字幕文件不能超过 50,000 条事件")
         if timing is not None:
             # A blank separator identifies the following cue's optional number.
-            if len(lines) >= 2 and not lines[-2].strip() and _SRT_INDEX.fullmatch(lines[-1]):
+            if _srt_next_cue_has_index(lines):
                 lines.pop()
             yield (*timing, lines)
         timing = (timestamp_to_ms(groups[:4]), timestamp_to_ms(groups[4:]))
@@ -385,8 +398,12 @@ def _parse_srt(text: str) -> tuple[list[_ParsedCue], list[str]]:
         if start_ms >= end_ms:
             invalid_time += 1
             continue
-        lines = (_clean_lines(_SRT_BREAK.sub("\n", _SRT_STYLE.sub("", line))) for line in body)
-        hard_lines = tuple(line for line in lines if line)
+        hard_lines = tuple(
+            unicodedata.normalize("NFC", part)
+            for line in body
+            for part in _SRT_BREAK.split(_SRT_STYLE.sub("", line))
+            if part.strip()
+        )
         if hard_lines:
             cues.append(_make_cue(index, start_ms, end_ms, hard_lines))
     warnings = [f"已跳过 {invalid_time} 条时间范围无效的字幕"] if invalid_time else []
@@ -526,6 +543,14 @@ def inspect_subtitles(
     selection: TrackSelection | None = None,
 ) -> SubtitlePreview:
     tracks = _tracks(primary, secondary, selection)
+    can_import = tracks.can_import
+    warnings = tracks.warnings
+    if can_import:
+        try:
+            storage.validate_for_encoding(tracks.to_bundle())
+        except ValueError as exc:
+            can_import = False
+            warnings = (*warnings, str(exc))
     return SubtitlePreview(
         primary_file=tracks.primary_file,
         secondary_file=tracks.secondary_file,
@@ -534,8 +559,8 @@ def inspect_subtitles(
         primary_count=len(tracks.primary),
         secondary_count=len(tracks.secondary),
         duration_ms=tracks.duration_ms,
-        warnings=tracks.warnings,
-        can_import=tracks.can_import,
+        warnings=warnings,
+        can_import=can_import,
     )
 
 
@@ -552,9 +577,7 @@ def compile_subtitles(
         raise SubtitleError("empty_primary", "主字幕没有可用条目，请检查文件或分轨设置")
     if tracks.secondary_file is not None and not tracks.secondary:
         raise SubtitleError("empty_secondary", "副字幕文件没有可用条目")
-    bundle = TimedTextBundle(
-        contract=storage.CONTRACT, primary_cues=tracks.primary, secondary_cues=tracks.secondary
-    )
+    bundle = tracks.to_bundle()
     try:
         compiled_bundle, product_sha256 = storage.encode(bundle)
     except ValueError as exc:

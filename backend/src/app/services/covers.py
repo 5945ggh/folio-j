@@ -41,15 +41,21 @@ def cover_url(
     rule_version: int | None,
     binding_updated_at: datetime | None = None,
 ) -> str | None:
-    if material.material_type == "video" and not custom and binding_updated_at is None:
+    if material.material_type == "video":
+        if not custom and binding_updated_at is None:
+            return None
+    elif (
+        not custom
+        and cache_id is not None
+        and not media_type
+        and rule_version == COVER_RULE_VERSION
+    ):
         return None
-    if custom or cache_id is None or media_type or rule_version != COVER_RULE_VERSION:
-        binding = f"&binding={binding_updated_at.isoformat()}" if binding_updated_at else ""
-        return (
-            f"/api/materials/{material.id}/cover?v={COVER_RULE_VERSION}"
-            f"&revision={material.metadata_revision}{binding}"
-        )
-    return None
+    binding = f"&binding={binding_updated_at.isoformat()}" if binding_updated_at else ""
+    return (
+        f"/api/materials/{material.id}/cover?v={COVER_RULE_VERSION}"
+        f"&revision={material.metadata_revision}{binding}"
+    )
 
 
 async def custom_cover_content(session: AsyncSession, material_id: str) -> tuple[bytes, str] | None:
@@ -320,26 +326,42 @@ def inspect_cover(raw: bytes) -> CoverExtraction:
         return CoverExtraction(None, "invalid_package")
 
 
-async def _binding_identity(session: AsyncSession, material_id: str) -> tuple[str, str] | None:
+@dataclass(frozen=True)
+class _VideoBinding:
+    path: str
+    fingerprint: str
+    updated_at: datetime
+
+
+async def _binding_identity(session: AsyncSession, material_id: str) -> _VideoBinding | None:
     row = await session.get(MediaFileBinding, material_id)
-    return (row.media_path, row.media_fingerprint) if row else None
+    return _VideoBinding(row.media_path, row.media_fingerprint, row.updated_at) if row else None
 
 
 def _video_cover(
-    binding: tuple[str, str] | None, settings: MediaToolSettings, stopped: Event
+    binding: _VideoBinding, settings: MediaToolSettings, stopped: Event
 ) -> CoverExtraction:
-    if binding is None:
-        return CoverExtraction(None, "unbound")
     try:
-        path = video_files.local_file(binding[0], video_files.VIDEO_EXTENSIONS)
-        if video_files.fingerprint(path) != binding[1]:
-            return CoverExtraction(None, "fingerprint_changed")
-    except HTTPException:
-        return CoverExtraction(None, "unavailable_file")
-    data = media_tools.video_thumbnail(settings, path, stopped)
+        path = video_files.local_file(binding.path, video_files.VIDEO_EXTENSIONS)
+        with video_files.stable_video_file(path) as fingerprint:
+            if fingerprint != binding.fingerprint:
+                return CoverExtraction(None, "fingerprint_changed")
+            data = media_tools.video_thumbnail(settings, path, stopped)
+    except HTTPException as exc:
+        reason = "fingerprint_changed" if exc.status_code == 409 else "unavailable_file"
+        return CoverExtraction(None, reason)
     if data and valid_static_raster(data, "image/jpeg"):
         return CoverExtraction((data, "image/jpeg"), "video_frame")
     return CoverExtraction(None, "no_video_frame")
+
+
+def _needs_extraction(cached: MaterialCover | None, *, is_video: bool) -> bool:
+    # A video file or tool can become available after a miss, including old cached misses.
+    return (
+        cached is None
+        or cached.rule_version != COVER_RULE_VERSION
+        or (is_video and cached.media_type is None)
+    )
 
 
 async def get_cover(
@@ -351,13 +373,15 @@ async def get_cover(
     custom = await custom_cover_content(session, material_id)
     if custom is not None:
         return custom
+    is_video = material.material_type == "video"
     cached = await session.get(MaterialCover, material_id)
-    if cached is None or cached.rule_version != COVER_RULE_VERSION:
-        is_video = material.material_type == "video"
+    if _needs_extraction(cached, is_video=is_video):
         binding = None
         settings = None
         if is_video:
             binding = await _binding_identity(session, material_id)
+            if binding is None:
+                raise HTTPException(404, "没有可用封面")
             settings = await media_tools.get_settings(session)
             await session.rollback()
             result = await media_tools.media_work(
@@ -383,7 +407,9 @@ async def get_cover(
             ):
                 raise HTTPException(409, "视频绑定或工具设置已更新，请刷新封面")
             cached = await session.get(MaterialCover, material_id)
-            if cached is None or cached.rule_version != COVER_RULE_VERSION:
+            if _needs_extraction(cached, is_video=is_video):
+                if is_video and extracted is None:
+                    raise HTTPException(404, "没有可用封面")
                 if cached is None:
                     cached = MaterialCover(material_id=material_id)
                     session.add(cached)
@@ -395,7 +421,7 @@ async def get_cover(
         except BaseException:
             await session.rollback()
             raise
-    if cached.media_type is None:
+    if cached is None or cached.media_type is None:
         raise HTTPException(404, "没有可用封面")
     data = await session.scalar(
         select(MaterialCover.data).where(MaterialCover.material_id == material_id)

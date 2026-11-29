@@ -4,6 +4,8 @@ import hashlib
 import os
 import stat
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
 
@@ -68,3 +70,33 @@ def fingerprint(path: Path) -> str:
             return digest.hexdigest()
     except OSError as exc:
         raise HTTPException(422, "无法读取本机视频文件") from exc
+
+
+def _revision(path: Path) -> tuple[int, int, int, int, int]:
+    info = path.stat()
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+@contextmanager
+def stable_video_file(path: Path) -> Generator[str, None, None]:
+    """Check the sampled file before and after pathname-based media work."""
+    try:
+        revision = _revision(path)
+    except OSError as exc:
+        raise HTTPException(422, "无法读取本机视频文件") from exc
+    digest = fingerprint(path)
+
+    def require_same_file(*, check_fingerprint: bool = False) -> None:
+        try:
+            if _revision(path) == revision and (
+                not check_fingerprint or fingerprint(path) == digest
+            ):
+                return
+        except (OSError, HTTPException):
+            pass
+        raise HTTPException(409, "本机视频在读取期间已变化，请重新选择文件")
+
+    require_same_file()
+    yield digest
+    require_same_file(check_fingerprint=True)
+    require_same_file()

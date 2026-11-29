@@ -63,6 +63,26 @@ def test_srt_dirty_indices_line_endings_and_last_cue() -> None:
     )
 
 
+def test_srt_keeps_clock_ranges_with_arrows_in_cue_text() -> None:
+    subtitle = _srt(
+        "1\n00:00:01,000 --> 00:00:02,000\n12:30 --> 13:15\n12:30:00 --> 13:15:00\n\n"
+        "2\n00:00:02,000 --> 00:00:03,000\n次の予定"
+    )
+    preview = inspect_subtitles(subtitle)
+    assert preview.can_import
+    assert [cue.text for cue in preview.primary_cues] == [
+        "12:30 --> 13:15\n12:30:00 --> 13:15:00",
+        "次の予定",
+    ]
+
+
+@pytest.mark.parametrize("previous", ["", "1\n00:00:01,000 --> 00:00:02,000\nあ\n\n"])
+def test_srt_rejects_malformed_timestamp_at_cue_boundary(previous: str) -> None:
+    subtitle = _srt(previous + "2\n00:00:02,000bad --> 00:00:03,000\n次の予定")
+    with pytest.raises(SubtitleError, match="SRT 字幕时间码格式无效"):
+        inspect_subtitles(subtitle)
+
+
 @pytest.mark.parametrize(
     ("bom", "codec"),
     [(codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be")],
@@ -251,6 +271,19 @@ def test_srt_line_split_and_independent_track_choice_are_exclusive() -> None:
         inspect_subtitles(source, selection=TrackSelection(style_roles={"missing": "primary"}))
 
 
+@pytest.mark.parametrize("separator", ["\n", "<br>", "<BR />"])
+def test_srt_bilingual_split_uses_logical_line_breaks(separator: str) -> None:
+    source = _srt(f"00:00:01,000 --> 00:00:02,000\n<i>は\u3099{separator}中文</i>")
+    selection = TrackSelection(line_split="first_primary_second_secondary")
+    preview = inspect_subtitles(source, selection=selection)
+    compiled = compile_subtitles(source, selection=selection)
+    assert preview.can_import
+    assert compiled.bundle.primary_cues == preview.primary_cues
+    assert compiled.bundle.secondary_cues == preview.secondary_cues
+    assert [cue.text for cue in preview.primary_cues] == ["ば"]
+    assert [cue.text for cue in preview.secondary_cues] == ["中文"]
+
+
 def test_timestamp_sorting_keeps_repeated_lines_at_distinct_positions() -> None:
     subtitle = _srt(
         "00:00:05,000 --> 00:00:06,000\nえ\n\n"
@@ -352,3 +385,25 @@ def test_product_encoder_requires_cue_invariants_and_size(monkeypatch: pytest.Mo
     monkeypatch.setattr(storage, "MAX_JSON_BYTES", 5)
     with pytest.raises(ValueError, match="编码预算"):
         storage.encode(storage.TimedTextBundle(contract=storage.CONTRACT, primary_cues=(cue,)))
+
+
+def test_preview_and_compile_share_exact_bundle_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    primary_text = 'あ"\\' * 100
+    primary = _srt(f"00:00:01,000 --> 00:00:02,000\n{primary_text}")
+    secondary = _srt("00:00:01,000 --> 00:00:02,000\n中文")
+    compiled = compile_subtitles(primary, secondary)
+    encoded_size = len(zlib.decompress(compiled.compiled_bundle))
+
+    monkeypatch.setattr(storage, "MAX_JSON_BYTES", encoded_size)
+    assert inspect_subtitles(primary, secondary).can_import
+    assert compile_subtitles(primary, secondary) == compiled
+
+    monkeypatch.setattr(storage, "MAX_JSON_BYTES", encoded_size - 1)
+    preview = inspect_subtitles(primary, secondary)
+    assert not preview.can_import
+    assert preview.primary_count == preview.secondary_count == 1
+    assert len(preview.primary_cues[0].text) < len(primary_text)
+    with pytest.raises(SubtitleError, match="编码预算") as error:
+        compile_subtitles(primary, secondary)
+    assert error.value.code == "product"
+    assert str(error.value) in preview.warnings

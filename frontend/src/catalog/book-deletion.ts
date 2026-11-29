@@ -10,9 +10,9 @@ export async function refreshAfterBookDeletion(
 	deletedSegmentIds: readonly string[] = [],
 ): Promise<void> {
 	forgetDeletedMaterialImports(client, materialId);
+	const detailQuery = { queryKey: ["book-details", materialId], exact: true };
 	const materialQueries: QueryKey[] = [
 		["materials", materialId],
-		["book-details", materialId],
 		["book-statistics", materialId],
 		["material-delete-impact", materialId],
 		["material-chapter-segments", materialId],
@@ -43,8 +43,8 @@ export async function refreshAfterBookDeletion(
 		["material-segment-matches", sourceId],
 	];
 	await Promise.all(
-		[...materialQueries, ...refreshedQueries].map((queryKey) =>
-			client.cancelQueries({ queryKey }),
+		[detailQuery.queryKey, ...materialQueries, ...refreshedQueries].map(
+			(queryKey) => client.cancelQueries({ queryKey }),
 		),
 	);
 	if (deletedSegmentIds.length) {
@@ -59,6 +59,9 @@ export async function refreshAfterBookDeletion(
 		);
 	}
 	for (const queryKey of materialQueries) client.removeQueries({ queryKey });
+	client.removeQueries({ ...detailQuery, type: "inactive" });
+	// An open detail page must discard the deleted material even if the user reopened it during deletion.
+	void client.resetQueries({ ...detailQuery, type: "active" });
 	// Inactive lists do not refetch on invalidation. Evict their stale cards before
 	// another catalog view subscribes and renders the cached deleted book.
 	client.removeQueries({ queryKey: ["catalog", "books"], type: "inactive" });

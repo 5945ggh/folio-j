@@ -107,7 +107,7 @@ export async function sourceOnboarding(h: BrowserHarness): Promise<string> {
 			"Confirmed zero-source welcome must omit the source switch",
 		);
 		check(
-			welcome.textContent?.includes("创建后就可以导入书籍或添加日文片段") ??
+			welcome.textContent?.includes("创建后就可以导入素材或添加日文片段") ??
 				false,
 			"Zero-source welcome must point at source creation",
 		);

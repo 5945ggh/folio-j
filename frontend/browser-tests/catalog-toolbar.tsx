@@ -1,5 +1,7 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router";
 import type { Book } from "../src/catalog/api";
-import type { BrowserHarness } from "./harness";
+import { type BrowserHarness, readGate } from "./harness";
 
 export async function catalogToolbarRegression(
 	h: BrowserHarness,
@@ -35,6 +37,10 @@ export async function catalogToolbarRegression(
 	} as const;
 	const requests: URL[] = [];
 	const directReads: string[] = [];
+	const videoPath = `/materials/${video.id}/details`;
+	let deletion = readGate();
+	let deleteStarted = false;
+	let videoDeleted = false;
 	h.mock(async (request) => {
 		const url = new URL(request.url);
 		if (request.method === "GET" && url.pathname === "/api/sources")
@@ -53,18 +59,41 @@ export async function catalogToolbarRegression(
 			requests.push(url);
 			if (url.searchParams.get("type") === "video") {
 				return Response.json({
-					items: [video],
+					items: videoDeleted ? [] : [video],
 					page: 1,
 					page_size: 50,
-					total: 1,
+					total: videoDeleted ? 0 : 1,
 				});
 			}
 			return Response.json({ items: [book], page: 1, page_size: 50, total: 1 });
 		}
 		directReads.push(url.pathname);
+		if (
+			request.method === "DELETE" &&
+			url.pathname === `/api/materials/${video.id}`
+		) {
+			deleteStarted = true;
+			await deletion.promise;
+			videoDeleted = true;
+			return new Response(null, { status: 204 });
+		}
+		if (url.pathname === `/api/materials/${video.id}/delete-impact`)
+			return Response.json({
+				material_id: video.id,
+				segment_count: 0,
+				analysis_count: 0,
+				thread_count: 0,
+				message_count: 0,
+				active_job_count: 0,
+				active_task_count: 0,
+				hidden_result_count: 0,
+				retained_result_count: 0,
+			});
 		if (url.pathname === "/api/materials/toolbar-video")
 			return Response.json({ ...video, chapters: [], reading_position: null });
-		if (url.pathname === "/api/materials/toolbar-video/details")
+		if (url.pathname === `/api${videoPath}`) {
+			if (videoDeleted)
+				return Response.json({ detail: "素材不存在" }, { status: 404 });
 			return Response.json({
 				...video,
 				original_title: null,
@@ -76,6 +105,7 @@ export async function catalogToolbarRegression(
 				secondary_cue_count: 2,
 				binding: null,
 			});
+		}
 		throw new Error(
 			`Unexpected toolbar request ${request.method} ${url.pathname}`,
 		);
@@ -361,8 +391,93 @@ export async function catalogToolbarRegression(
 				),
 				"Opening a video must not fetch EPUB reading data",
 			);
+			let navigate!: ReturnType<typeof useNavigate>;
+			let currentUrl = "";
+			let queryClient!: QueryClient;
+			function DeletionApp() {
+				const location = useLocation();
+				currentUrl = location.pathname + location.search;
+				navigate = useNavigate();
+				queryClient = useQueryClient();
+				return <App />;
+			}
+			const videoList = "/materials?type=video";
+			const videoCard = `.book-main-link[href="${videoPath}"]`;
+			const confirmDelete = "dialog.book-delete-dialog[open] button.danger";
+			for (const scenario of ["stay", "leave", "return"] as const) {
+				dispose();
+				videoDeleted = false;
+				deletion = readGate();
+				deleteStarted = false;
+				dispose = await h.mount(<DeletionApp />, "/", videoList, appRoutes);
+				await until(
+					() => !!container.querySelector(videoCard),
+					"Load video card",
+				);
+				const returnUrl = currentUrl;
+				element<HTMLAnchorElement>(videoCard).click();
+				await until(
+					() => !!container.querySelector("#video-delete"),
+					"Load video details",
+				);
+				element<HTMLButtonElement>("#video-delete").click();
+				await until(
+					() => !!container.querySelector(`${confirmDelete}:enabled`),
+					"Load video deletion impact",
+				);
+				element<HTMLButtonElement>(confirmDelete).click();
+				await until(() => deleteStarted, "Start video deletion");
+				if (scenario !== "stay") {
+					await navigate(-1);
+					await until(
+						() =>
+							currentUrl === returnUrl &&
+							!container.querySelector(confirmDelete),
+						"Leave the deletion view via browser history",
+					);
+					if (scenario === "return") {
+						await navigate(1);
+						await until(
+							() =>
+								currentUrl === videoPath &&
+								!!container.querySelector("#video-delete"),
+							"Reopen the same video detail before deletion settles",
+						);
+					} else {
+						await navigate("/materials?type=book");
+						await until(
+							() => currentUrl.startsWith("/materials?type=book"),
+							"Move to the book catalog",
+						);
+					}
+				}
+				deletion.release();
+				await until(
+					() => queryClient.isMutating() === 0,
+					"Settle video deletion and cache refresh",
+				);
+				if (scenario === "stay") {
+					await until(
+						() =>
+							currentUrl === returnUrl && !container.querySelector(videoCard),
+						"Confirmed deletion must return to the refreshed video catalog",
+					);
+				} else if (scenario === "return") {
+					await until(
+						() =>
+							currentUrl === videoPath &&
+							!!container.querySelector(".book-details-page .state-card"),
+						"Late deletion must keep the reopened detail and clear the deleted video's data",
+					);
+				} else {
+					check(
+						currentUrl.startsWith("/materials?type=book"),
+						"Late deletion must keep the new catalog location",
+					);
+				}
+			}
 		}
-		return `catalog toolbar: video tab, video import, direct video route and EPUB isolation; search expansion, immediate typing, IME commit and Escape protection, viewport geometry, pointer reachability, mocked search/filter/sort, card width, add import and Escape focus verified at ${innerWidth}px`;
+		return `catalog toolbar: video tab, video import, direct video route, EPUB isolation and video deletion navigation; search expansion, immediate typing, IME commit and Escape protection, viewport geometry, pointer reachability, mocked search/filter/sort, card width, add import and Escape focus verified at ${innerWidth}px`;
 	} finally {
 		if (!preview) dispose();
 	}

@@ -22,11 +22,9 @@ from typing import Literal, TypeVar
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete, text
-from sqlalchemy import select as sql_select
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.material_models import Material, MaterialCover
 from app.media_tools_models import MediaToolPreferences
 from app.media_tools_schemas import (
     EncoderStatus,
@@ -79,15 +77,6 @@ async def save_settings(session: AsyncSession, data: MediaToolSettingsUpdate) ->
         row.ffprobe_path = data.ffprobe_path
         row.revision = current.revision + 1
         row.updated_at = datetime.now(UTC)
-        if current.ffmpeg_path != data.ffmpeg_path:
-            await session.execute(
-                delete(MaterialCover).where(
-                    MaterialCover.material_id.in_(
-                        sql_select(Material.id).where(Material.material_type == "video")
-                    ),
-                    MaterialCover.media_type.is_(None),
-                )
-            )
         return _settings(row)
 
 

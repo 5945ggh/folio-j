@@ -116,12 +116,22 @@ def _validate_cues(bundle: TimedTextBundle, duration_ms: int | None = None) -> N
             cue_ids.add(cue.cue_id)
 
 
-def encode(bundle: TimedTextBundle) -> tuple[bytes, str]:
-    """Write the existing physical format and return the digest of its uncompressed JSON."""
+def _encode_json(bundle: TimedTextBundle) -> bytes:
     _validate_cues(bundle)
     raw = bundle.model_dump_json().encode()
     if len(raw) > MAX_JSON_BYTES:
         raise ValueError("字幕编译包超过编码预算")
+    return raw
+
+
+def validate_for_encoding(bundle: TimedTextBundle) -> None:
+    """Check the exact JSON budget and cue invariants without compressing the bundle."""
+    _encode_json(bundle)
+
+
+def encode(bundle: TimedTextBundle) -> tuple[bytes, str]:
+    """Write the existing physical format and return the digest of its uncompressed JSON."""
+    raw = _encode_json(bundle)
     return zlib.compress(raw), hashlib.sha256(raw).hexdigest()
 
 

@@ -44,7 +44,6 @@ export function BookDeleteDialog({
 				result?.deleted_segment_ids,
 			);
 		},
-		onSuccess: onDeleted ?? close,
 		onSettled: () => {
 			submitting.current = false;
 		},
@@ -182,7 +181,8 @@ export function BookDeleteDialog({
 					onClick={() => {
 						if (submitting.current) return;
 						submitting.current = true;
-						deletion.mutate();
+						// This callback only runs while the initiating dialog is mounted.
+						deletion.mutate(undefined, { onSuccess: onDeleted ?? close });
 					}}
 				>
 					{deletion.isPending ? "删除中…" : `删除${noun}`}
