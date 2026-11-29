@@ -9,6 +9,7 @@ import { ImportDialog } from "./ImportDialog";
 import { readCatalogState } from "./state";
 export function MaterialsPage() {
 	const [params, setParams] = useSearchParams();
+	const type = params.get("type") === "video" ? "video" : "book";
 	const state = readCatalogState(
 		params.toString(),
 		"books",
@@ -16,17 +17,17 @@ export function MaterialsPage() {
 	);
 	useEffect(() => {
 		if (
-			params.get("type") !== "book" ||
+			params.get("type") !== type ||
 			params.get("sort") !== state.sort ||
 			params.get("order") !== state.order
 		) {
 			const next = new URLSearchParams(params);
-			next.set("type", "book");
+			next.set("type", type);
 			next.set("sort", state.sort);
 			next.set("order", state.order);
 			setParams(next, { replace: true });
 		}
-	}, [params, setParams, state.sort, state.order]);
+	}, [type, params, setParams, state.sort, state.order]);
 	const [adding, setAdding] = useState(false);
 	const sources = useQuery({ queryKey: queries.sources, queryFn: listSources });
 	return (
@@ -36,12 +37,22 @@ export function MaterialsPage() {
 			{sources.isError && <InlineError error={sources.error} />}
 			<section
 				role="tabpanel"
-				id="material-type-panel-book"
-				aria-labelledby="material-type-tab-book"
+				id={`material-type-panel-${type}`}
+				aria-labelledby={`material-type-tab-${type}`}
 			>
-				<BookCatalog sources={sources.data} add={() => setAdding(true)} />
+				<BookCatalog
+					type={type}
+					onTypeChange={(type) => {
+						const next = new URLSearchParams(params);
+						next.set("type", type);
+						next.delete("page");
+						setParams(next);
+					}}
+					sources={sources.data}
+					add={() => setAdding(true)}
+				/>
 			</section>
-			{adding && <ImportDialog close={() => setAdding(false)} />}
+			{adding && <ImportDialog type={type} close={() => setAdding(false)} />}
 		</Shell>
 	);
 }

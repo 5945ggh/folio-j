@@ -100,6 +100,13 @@ export async function sourceDirectoryRegression(
 			});
 		}
 		if (request.method === "GET" && path === "/api/materials") {
+			if (url.searchParams.get("type") === "video")
+				return Response.json({
+					items: [],
+					page: 1,
+					page_size: Number(url.searchParams.get("page_size") ?? 50),
+					total: 0,
+				});
 			const id = url.searchParams.get("source_id") ?? "";
 			if (url.searchParams.get("page_size") === "3")
 				recordRead("materials", id);

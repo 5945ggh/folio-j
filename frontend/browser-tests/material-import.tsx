@@ -15,6 +15,7 @@ const source: Source = {
 };
 function book(id: string, title: string): Book {
 	return {
+		material_type: "book",
 		id,
 		title,
 		version_id: `version-${id}`,
@@ -73,6 +74,13 @@ export async function materialImport(
 		)
 			return Response.json(source);
 		if (request.method === "GET" && url.pathname === "/api/materials") {
+			if (url.searchParams.get("type") === "video")
+				return Response.json({
+					items: [],
+					page: 1,
+					page_size: Number(url.searchParams.get("page_size") ?? 50),
+					total: 0,
+				});
 			if (catalogError)
 				return Response.json({ detail: "测试目录刷新失败" }, { status: 500 });
 			const query = url.searchParams.get("q") ?? "";

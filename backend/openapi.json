@@ -3571,6 +3571,33 @@
         "title": "LocalFsListing",
         "type": "object"
       },
+      "LocalSubtitle": {
+        "additionalProperties": false,
+        "properties": {
+          "encoding": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "utf-8",
+              "utf-16",
+              "cp932"
+            ],
+            "title": "Encoding",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "LocalSubtitle",
+        "type": "object"
+      },
       "ManualAnalysisCreate": {
         "additionalProperties": false,
         "properties": {
@@ -3692,6 +3719,15 @@
             ],
             "title": "Last Opened At"
           },
+          "material_type": {
+            "default": "book",
+            "enum": [
+              "book",
+              "video"
+            ],
+            "title": "Material Type",
+            "type": "string"
+          },
           "product_sha256": {
             "title": "Product Sha256",
             "type": "string"
@@ -3722,8 +3758,11 @@
             "type": "string"
           },
           "type": {
-            "const": "book",
             "default": "book",
+            "enum": [
+              "book",
+              "video"
+            ],
             "title": "Type",
             "type": "string"
           },
@@ -4086,7 +4125,18 @@
       },
       "MaterialDetailsResponse": {
         "properties": {
+          "binding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoBindingDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "chapter_count": {
+            "default": 0,
             "title": "Chapter Count",
             "type": "integer"
           },
@@ -4114,6 +4164,17 @@
             "title": "Custom Cover",
             "type": "boolean"
           },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -4130,17 +4191,55 @@
             ],
             "title": "Last Opened At"
           },
+          "material_type": {
+            "default": "book",
+            "enum": [
+              "book",
+              "video"
+            ],
+            "title": "Material Type",
+            "type": "string"
+          },
           "metadata_revision": {
             "title": "Metadata Revision",
             "type": "integer"
           },
           "original_title": {
-            "title": "Original Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Title"
+          },
+          "primary_cue_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Cue Count"
           },
           "product_sha256": {
             "title": "Product Sha256",
             "type": "string"
+          },
+          "secondary_cue_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary Cue Count"
           },
           "source_id": {
             "title": "Source Id",
@@ -4168,8 +4267,11 @@
             "type": "string"
           },
           "type": {
-            "const": "book",
             "default": "book",
+            "enum": [
+              "book",
+              "video"
+            ],
             "title": "Type",
             "type": "string"
           },
@@ -4204,8 +4306,6 @@
           "status",
           "usage_revision",
           "last_opened_at",
-          "original_title",
-          "chapter_count",
           "metadata_revision",
           "custom_cover"
         ],
@@ -4850,6 +4950,15 @@
             "title": "Id",
             "type": "string"
           },
+          "material_type": {
+            "default": "book",
+            "enum": [
+              "book",
+              "video"
+            ],
+            "title": "Material Type",
+            "type": "string"
+          },
           "product_sha256": {
             "title": "Product Sha256",
             "type": "string"
@@ -5084,6 +5193,15 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "material_type": {
+            "default": "book",
+            "enum": [
+              "book",
+              "video"
+            ],
+            "title": "Material Type",
             "type": "string"
           },
           "product_sha256": {
@@ -8450,6 +8568,216 @@
         "title": "StyleResponse",
         "type": "object"
       },
+      "SubtitleFilePreview": {
+        "properties": {
+          "cue_count": {
+            "title": "Cue Count",
+            "type": "integer"
+          },
+          "encoding": {
+            "enum": [
+              "utf-8",
+              "utf-16",
+              "cp932"
+            ],
+            "title": "Encoding",
+            "type": "string"
+          },
+          "requires_encoding_confirmation": {
+            "title": "Requires Encoding Confirmation",
+            "type": "boolean"
+          },
+          "styles": {
+            "items": {
+              "$ref": "#/components/schemas/SubtitleStylePreview"
+            },
+            "title": "Styles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "encoding",
+          "requires_encoding_confirmation",
+          "styles",
+          "cue_count"
+        ],
+        "title": "SubtitleFilePreview",
+        "type": "object"
+      },
+      "SubtitlePreview": {
+        "properties": {
+          "can_import": {
+            "title": "Can Import",
+            "type": "boolean"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "primary_count": {
+            "title": "Primary Count",
+            "type": "integer"
+          },
+          "primary_cues": {
+            "items": {
+              "$ref": "#/components/schemas/TimedTextCue"
+            },
+            "title": "Primary Cues",
+            "type": "array"
+          },
+          "primary_file": {
+            "$ref": "#/components/schemas/SubtitleFilePreview"
+          },
+          "secondary_count": {
+            "title": "Secondary Count",
+            "type": "integer"
+          },
+          "secondary_cues": {
+            "items": {
+              "$ref": "#/components/schemas/TimedTextCue"
+            },
+            "title": "Secondary Cues",
+            "type": "array"
+          },
+          "secondary_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleFilePreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "primary_file",
+          "secondary_file",
+          "primary_cues",
+          "secondary_cues",
+          "primary_count",
+          "secondary_count",
+          "duration_ms",
+          "warnings",
+          "can_import"
+        ],
+        "title": "SubtitlePreview",
+        "type": "object"
+      },
+      "SubtitlePreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "primary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleUpload"
+              },
+              {
+                "$ref": "#/components/schemas/LocalSubtitle"
+              }
+            ],
+            "title": "Primary"
+          },
+          "secondary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleUpload"
+              },
+              {
+                "$ref": "#/components/schemas/LocalSubtitle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/TrackSelection"
+          }
+        },
+        "required": [
+          "primary"
+        ],
+        "title": "SubtitlePreviewInput",
+        "type": "object"
+      },
+      "SubtitleStylePreview": {
+        "properties": {
+          "cue_count": {
+            "title": "Cue Count",
+            "type": "integer"
+          },
+          "default_role": {
+            "enum": [
+              "primary",
+              "secondary",
+              "ignore"
+            ],
+            "title": "Default Role",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "cue_count",
+          "samples",
+          "default_role"
+        ],
+        "title": "SubtitleStylePreview",
+        "type": "object"
+      },
+      "SubtitleUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "data_base64": {
+            "maxLength": 22369624,
+            "title": "Data Base64",
+            "type": "string"
+          },
+          "encoding": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "utf-8",
+              "utf-16",
+              "cp932"
+            ],
+            "title": "Encoding",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "data_base64"
+        ],
+        "title": "SubtitleUpload",
+        "type": "object"
+      },
       "TextStatistics": {
         "properties": {
           "character_count": {
@@ -8650,6 +8978,68 @@
           "updated_at"
         ],
         "title": "ThreadResponse",
+        "type": "object"
+      },
+      "TimedTextCue": {
+        "additionalProperties": false,
+        "properties": {
+          "cue_id": {
+            "minLength": 1,
+            "title": "Cue Id",
+            "type": "string"
+          },
+          "end_ms": {
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "start_ms": {
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cue_id",
+          "start_ms",
+          "end_ms",
+          "text"
+        ],
+        "title": "TimedTextCue",
+        "type": "object"
+      },
+      "TrackSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "line_split": {
+            "default": "none",
+            "enum": [
+              "none",
+              "first_primary_second_secondary",
+              "first_secondary_second_primary"
+            ],
+            "title": "Line Split",
+            "type": "string"
+          },
+          "style_roles": {
+            "additionalProperties": {
+              "enum": [
+                "primary",
+                "secondary",
+                "ignore"
+              ],
+              "type": "string"
+            },
+            "title": "Style Roles",
+            "type": "object"
+          }
+        },
+        "title": "TrackSelection",
         "type": "object"
       },
       "TranslationCreate": {
@@ -9366,6 +9756,246 @@
           "error"
         ],
         "title": "VerificationSummary",
+        "type": "object"
+      },
+      "VideoBindingDetails": {
+        "properties": {
+          "binding_revision": {
+            "title": "Binding Revision",
+            "type": "integer"
+          },
+          "media_fingerprint": {
+            "title": "Media Fingerprint",
+            "type": "string"
+          },
+          "media_path": {
+            "title": "Media Path",
+            "type": "string"
+          },
+          "probe": {
+            "$ref": "#/components/schemas/VideoProbeInfo"
+          }
+        },
+        "required": [
+          "media_path",
+          "media_fingerprint",
+          "probe",
+          "binding_revision"
+        ],
+        "title": "VideoBindingDetails",
+        "type": "object"
+      },
+      "VideoBindingInput": {
+        "additionalProperties": false,
+        "properties": {
+          "media_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Path"
+          }
+        },
+        "required": [
+          "media_path"
+        ],
+        "title": "VideoBindingInput",
+        "type": "object"
+      },
+      "VideoImportInput": {
+        "additionalProperties": false,
+        "properties": {
+          "media_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Path"
+          },
+          "primary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleUpload"
+              },
+              {
+                "$ref": "#/components/schemas/LocalSubtitle"
+              }
+            ],
+            "title": "Primary"
+          },
+          "secondary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubtitleUpload"
+              },
+              {
+                "$ref": "#/components/schemas/LocalSubtitle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secondary"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/TrackSelection"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "primary",
+          "title"
+        ],
+        "title": "VideoImportInput",
+        "type": "object"
+      },
+      "VideoImportReceipt": {
+        "properties": {
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "version_id",
+          "reused"
+        ],
+        "title": "VideoImportReceipt",
+        "type": "object"
+      },
+      "VideoProbeInfo": {
+        "properties": {
+          "duration_ms": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "format_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format Name"
+          },
+          "status": {
+            "default": "unavailable",
+            "enum": [
+              "available",
+              "unavailable",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "streams": {
+            "items": {
+              "$ref": "#/components/schemas/VideoStreamInfo"
+            },
+            "title": "Streams",
+            "type": "array"
+          }
+        },
+        "title": "VideoProbeInfo",
+        "type": "object"
+      },
+      "VideoStreamInfo": {
+        "properties": {
+          "channels": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channels"
+          },
+          "codec_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codec Name"
+          },
+          "codec_type": {
+            "title": "Codec Type",
+            "type": "string"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "index",
+          "codec_type"
+        ],
+        "title": "VideoStreamInfo",
         "type": "object"
       },
       "VocabularyItem": {
@@ -10824,8 +11454,11 @@
             "name": "type",
             "required": false,
             "schema": {
-              "const": "book",
               "default": "book",
+              "enum": [
+                "book",
+                "video"
+              ],
               "title": "Type",
               "type": "string"
             }
@@ -15496,6 +16129,55 @@
         "summary": "Match Segment Material Provenance"
       }
     },
+    "/api/sources/{source_id}/videos": {
+      "post": {
+        "operationId": "importVideo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoImportReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Video"
+      }
+    },
     "/api/threads/{thread_id}": {
       "get": {
         "operationId": "getThread",
@@ -15887,6 +16569,86 @@
           }
         },
         "summary": "Stop Translation"
+      }
+    },
+    "/api/videos/subtitle-preview": {
+      "post": {
+        "operationId": "previewVideoSubtitles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitlePreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitlePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
+      }
+    },
+    "/api/videos/{material_id}/binding": {
+      "put": {
+        "operationId": "setVideoBinding",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoBindingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Binding"
       }
     }
   }

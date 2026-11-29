@@ -111,6 +111,13 @@ export async function sourceDeletion(h: BrowserHarness, preview = false) {
 		if (request.method === "GET" && path === `/api/sources/${other.id}`)
 			return Response.json(other);
 		if (request.method === "GET" && path === "/api/materials") {
+			if (url.searchParams.get("type") === "video")
+				return Response.json({
+					items: [],
+					page: 1,
+					page_size: Number(url.searchParams.get("page_size") ?? 50),
+					total: 0,
+				});
 			if (!url.searchParams.has("source_id")) materialReads++;
 			if (url.searchParams.get("source_id") === other.id)
 				overviewReads.materials++;
@@ -389,13 +396,14 @@ export async function sourceDeletion(h: BrowserHarness, preview = false) {
 		);
 		const text = requiredDialog().textContent?.replace(/\s+/g, " ") ?? "";
 		for (const expected of [
-			"2 本已导入的书籍及其阅读数据",
+			"2 份已导入的素材及其使用记录",
 			"3 个片段",
 			"4 份讲解（含历史版本）",
 			"5 段对话",
 			"6 条消息",
 			"将停止 1 个对话任务",
-			"这些书籍的翻译任务也会停止",
+			"相关翻译任务也会停止",
+			"本机视频原文件将保留",
 			"此操作无法撤销",
 			"不会影响你本地保存的 EPUB 文件",
 		])

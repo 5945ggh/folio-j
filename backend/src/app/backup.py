@@ -198,8 +198,10 @@ def _check_timed_text(
         raise BackupError("此应用版本无法处理数据库文件中的字幕数据，请使用与数据匹配的应用版本")
     if not isinstance(payload, bytes) or not isinstance(original, bytes) or not original:
         raise BackupError("数据库文件中的视频缺少有效的托管字幕")
-    if hashlib.sha256(original).hexdigest() != source_digest:
-        raise BackupError("数据库文件中的字幕原始数据未通过完整性检查")
+    try:
+        timed_text_storage.verify_raw(original, source_sha256=source_digest)
+    except ValueError as exc:
+        raise BackupError("数据库文件中的字幕原始数据未通过完整性检查") from exc
 
     try:
         if not isinstance(duration_ms, int):

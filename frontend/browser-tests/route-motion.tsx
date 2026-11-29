@@ -8,6 +8,7 @@ const hash = "a".repeat(64);
 const text = "春の風が、静かな庭を通り抜ける。";
 const catalogEntry = "/materials?type=book&q=garden&sort=title&order=asc";
 const book: Schema["MaterialCatalogItem"] = {
+	material_type: "book",
 	id: "route-motion",
 	version_id: "v1",
 	contract_version: "1",

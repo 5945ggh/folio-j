@@ -1599,6 +1599,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sources/{source_id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Video */
+        post: operations["importVideo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/threads/{thread_id}": {
         parameters: {
             query?: never;
@@ -1713,6 +1730,40 @@ export interface paths {
         put?: never;
         /** Stop Translation */
         post: operations["stop_translation_api_translation_tasks__task_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/subtitle-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["previewVideoSubtitles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{material_id}/binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Binding */
+        put: operations["setVideoBinding"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2880,6 +2931,17 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** LocalSubtitle */
+        LocalSubtitle: {
+            /**
+             * Encoding
+             * @default auto
+             * @enum {string}
+             */
+            encoding: "auto" | "utf-8" | "utf-16" | "cp932";
+            /** Path */
+            path: string;
+        };
         /** ManualAnalysisCreate */
         ManualAnalysisCreate: {
             /** Expected Text Sha256 */
@@ -2929,6 +2991,12 @@ export interface components {
             id: string;
             /** Last Opened At */
             last_opened_at: string | null;
+            /**
+             * Material Type
+             * @default book
+             * @enum {string}
+             */
+            material_type: "book" | "video";
             /** Product Sha256 */
             product_sha256: string;
             /** Source Id */
@@ -2947,9 +3015,9 @@ export interface components {
             /**
              * Type
              * @default book
-             * @constant
+             * @enum {string}
              */
-            type: "book";
+            type: "book" | "video";
             /** Usage Revision */
             usage_revision: number;
             /** Version Id */
@@ -3077,7 +3145,11 @@ export interface components {
         };
         /** MaterialDetailsResponse */
         MaterialDetailsResponse: {
-            /** Chapter Count */
+            binding?: components["schemas"]["VideoBindingDetails"] | null;
+            /**
+             * Chapter Count
+             * @default 0
+             */
             chapter_count: number;
             /** Contract Version */
             contract_version: string;
@@ -3090,16 +3162,28 @@ export interface components {
             created_at: string;
             /** Custom Cover */
             custom_cover: boolean;
+            /** Duration Ms */
+            duration_ms?: number | null;
             /** Id */
             id: string;
             /** Last Opened At */
             last_opened_at: string | null;
+            /**
+             * Material Type
+             * @default book
+             * @enum {string}
+             */
+            material_type: "book" | "video";
             /** Metadata Revision */
             metadata_revision: number;
             /** Original Title */
-            original_title: string;
+            original_title?: string | null;
+            /** Primary Cue Count */
+            primary_cue_count?: number | null;
             /** Product Sha256 */
             product_sha256: string;
+            /** Secondary Cue Count */
+            secondary_cue_count?: number | null;
             /** Source Id */
             source_id: string;
             /** Source Sha256 */
@@ -3116,9 +3200,9 @@ export interface components {
             /**
              * Type
              * @default book
-             * @constant
+             * @enum {string}
              */
-            type: "book";
+            type: "book" | "video";
             /** Usage Revision */
             usage_revision: number;
             /** Version Id */
@@ -3353,6 +3437,12 @@ export interface components {
             created_at: string;
             /** Id */
             id: string;
+            /**
+             * Material Type
+             * @default book
+             * @enum {string}
+             */
+            material_type: "book" | "video";
             /** Product Sha256 */
             product_sha256: string;
             reading_position: components["schemas"]["ReadingPositionResponse"] | null;
@@ -3437,6 +3527,12 @@ export interface components {
             created_at: string;
             /** Id */
             id: string;
+            /**
+             * Material Type
+             * @default book
+             * @enum {string}
+             */
+            material_type: "book" | "video";
             /** Product Sha256 */
             product_sha256: string;
             /** Source Id */
@@ -4613,6 +4709,74 @@ export interface components {
              */
             updated_at: string;
         };
+        /** SubtitleFilePreview */
+        SubtitleFilePreview: {
+            /** Cue Count */
+            cue_count: number;
+            /**
+             * Encoding
+             * @enum {string}
+             */
+            encoding: "utf-8" | "utf-16" | "cp932";
+            /** Requires Encoding Confirmation */
+            requires_encoding_confirmation: boolean;
+            /** Styles */
+            styles: components["schemas"]["SubtitleStylePreview"][];
+        };
+        /** SubtitlePreview */
+        SubtitlePreview: {
+            /** Can Import */
+            can_import: boolean;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Primary Count */
+            primary_count: number;
+            /** Primary Cues */
+            primary_cues: components["schemas"]["TimedTextCue"][];
+            primary_file: components["schemas"]["SubtitleFilePreview"];
+            /** Secondary Count */
+            secondary_count: number;
+            /** Secondary Cues */
+            secondary_cues: components["schemas"]["TimedTextCue"][];
+            secondary_file: components["schemas"]["SubtitleFilePreview"] | null;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** SubtitlePreviewInput */
+        SubtitlePreviewInput: {
+            /** Primary */
+            primary: components["schemas"]["SubtitleUpload"] | components["schemas"]["LocalSubtitle"];
+            /** Secondary */
+            secondary?: components["schemas"]["SubtitleUpload"] | components["schemas"]["LocalSubtitle"] | null;
+            selection?: components["schemas"]["TrackSelection"];
+        };
+        /** SubtitleStylePreview */
+        SubtitleStylePreview: {
+            /** Cue Count */
+            cue_count: number;
+            /**
+             * Default Role
+             * @enum {string}
+             */
+            default_role: "primary" | "secondary" | "ignore";
+            /** Name */
+            name: string;
+            /** Samples */
+            samples: string[];
+        };
+        /** SubtitleUpload */
+        SubtitleUpload: {
+            /** Data Base64 */
+            data_base64: string;
+            /**
+             * Encoding
+             * @default auto
+             * @enum {string}
+             */
+            encoding: "auto" | "utf-8" | "utf-16" | "cp932";
+            /** Filename */
+            filename: string;
+        };
         /** TextStatistics */
         TextStatistics: {
             /** Character Count */
@@ -4686,6 +4850,30 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** TimedTextCue */
+        TimedTextCue: {
+            /** Cue Id */
+            cue_id: string;
+            /** End Ms */
+            end_ms: number;
+            /** Start Ms */
+            start_ms: number;
+            /** Text */
+            text: string;
+        };
+        /** TrackSelection */
+        TrackSelection: {
+            /**
+             * Line Split
+             * @default none
+             * @enum {string}
+             */
+            line_split: "none" | "first_primary_second_secondary" | "first_secondary_second_primary";
+            /** Style Roles */
+            style_roles?: {
+                [key: string]: "primary" | "secondary" | "ignore";
+            };
         };
         /** TranslationCreate */
         TranslationCreate: {
@@ -4951,6 +5139,72 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "succeeded" | "failed" | "interrupted" | "cancelled";
+        };
+        /** VideoBindingDetails */
+        VideoBindingDetails: {
+            /** Binding Revision */
+            binding_revision: number;
+            /** Media Fingerprint */
+            media_fingerprint: string;
+            /** Media Path */
+            media_path: string;
+            probe: components["schemas"]["VideoProbeInfo"];
+        };
+        /** VideoBindingInput */
+        VideoBindingInput: {
+            /** Media Path */
+            media_path: string | null;
+        };
+        /** VideoImportInput */
+        VideoImportInput: {
+            /** Media Path */
+            media_path?: string | null;
+            /** Primary */
+            primary: components["schemas"]["SubtitleUpload"] | components["schemas"]["LocalSubtitle"];
+            /** Secondary */
+            secondary?: components["schemas"]["SubtitleUpload"] | components["schemas"]["LocalSubtitle"] | null;
+            selection?: components["schemas"]["TrackSelection"];
+            /** Title */
+            title: string;
+        };
+        /** VideoImportReceipt */
+        VideoImportReceipt: {
+            /** Material Id */
+            material_id: string;
+            /** Reused */
+            reused: boolean;
+            /** Version Id */
+            version_id: string;
+        };
+        /** VideoProbeInfo */
+        VideoProbeInfo: {
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Format Name */
+            format_name?: string | null;
+            /**
+             * Status
+             * @default unavailable
+             * @enum {string}
+             */
+            status: "available" | "unavailable" | "failed";
+            /** Streams */
+            streams?: components["schemas"]["VideoStreamInfo"][];
+        };
+        /** VideoStreamInfo */
+        VideoStreamInfo: {
+            /** Channels */
+            channels?: number | null;
+            /** Codec Name */
+            codec_name?: string | null;
+            /** Codec Type */
+            codec_type: string;
+            /** Height */
+            height?: number | null;
+            /** Index */
+            index: number;
+            /** Width */
+            width?: number | null;
         };
         /** VocabularyItem */
         VocabularyItem: {
@@ -6005,7 +6259,7 @@ export interface operations {
     getMaterialCatalog: {
         parameters: {
             query?: {
-                type?: "book";
+                type?: "book" | "video";
                 source_id?: string | null;
                 q?: string;
                 status?: ("not_started" | "in_progress" | "completed") | null;
@@ -9037,6 +9291,41 @@ export interface operations {
             };
         };
     };
+    importVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoImportInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoImportReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     getThread: {
         parameters: {
             query?: never;
@@ -9287,6 +9576,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TranslationTaskResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previewVideoSubtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlePreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setVideoBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoBindingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

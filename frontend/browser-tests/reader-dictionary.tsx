@@ -76,6 +76,7 @@ export async function readerDictionary(h: BrowserHarness) {
 		],
 	};
 	const book: Schema["MaterialResponse"] = {
+		material_type: "book",
 		id: "dictionary",
 		source_id: "source",
 		title: "查词试读",

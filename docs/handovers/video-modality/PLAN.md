@@ -1,6 +1,6 @@
 # 视频模态实施计划（Timed-Text 与多模态底座）
 
-> 状态：V0-A 已合入本地 `main`（`3b50ae7f`），验收与限制见 [V0-A 验收](V0A_ACCEPTANCE.md)；V0-B 的实施与验证见 [V0-B 验收](V0B_ACCEPTANCE.md)，下一切片为 V1。实施起点：`main`（`003a849f`）。
+> 状态：V0-A 已合入本地 `main`（`3b50ae7f`），验收与限制见 [V0-A 验收](V0A_ACCEPTANCE.md)；V0-B 的实施与验证见 [V0-B 验收](V0B_ACCEPTANCE.md)，V1 字幕导入与素材管理见 [V1 验收](V1_ACCEPTANCE.md)，下一切片为 V2。实施起点：`main`（`003a849f`）。
 > 产品行为以 [PRD](../../PRD.md) 与 [领域术语](../../GLOSSARY.md) 为准；各切片验收后，将已落地的契约与实现细节回写至 [架构设计](../../ARCHITECTURE.md)、[阅读与导航](../../INFORMATION_ARCHITECTURE.md)、[技术选型](../../TECH_STACK.md) 与 [MVP 实施基线](../MVP_IMPLEMENTATION_BASELINE.md)。
 
 本计划指导 Folio-J 引入本地视频模态，并在底层模型、文本分析、精确出处与播放控制上建立面向多模态（EPUB、视频及后续音频／漫画）的清晰接缝。

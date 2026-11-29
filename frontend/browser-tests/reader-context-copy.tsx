@@ -70,6 +70,7 @@ export async function readerContextCopy(h: BrowserHarness, preview = false) {
 		],
 	};
 	const book: Schema["MaterialResponse"] = {
+		material_type: "book",
 		id: "context-copy",
 		source_id: "source",
 		title: "上下文の本",

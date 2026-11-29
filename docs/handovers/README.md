@@ -11,7 +11,7 @@
 | Windows 源码、冻结包及数据位置怎样验证 | [Windows 验收与实机清单](WINDOWS_ACCEPTANCE.md)，集中重建接力、首次选择、故障恢复、数据保护与阅读体验的待验步骤 |
 | EPUB 学习衔接接下来做什么 | [阶段安排](epub-reading/README.md#下一阶段接力顺序)：材料对话、消息引用和从讨论形成讲解；[接手提示词](epub-reading/AGENT_PROMPT.md)引用本安排 |
 | 阅读实践还有哪些候选与验证事项 | [实际阅读评测计划](reading-practice/PLAN.md)，记录阅读体验候选、数据保护和后续验证条件 |
-| 视频模态如何分阶段设计与实施 | [视频模态实施计划](video-modality/PLAN.md)，记录多模态数据底座、双语字幕契约、FFmpeg 策略与 V0–V5 切片安排；目录浏览与媒体工具设置见 [V0-B 验收](video-modality/V0B_ACCEPTANCE.md) |
+| 视频模态如何分阶段设计与实施 | [视频模态实施计划](video-modality/PLAN.md)，记录多模态数据底座、双语字幕契约、FFmpeg 策略与 V0–V5 切片安排；字幕导入与视频管理见 [V1 验收](video-modality/V1_ACCEPTANCE.md)，目录浏览与媒体工具设置见 [V0-B 验收](video-modality/V0B_ACCEPTANCE.md) |
 | 删除书籍时怎样保留或一并清理学习积累 | [可选清理验收](reading-practice/BOOK_DELETE_LEARNING_ACCEPTANCE.md)，记录精确关联范围、事务回滚、缓存隔离与浏览器检查 |
 | 翻译、设备朗读与后续 adapter 如何继续验证 | [阅读辅助后续安排](epub-reading/README.md#阅读辅助后续安排)：真实样句、设备声音、资源预算与接入条件 |
 | 句界、语境预算与定位有哪些固定预期 | [C2 精确样例](text-study/C2_EXACT_CASES.md)与 [文本资料验收矩阵](text-study/TEST_MATRIX.md)：现行规则和固定输入；实际结果由实施基线链接原验收 |

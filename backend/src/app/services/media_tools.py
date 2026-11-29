@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import re
 import select
@@ -17,12 +18,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 from time import monotonic
-from typing import Literal
+from typing import Literal, TypeVar
 
 from fastapi import HTTPException
-from sqlalchemy import text
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import delete, text
+from sqlalchemy import select as sql_select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.material_models import Material, MaterialCover
 from app.media_tools_models import MediaToolPreferences
 from app.media_tools_schemas import (
     EncoderStatus,
@@ -35,6 +39,7 @@ from app.media_tools_schemas import (
     ToolStatus,
 )
 from app.platform_io import is_local_windows_drive
+from app.video_schemas import VideoProbeInfo, VideoStreamInfo
 
 _PROBE_TIMEOUT = 10.0
 _IDLE_TIMEOUT = 4.0
@@ -74,6 +79,15 @@ async def save_settings(session: AsyncSession, data: MediaToolSettingsUpdate) ->
         row.ffprobe_path = data.ffprobe_path
         row.revision = current.revision + 1
         row.updated_at = datetime.now(UTC)
+        if current.ffmpeg_path != data.ffmpeg_path:
+            await session.execute(
+                delete(MaterialCover).where(
+                    MaterialCover.material_id.in_(
+                        sql_select(Material.id).where(Material.material_type == "video")
+                    ),
+                    MaterialCover.media_type.is_(None),
+                )
+            )
         return _settings(row)
 
 
@@ -92,15 +106,25 @@ async def probe_settings(
             raise HTTPException(409, "媒体工具设置已更新，请读取最新设置后重新检测")
     else:
         paths = data
-    stopped = Event()
-    worker = asyncio.create_task(
-        asyncio.to_thread(_probe, paths.ffmpeg_path, paths.ffprobe_path, stopped)
+    return await media_work(
+        lambda stopped: _probe(paths.ffmpeg_path, paths.ffprobe_path, stopped), is_disconnected
     )
+
+
+_T = TypeVar("_T")
+
+
+async def media_work(
+    operation: Callable[[Event], _T], is_disconnected: Callable[[], Awaitable[bool]] | None = None
+) -> _T:
+    """Run a bounded native process in a worker; stop and reap it on disconnect."""
+    stopped = Event()
+    worker = asyncio.create_task(asyncio.to_thread(operation, stopped))
     try:
         while not worker.done():
             await asyncio.wait({worker}, timeout=0.1)
-            if not worker.done() and await is_disconnected():
-                raise HTTPException(499, "媒体工具探测已取消")
+            if not worker.done() and is_disconnected and await is_disconnected():
+                raise HTTPException(499, "媒体操作已取消")
         return worker.result()
     finally:
         if not worker.done():
@@ -121,6 +145,7 @@ class _CommandResult:
     status: CommandStatus
     message: str | None = None
     output: str = ""
+    binary_output: bytes = b""
 
 
 if sys.platform == "win32":
@@ -216,11 +241,13 @@ def _collect_output(
     has_exited: Callable[[], bool],
     deadline: float,
     stopped: Event,
+    binary: bool,
 ) -> _CommandResult:
     assert process.stdout is not None
     descriptor = process.stdout.fileno()
     if sys.platform != "win32":
         os.set_blocking(descriptor, False)
+    limit = 1024 * 1024 if binary else _OUTPUT_LIMIT
     output = bytearray()
     idle_deadline = monotonic() + _IDLE_TIMEOUT
     exited = False
@@ -233,20 +260,22 @@ def _collect_output(
 
         # Poll before reading so an exit cannot race with an empty pipe read.
         exited = exited or has_exited()
-        chunk = _read_available(descriptor, min(4096, _OUTPUT_LIMIT - len(output) + 1))
+        chunk = _read_available(descriptor, min(4096, limit - len(output) + 1))
         if chunk:
             output.extend(chunk)
-            if len(output) > _OUTPUT_LIMIT:
+            if len(output) > limit:
                 return _CommandResult("failed", "探测输出超过大小限制")
             idle_deadline = monotonic() + _IDLE_TIMEOUT
             continue
         if exited:
+            if binary:
+                return _CommandResult("available", binary_output=bytes(output))
             return _CommandResult("available", output=output.decode("utf-8", errors="replace"))
         stopped.wait(min(0.025, deadline - now, idle_deadline - now))
 
 
 def _run_command(
-    path: str, arguments: tuple[str, ...], deadline: float, stopped: Event
+    path: str, arguments: tuple[str, ...], deadline: float, stopped: Event, *, binary: bool = False
 ) -> _CommandResult:
     if stopped.is_set():
         raise _ProbeCancelled
@@ -259,7 +288,7 @@ def _run_command(
             executable=path,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.DEVNULL if binary else subprocess.STDOUT,
             shell=False,
             start_new_session=sys.platform != "win32",
             creationflags=creationflags,
@@ -267,7 +296,7 @@ def _run_command(
 
     try:
         with _start_probe_process(start) as process, _watch_process_exit(process) as has_exited:
-            result = _collect_output(process, has_exited, deadline, stopped)
+            result = _collect_output(process, has_exited, deadline, stopped, binary)
         if result.status == "available" and process.returncode != 0:
             return _CommandResult("failed", f"工具退出，状态码 {process.returncode}")
         return result
@@ -398,3 +427,106 @@ def _probe(
         audio_clip_ready="libmp3lame" in available,
         frame_capture_ready="mjpeg" in available,
     )
+
+
+# Only containers supported by the video-import UI may demux a local input.
+# Restricting protocols alone still permits playlist formats to open other files.
+_INPUT_OPTIONS = (
+    "-v",
+    "error",
+    "-protocol_whitelist",
+    "file",
+    "-format_whitelist",
+    "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2",
+    "-probesize",
+    "5000000",
+    "-analyzeduration",
+    "5000000",
+)
+
+
+class _Container(BaseModel):
+    format_name: str | None = None
+    duration: float | None = None
+
+
+class _ProbeDocument(BaseModel):
+    format: _Container
+    streams: list[VideoStreamInfo] = Field(max_length=256)
+
+
+def inspect_video(settings: MediaToolSettings, path: Path, stopped: Event) -> VideoProbeInfo:
+    deadline = monotonic() + _PROBE_TIMEOUT
+    tool = _probe_tool("ffprobe", settings.ffprobe_path, settings.ffmpeg_path, deadline, stopped)
+    if tool.status != "available" or not tool.path:
+        return VideoProbeInfo(status="unavailable" if tool.status == "missing" else "failed")
+    result = _run_command(
+        tool.path,
+        (
+            *_INPUT_OPTIONS,
+            "-show_entries",
+            "format=format_name,duration:stream=index,codec_type,codec_name,width,height,channels",
+            "-of",
+            "json",
+            "-i",
+            str(path),
+        ),
+        deadline,
+        stopped,
+    )
+    if result.status == "available":
+        try:
+            doc = _ProbeDocument.model_validate_json(result.output)
+            seconds = doc.format.duration
+            duration_ms = (
+                round(seconds * 1000)
+                if seconds is not None and math.isfinite(seconds) and 0 <= seconds <= 2**53 / 1000
+                else None
+            )
+            return VideoProbeInfo(
+                status="available",
+                format_name=doc.format.format_name,
+                streams=doc.streams,
+                duration_ms=duration_ms,
+            )
+        except ValidationError:
+            pass
+    return VideoProbeInfo(status="failed")
+
+
+def video_thumbnail(settings: MediaToolSettings, path: Path, stopped: Event) -> bytes | None:
+    deadline = monotonic() + _PROBE_TIMEOUT
+    tool = _probe_tool("ffmpeg", settings.ffmpeg_path, None, deadline, stopped)
+    if tool.status != "available" or not tool.path:
+        return None
+    result = _run_command(
+        tool.path,
+        (
+            *_INPUT_OPTIONS,
+            "-nostdin",
+            "-threads",
+            "1",
+            "-i",
+            str(path),
+            "-map",
+            "0:v:0",
+            "-an",
+            "-sn",
+            "-dn",
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=480:480:force_original_aspect_ratio=decrease",
+            "-c:v",
+            "mjpeg",
+            "-threads",
+            "1",
+            "-f",
+            "image2pipe",
+            "pipe:1",
+        ),
+        deadline,
+        stopped,
+        binary=True,
+    )
+    return result.binary_output if result.status == "available" else None

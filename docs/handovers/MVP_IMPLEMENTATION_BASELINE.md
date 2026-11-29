@@ -2,7 +2,7 @@
 
 > 状态核对：2026-11-28，代码基准为 `ff29b090`，包含阅读器 Anki 制卡、词典样式、启动可靠性修复，以及浏览器夹具修复与无调用前端代码清理；检查范围见[维护验收](REPOSITORY_MAINTENANCE_ACCEPTANCE_20261128.md)。
 
-> 2026-11-29 增量：在 `003a849f` 之后落地视频 V0-A，多模态拆表、增量迁移、文本 seam 与备份／清理适配已合入本地主线，验证与限制见 [V0-A 验收](video-modality/V0A_ACCEPTANCE.md)。视频导入和播放未开放。
+> 2026-11-29 增量：在 `003a849f` 之后落地视频 V0-A，多模态拆表、增量迁移、文本 seam 与备份／清理适配已合入本地主线，验证与限制见 [V0-A 验收](video-modality/V0A_ACCEPTANCE.md)。当时尚未开放视频导入。
 
 > 2026-11-29 增量：在 `3b50ae7f` 之后落地视频 V0-B（含审查修复：探测进程树回收、保存冲突撤回恢复及跨系统路径诊断），受控本机目录浏览、启动页选库与媒体工具设置已合入本地主线，验证与限制见 [V0-B 验收](video-modality/V0B_ACCEPTANCE.md)。
 
@@ -15,10 +15,11 @@ beta.1 至 beta.3 的正式附件与各版实际验收范围统一见[发布记�
 | 能力 | 当前状态与边界 | 规范与验收入口 |
 | --- | --- | --- |
 | Anki 单向导出 | 已实现离线配置、类型与字段核验、附件和单次发送，阅读器接入制卡浮窗、设置与连接探测。词义回忆 v2 分开保存词汇释义与可选例句释义，现存个人配置可继续指定 v1。2026-11-24 后端 v1 与本机插件的 v6 兼容端点已在临时集合中完成实机读写；尚缺从阅读器发送到真实卡面与媒体播放的完整实机验收记录 | [使用步骤](../USAGE.md#在阅读器中制作-anki-卡片)、[后端阶段验收](anki/BACKEND_ACCEPTANCE.md)、[架构契约](../ARCHITECTURE.md#anki-单向导出接口)、[后续验收](anki/READER_EXPORT.md#后续实机验收) |
-| 本机目录与媒体工具 | 启动页与主应用共用回环受限元信息查询，设置提供 FFmpeg／FFprobe 路径、版本与编码器能力探测；视频导入、播放与媒体切片未开放 | [V0-B 验收](video-modality/V0B_ACCEPTANCE.md)、[设置契约](../PRD.md#本机目录与媒体工具) |
+| 视频素材 V1 | 从本地 `main`（`0f37de2f`）实施双语字幕预览与导入、首代分词、本机绑定、目录与详情管理、封面和删除。验证范围见本切片记录 | [V1 验收](video-modality/V1_ACCEPTANCE.md) |
+| 本机目录与媒体工具 | 启动页与主应用共用回环受限元信息查询，设置提供 FFmpeg／FFprobe 路径、版本与编码器能力探测；视频导入与绑定见 V1，播放与媒体切片留待后续 | [V0-B 验收](video-modality/V0B_ACCEPTANCE.md)、[设置契约](../PRD.md#本机目录与媒体工具) |
 | 本地运行与发行 | 源码启动、备份恢复及数据位置选择已实现；跨程序更新记住学习库，记忆写入失败不阻断本次使用，损坏或失效位置进入恢复。PyInstaller 目录包仍为实验，不替代正式源码 ZIP；没有自动全盘扫描或搬迁 | [使用指南](../USAGE.md)、[升级与备份](../UPGRADING.md)、[源码包验收](BETA_2_RELEASE_ACCEPTANCE.md)、[目录包试做](archived/PYINSTALLER_ACCEPTANCE.md)、[数据位置验收](archived/DATA_LOCATION_ACCEPTANCE.md) |
 | Windows 支持 | 实验性支持 PowerShell 源码运行与原生冻结包。已有源码 CI 和特定提交的冻结包构建、原目录及 ZIP 冒烟证据，本地主线已调整 Windows 默认目录、目录权限、首次建库发布及启动阶段反馈，Windows 11 解压 EXE 后的浏览器选库、权限与恢复仍待复验 | [当前清单](WINDOWS_ACCEPTANCE.md)、[源码 CI](archived/WINDOWS_CI_ACCEPTANCE.md)、[冻结包验收](archived/WINDOWS_FROZEN_ACCEPTANCE.md) |
-| 来源、素材库与书籍管理 | Source／Segment 手动录入、语境与编辑；跨来源书籍目录及来源概览、素材、片段、讲解视图；书籍导入反馈、封面与元信息编辑、阅读状态和最近打开已实现。移动书籍、替换 EPUB 及其他媒体入口未开放 | [来源空间验收](archived/sources-s2/ACCEPTANCE.md)、[书籍管理验收](archived/book-management/ACCEPTANCE.md)、[导入反馈](archived/EPUB_IMPORT_FEEDBACK_ACCEPTANCE.md) |
+| 来源、素材库与书籍管理 | Source／Segment 手动录入、语境与编辑；跨来源书籍目录及来源概览、素材、片段、讲解视图；书籍导入反馈、封面与元信息编辑、阅读状态和最近打开已实现。移动书籍和替换 EPUB 尚未开放 | [来源空间验收](archived/sources-s2/ACCEPTANCE.md)、[书籍管理验收](archived/book-management/ACCEPTANCE.md)、[导入反馈](archived/EPUB_IMPORT_FEEDBACK_ACCEPTANCE.md) |
 | EPUB 阅读与恢复 | 托管原书及不可变编译包，支持目录、连续图文、横竖排、章节位置、相邻切章、跳转返回和图片查看。阅读会话往返保留正文与 iframe，返回重新核验；位置写入、重排与迟到响应隔离已覆盖 | [阅读器验收](archived/reader-r1/ACCEPTANCE.md)、[交互复核](archived/reader-r1/INTERACTION_POLISH.md)、[章节位置](archived/epub-reading/CHAPTER_MEMORY_ACCEPTANCE.md)、[呈现协调](archived/READER_PRESENTATION_REFACTOR_ACCEPTANCE.md)、[章末裁剪](archived/reading-practice/READER_SCROLLBAR_ACCEPTANCE.md) |
 | 注音、文本统计与词汇 | 注音范围可选原书或全量，全量仅补未被原书 ruby 覆盖的汉字；分词资产、失败保留、代次更新、位置与选区恢复已实现。书籍详情提供文本统计，材料词表支持筛选、分页与返回原文，尚无积累库 | [全量注音](archived/full-ruby/ACCEPTANCE.md)、[文本分析](archived/text-study/B1_ACCEPTANCE.md)、[统计](archived/text-study/B2_ACCEPTANCE.md)、[材料词汇](archived/reading-practice/VOCABULARY_ACCEPTANCE.md) |
 | 本书搜索 | 原文、片段、最新阅读译文和书签分组检索，支持章节与内容组合筛选、空词浏览、分页及会话恢复。结果复用精确定位和只读预览，按类型核验，保留失配与删除门禁 | [搜索交互](../INFORMATION_ARCHITECTURE.md#本书搜索)、[搜索验收](archived/reading-practice/BOOK_SEARCH_ACCEPTANCE.md)、[按类预览复核](archived/REVIEW_FOLLOWUP_20261113.md#搜索结果预览) |

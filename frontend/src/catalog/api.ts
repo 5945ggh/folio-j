@@ -79,7 +79,13 @@ export function sourceOverviewQueries(sourceId: string) {
 		page: 1,
 		page_size: 3,
 	};
+	const videoQuery: BookQuery = { ...bookQuery, type: "video" };
 	return {
+		videos: queryOptions({
+			queryKey: catalogKeys.books(videoQuery),
+			queryFn: () => catalogBooks(videoQuery),
+			staleTime: overviewStaleTime,
+		}),
 		analyses: queryOptions({
 			queryKey: catalogKeys.analyses(sourceId, overviewAnalysesQuery),
 			queryFn: () => catalogAnalyses(sourceId, overviewAnalysesQuery),
@@ -122,6 +128,7 @@ export function prefetchSourceOverview(client: QueryClient, source: Source) {
 	void client.prefetchQuery(overview.analyses);
 	void client.prefetchQuery(overview.segments);
 	void client.prefetchQuery(overview.books);
+	void client.prefetchQuery(overview.videos);
 }
 export async function updateUsage(
 	id: string,

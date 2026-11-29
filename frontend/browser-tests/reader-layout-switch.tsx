@@ -51,6 +51,7 @@ const chapter: Schema["MaterialChapterResponse"] = {
 	}),
 };
 const book: Schema["MaterialResponse"] = {
+	material_type: "book",
 	id: materialId,
 	source_id: "source",
 	title: "横竖排切换回归",

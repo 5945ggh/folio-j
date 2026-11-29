@@ -254,7 +254,7 @@ export function SourceIndex() {
 							<Icon name="book" />
 						</div>
 						<h1>创建第一个来源</h1>
-						<p>创建后就可以导入书籍或添加日文片段。</p>
+						<p>创建后就可以导入素材或添加日文片段。</p>
 						<div className="actions">
 							<button
 								id="source-welcome-create"
@@ -324,7 +324,7 @@ function SourceDelete({
 					{impact.data.active_job_count > 0 &&
 						`将停止 ${impact.data.active_job_count} 个对话任务。`}
 					{impact.data.material_count > 0 &&
-						`同时移除 ${impact.data.material_count} 本已导入的书籍及其阅读数据。这些书籍的翻译任务也会停止。`}
+						`同时移除 ${impact.data.material_count} 份已导入的素材及其使用记录。相关翻译任务也会停止。本机视频原文件将保留。`}
 					此操作无法撤销，不会影响你本地保存的 EPUB 文件。
 				</p>
 			)}

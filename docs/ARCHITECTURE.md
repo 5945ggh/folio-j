@@ -103,7 +103,7 @@ Source、Segment、Material、Analysis 等独立记录使用 ULID 身份；Profi
 | `Segment` | `source_id`、`text`、译文、语境、备注、听写、`source_ref`、`text_locked_at` | 学习目标原文入库做 NFC；`source_ref` 为自由文本出处，精确材料出处经独立关系保存；片段分词数据待后续接入 |
 | `Material` | `source_id`、`material_type`、标题、源字节摘要、`version_id`、产物摘要、契约版本 | 零大 BLOB 的公共身份表；同 Source、同模态、同源字节的活跃材料复用身份，删除后保留墓碑 |
 | `EpubMaterial` | `material_id` PK/FK、`original_bytes`、`compiled_bundle`、`warnings` | EPUB 不可变内容，增量迁移保留原字节与编译包 |
-| `TimedTextMaterial` | `material_id` PK/FK、`raw_bundle`、`compiled_bundle`、`warnings`、`duration_ms` | 时间轴文本存储底座；视频解析与导入尚未开放 |
+| `TimedTextMaterial` | `material_id` PK/FK、`raw_bundle`、`compiled_bundle`、`warnings`、`duration_ms` | 视频不可变字幕资产；时长覆盖两轨全部 Cue |
 | `MediaFileBinding` | `material_id` PK/FK、本机路径、指纹、探测 JSON、首选音轨、同步偏移、绑定 revision、更新时间 | 可选媒体绑定，变更不改变材料版本；不托管外部文件 |
 | `MediaPlaybackPosition` | `material_id` PK/FK、毫秒位置、倍速、呈现偏好 JSON、revision、更新时间 | 独立于 EPUB 阅读位置的时间轴播放状态底座 |
 | `MaterialCustomCover` | `material_id`、媒体类型、用户上传图片字节 | 持久展示覆盖，独立于可重建封面缓存；信息修订由 Material 的 `metadata_revision` 管理 |
@@ -153,7 +153,9 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 
 #### 时间轴文本存储底座
 
-V0-A 为 `video` 建立托管时间轴文本表及备份读取契约，尚无导入、解析或播放入口。`timed_text_storage.py` 读取单条 zlib 压缩 UTF-8 JSON，解压预算 64 MiB；结构包含 `contract=timed-text-v1`、非空 `primary_cues` 和可选 `secondary_cues`。Cue 保存 `cue_id`、`start_ms`、`end_ms`、NFC `text`，ID 在各轨内唯一，区间须落在 `duration_ms` 内。产物摘要基于解压后的 JSON 字节，原始输入摘要基于 `raw_bundle`；后续编码器与此契约共同演进。
+V1 将 ASS／SRT 主、副字幕编译为视频素材。`timed_text_storage.py` 读取单条 zlib 压缩 UTF-8 JSON，解压预算 64 MiB；结构包含 `contract=timed-text-v1`、非空 `primary_cues` 和可选 `secondary_cues`。Cue 保存 `cue_id`、`start_ms`、`end_ms`、NFC `text`，ID 在各轨内唯一，区间须落在 `duration_ms` 内。产物摘要基于解压后的 JSON 字节，原始输入摘要基于 `raw_bundle`。新原始信封按轨顺序封装格式与确切字节，路径、文件名、分轨选择与视频绑定均不参与输入身份。备份验证新信封结构，同时接受通过摘要校验的 V0-A 旧样本。
+
+`POST /api/videos/subtitle-preview` 只解析输入，返回分轨建议、警告、计数与样例。导入在写事务外构建字幕及首代 Sudachi 资产，再于同一短事务内发布身份、托管字幕、分词资产和可选本机绑定。媒体工具在工作线程中有界探测本机文件；容器时长与流摘要随绑定保存，独立于字幕时间轴。绑定使用文件长度及首尾各最多 64 KiB 计算抽样指纹。重绑与解绑保留素材版本并使自动封面缓存失效。自定义封面优先，其次按需从绑定视频提取静态 JPEG；缺少工具或帧时显示占位。
 
 原生备份先按 revision 区分 `0004`／`0005` 的原表结构与 `0006` 后的模态子表，再分别核验 EPUB 或时间轴文本。外部绑定路径和未来播放缓存不进入文件清单，路径失联不影响字幕资产的备份恢复。实际兼容边界见[升级与备份](UPGRADING.md#当前迁移基线)。
 
@@ -171,7 +173,7 @@ V0-A 为 `video` 建立托管时间轴文本表及备份读取契约，尚无导
 
 存储回收沿用 SQLite 的空页复用：删除内容行和派生行后，释放的页可供后续写入使用，数据库文件不保证立即缩小。材料或来源删除均不执行全库 VACUUM，避免一次删除引入全库重建、额外磁盘需求及锁竞争；本轮不改变 auto_vacuum 设置。本轮不提供 VACUUM 或其他空间维护入口。依据见 [SQLite auto_vacuum](https://www.sqlite.org/pragma.html#pragma_auto_vacuum) 与 [VACUUM](https://www.sqlite.org/lang_vacuum.html)。
 
-材料读取、派生查询、封面及写入均核对 Material 与 Source 存活，耗时生成发布和统计缓存返回前再次核验，删除后返回 404。材料列表、目录总数、来源材料数和 Source 删除影响中的书籍数量只计活跃材料，清理范围仍覆盖该来源的全部材料。前端成功删除后取消并清除旧材料查询，刷新目录和来源计数，迟到结果不回填可读正文。未来外置资源须另建可恢复发布协议，不改变既有内容保留语义。
+材料读取、派生查询、封面及写入均核对 Material 与 Source 存活，耗时生成发布和统计缓存返回前再次核验，删除后返回 404。材料列表、目录总数、来源材料数和 Source 删除影响中的素材数量只计活跃材料，清理范围仍覆盖该来源的全部材料。前端成功删除后取消并清除旧材料查询，刷新目录和来源计数，迟到结果不回填可读正文。未来外置资源须另建可恢复发布协议，不改变既有内容保留语义。
 
 #### 阅读位置写入与章末恢复
 
@@ -201,7 +203,7 @@ GET、PUT 与前端即时显示采用相同进度口径：章末标志为 true �
 
 | GET 路径（省略 `/api`） | 筛选与搜索范围 | 排序白名单与默认值 |
 |---|---|---|
-| `/materials` | type 对外仅允许 book，SQL 按实际 material_type 筛选；可选 source_id、status；q 匹配材料／Source 标题 | title／created_at／last_opened_at；默认 title 升序 |
+| `/materials` | type 接受 book 或 video，默认 book，SQL 按实际 material_type 筛选；可选 source_id、status；q 匹配材料／Source 标题 | title／created_at／last_opened_at；默认 title 升序 |
 | `/catalog/sources` | q 匹配 Source 标题 | title／created_at／updated_at；默认 title 升序 |
 | `/sources/{source_id}/catalog/segments` | q 匹配原文／自由文本出处 | created_at／updated_at；默认 created_at 降序 |
 | `/sources/{source_id}/catalog/analyses` | q 匹配讲解标题／摘录 | title／created_at／updated_at；默认 title 升序 |
@@ -328,9 +330,9 @@ TanStack Query key 包含材料／版本／查询／分页，输入法组合期�
 
 ### 3.1.4 文本分析与统计契约
 
-`services/material_content.py` 集中公共 `MaterialIdentity` 与内容装载。轻量 `require_material` 只查公共身份和来源可见性；`load_material_content` 按完整身份核验后显式装载模态内容，V0-A 仅提供 EPUB adapter，其他模态读取暂返回不可用。目录、usage、翻译可见性与删除门禁不读取 EPUB BLOB；旧列表的 warnings 通过批量小字段查询保留 HTTP 兼容。出处核验仍显式读取内容快照并在发布时复核，不因拆表削弱保护。
+`services/material_content.py` 集中公共 `MaterialIdentity` 与内容装载。轻量 `require_material` 只查公共身份和来源可见性；`load_material_content` 按完整身份核验后显式装载模态内容，按模态返回 EPUB 或时间轴字幕快照。目录、usage、翻译可见性与删除门禁不读取 EPUB BLOB；旧列表的 warnings 通过批量小字段查询保留 HTTP 兼容。出处核验仍显式读取内容快照并在发布时复核，不因拆表削弱保护。
 
-`services/material_text.py` 的 `MaterialText` seam 提供 `text_resources()` 和 `navigation_targets(TextSpan)`。EPUB adapter 保留资源顺序、重复 spine 和同章连续 part 的范围核验；导航目标按 kind 区分，旧词汇 HTTP 响应在序列化处收窄为 EPUB 投影。注音、统计与词汇计算只依赖文本资源接口，字幕 adapter 留待后续切片。注音发布前复核完整材料身份，统计与词汇在短会话外解包和计算，返回前继续核验可见性及确切代次。
+`services/material_text.py` 的 `MaterialText` seam 提供 `text_resources()` 和 `navigation_targets(TextSpan)`。EPUB adapter 保留资源顺序、重复 spine 和同章连续 part 的范围核验；导航目标按 kind 区分，旧词汇 HTTP 响应在序列化处收窄为 EPUB 投影。注音、统计与词汇计算只依赖文本资源接口，字幕 adapter 以主轨 Cue ID 标识每条文本资源，校验摘要与码点范围后返回 `timed_text_v1` 导航目标及起止毫秒；副轨保留在字幕包中。注音发布前复核完整材料身份，统计与词汇在短会话外解包和计算，返回前继续核验可见性及确切代次。
 
 B1 已建立 `nlp/contracts.py` 的词法契约、`nlp/assets.py` 的完整资产解码与 `services/epub_readings.py` 的格式适配。解码预算按输入正文规模集中计算，检查压缩流完整性、资源顺序／身份／摘要、原文范围和六项词性，保留合法零跨度。旧阅读 DTO 以原类名重导出，API wire format 未变；完整资产解码无需 chapter。B2 的纯计算位于 `nlp/statistics.py`，资源读取位于 `services/statistics.py`，API 包装在 `statistics_schemas.py`。
 
@@ -859,6 +861,6 @@ Windows CLI 将标准文本输出流设为 UTF-8，管道与文件重定向沿�
 | 知识点软聚类与 IR | 保留 anchor 检索信息；将来依据实例归属需求设计聚类和用户判断，不在写入时预设同一性 |
 | lexeme 挂载 | 全量注音已保存版本化 token 派生结果，位置与原文版本独立稳定；跨出现位置的 lexeme 归并仍未实现。现行派生数据契约见[全量注音与分词资产](#313-全量注音与分词资产)，设计理由见[EPUB 历史材料方案](handovers/archived/epub-reading/MATERIAL_BASELINE.md#8-分词与派生数据的后续接入) |
 | 主动学习与 SRS | 从具体练习方式确定内容与调度契约；Occurrence 可提供原文和讲解依据，不直接等于卡片，`learning` 不自动启动排期 |
-| 素材与多模态 | 已接入 EPUB 托管、选区创建 Segment 与精确出处往返；消息引用及其他媒体按后续需求接入。`source_ref` 当前保留自由文本出处 |
+| 素材与多模态 | 已接入 EPUB 托管、选区创建 Segment 与精确出处往返，以及视频字幕导入、媒体绑定和素材管理。视频播放、字幕出处和消息引用按后续切片接入。`source_ref` 当前保留自由文本出处 |
 | 听写诊断 | 保留用户提供的听写，后续按需求讨论与原文对齐及学习反馈，不自动更新用户画像 |
 | 后端重写 | 业务规则集中在服务层和纯函数中，API 契约由 OpenAPI 固定 |

@@ -154,6 +154,7 @@ export async function readerSettings(h: BrowserHarness, preview = false) {
 			return Response.json({ segments: [], truncated: false });
 		const id = path.split("/")[3] === "other" ? "other" : materialId;
 		const book: Schema["MaterialResponse"] = {
+			material_type: "book",
 			id,
 			source_id: "source",
 			title: "設定の本",

@@ -241,7 +241,7 @@ async def test_catalog_sort_filters_and_aggregates(
                 {"page": 0},
                 {"page_size": 101},
                 {"sort": "bogus"},
-                {"type": "video"},
+                {"type": "audio"},
                 {"status": "read"},
             ]:
                 assert (await client.get("/api/materials", params=params)).status_code == 422
@@ -306,7 +306,11 @@ async def test_catalog_filters_stored_modality_without_loading_content(
             assert [(item["id"], item["type"]) for item in catalog.json()["items"]] == [
                 (book["id"], "book")
             ]
-            assert (await client.get("/api/materials", params={"type": "video"})).status_code == 422
+            videos = (await client.get("/api/materials", params={"type": "video"})).json()
+            assert videos["total"] == 1
+            assert [
+                (item["id"], item["material_type"], item["type"]) for item in videos["items"]
+            ] == [(video, "video", "video")]
             listed = (await client.get(f"/api/sources/{source}/materials")).json()
             assert [item["id"] for item in listed] == [book["id"]]
             for material_id in (book["id"], video):

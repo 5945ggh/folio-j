@@ -291,6 +291,7 @@ export async function sourceEditDelete(h: BrowserHarness) {
 	}
 
 	const book: Book = {
+		material_type: "book",
 		id: "delete-book",
 		type: "book",
 		title: "删除的书",

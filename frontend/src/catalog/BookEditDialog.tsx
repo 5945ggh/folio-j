@@ -71,11 +71,11 @@ export function BookEditDialog({
 			className="book-edit-dialog"
 			restoreFocusId={restoreFocusId}
 		>
-			<h2 id="book-edit-loading">编辑书籍信息</h2>
+			<h2 id="book-edit-loading">编辑素材信息</h2>
 			{details.isError ? (
 				<InlineError error={details.error} />
 			) : (
-				<p role="status">正在加载书籍信息…</p>
+				<p role="status">正在加载素材信息…</p>
 			)}
 			<div className="actions">
 				{details.isError && (
@@ -131,7 +131,11 @@ function BookEditor({
 		},
 		[],
 	);
-	const titleError = bookTitleError(title);
+	const video = base.material_type === "video";
+	const noun = video ? "视频" : "书籍";
+	const titleLabel = video ? "视频标题" : "书名";
+	const coverLabel = video ? "视频封面" : "原书封面";
+	const titleError = bookTitleError(title, titleLabel);
 	const dirty = metadataDraftChanged(base.title, title, coverAction);
 	function syncDetails(details: BookDetails) {
 		client.setQueryData(bookDetailsKey(details.id), details);
@@ -228,7 +232,7 @@ function BookEditor({
 			className="book-edit-dialog"
 			restoreFocusId={restoreFocusId}
 		>
-			<h2 id={titleId}>编辑书籍信息</h2>
+			<h2 id={titleId}>编辑{noun}信息</h2>
 			<form
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -254,7 +258,7 @@ function BookEditor({
 				}}
 			>
 				<label className="field">
-					书名
+					{titleLabel}
 					<input
 						value={title}
 						disabled={busy}
@@ -336,10 +340,10 @@ function BookEditor({
 								setImageError(null);
 							}}
 						>
-							恢复原书封面
+							恢复{coverLabel}
 						</button>
 						{coverAction === "reset" && (
-							<p role="status">保存后恢复原书封面。</p>
+							<p role="status">保存后恢复{coverLabel}。</p>
 						)}
 						{readingFile && <p role="status">正在加载图片…</p>}
 					</div>
@@ -347,7 +351,7 @@ function BookEditor({
 				<InlineError error={imageError} />
 				{conflict ? (
 					<div className="inline-error" role="alert">
-						<p>书籍信息已有更新，当前修改已保留。重新加载会放弃这些修改。</p>
+						<p>{noun}信息已有更新，当前修改已保留。重新加载会放弃这些修改。</p>
 						<button
 							type="button"
 							className="button secondary"
@@ -362,7 +366,9 @@ function BookEditor({
 				)}
 				<InlineError error={reloadError} />
 				<p className="book-edit-note">
-					仅修改应用内的书名和封面，不会改动本地 EPUB 文件。
+					{video
+						? "仅修改应用内的视频标题和封面。"
+						: "仅修改应用内的书名和封面，不会改动本地 EPUB 文件。"}
 				</p>
 				<div className="actions">
 					<button
@@ -398,7 +404,9 @@ function BookEditor({
 							: "放弃未保存的修改？"}
 					</h2>
 					<p>
-						{busy ? "正在保存或加载书籍信息，请稍候。" : "当前修改尚未保存。"}
+						{busy
+							? `正在保存或加载${noun}信息，请稍候。`
+							: "当前修改尚未保存。"}
 					</p>
 					<div className="actions">
 						<button

@@ -27,7 +27,7 @@ from app.nlp.contracts import MaterialReadingToken, MaterialResourceReadings
 from app.readings_schemas import MaterialReadingsResponse
 from app.services.bookmark_positions import BookmarkLocation, project_bookmark
 from app.services.epub_readings import text_resources
-from app.services.material_content import MaterialIdentity, load_material_content, require_material
+from app.services.material_content import MaterialIdentity, load_epub_content, require_material
 from app.services.position_progress import chapter_progress
 from app.services.reader_view_cache import Key, ViewCache
 
@@ -341,7 +341,7 @@ class ReaderViews:
     async def _load_book(self, identity: MaterialIdentity) -> _BookView:
         async with self._computations:
             async with self._factory() as session:
-                content = await load_material_content(session, identity)
+                content = await load_epub_content(session, identity)
             payload = content.compiled_bundle
             result = await asyncio.to_thread(_decode_book, payload, identity)
             await self._check(identity)

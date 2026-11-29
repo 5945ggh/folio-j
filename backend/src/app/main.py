@@ -21,6 +21,7 @@ from app.api.materials import router as materials_router
 from app.api.media_tools import router as media_tools_router
 from app.api.settings import router as settings_router
 from app.api.sources import router as sources_router
+from app.api.videos import router as videos_router
 from app.config import load_settings
 from app.db import create_engine
 from app.jobs.runtime import recover_chat_jobs, start_chat_worker
@@ -208,6 +209,7 @@ def create_app(
 
     application.include_router(catalog_router)
     application.include_router(materials_router)
+    application.include_router(videos_router)
     application.include_router(bookmarks_router)
     application.include_router(analyses_router)
     application.include_router(sources_router)

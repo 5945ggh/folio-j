@@ -194,6 +194,7 @@ export async function positionBookmarks(h: BrowserHarness) {
 		}),
 	];
 	const book: Schema["MaterialResponse"] = {
+		material_type: "book",
 		id: materialId,
 		source_id: "source",
 		title: "位置書籤の回帰読本",

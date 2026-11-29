@@ -15,6 +15,7 @@ import { flushSync } from "react-dom";
 import {
 	Link,
 	type Location,
+	Navigate,
 	useLocation,
 	useNavigate,
 	useParams,
@@ -3504,7 +3505,6 @@ function Reader({
 
 function MaterialOpening({ id, location }: { id: string; location: Location }) {
 	const host = useViewActivity();
-	const copyEditor = useReaderCopyEditor(host.active);
 	const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
 	const [dialogTheme, setDialogTheme] = useState(() =>
 		resolveReaderTheme(
@@ -3516,6 +3516,7 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 	const navigate = useNavigate();
 	const segmentId = new URLSearchParams(location.search).get("segment");
 	const [retry, setRetry] = useState(0);
+	const [video, setVideo] = useState(false);
 	const token = `${host.activation}:${location.search}:${retry}`;
 	const [session, setSession] = useState<{
 		book: Material;
@@ -3528,6 +3529,7 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 		discard: { current: boolean };
 		positionWriter: ReaderPositionWriter;
 	} | null>(null);
+	const copyEditor = useReaderCopyEditor(host.active && session !== null);
 	const currentSession = useRef(session);
 	currentSession.current = session;
 	const [failure, setFailure] = useState<Error | null>(null);
@@ -3586,20 +3588,23 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 				return;
 			const previous = currentSession.current;
 			const drainedRevision = previous?.positionWriter.current?.revision ?? 0;
-			const [book, origin] = await Promise.all([
-				client.fetchQuery({
-					queryKey: bookKey,
-					queryFn: () => getMaterial(id),
-					staleTime: 0,
-				}),
-				segmentId
-					? client.fetchQuery({
-							queryKey: originKey,
-							queryFn: ({ signal }) => getSegmentProvenance(segmentId, signal),
-							staleTime: 0,
-						})
-					: Promise.resolve(null),
-			]);
+			const book = await client.fetchQuery({
+				queryKey: bookKey,
+				queryFn: () => getMaterial(id),
+				staleTime: 0,
+			});
+			if (!current) return;
+			if (book.material_type === "video") {
+				setVideo(true);
+				return;
+			}
+			const origin = segmentId
+				? await client.fetchQuery({
+						queryKey: originKey,
+						queryFn: ({ signal }) => getSegmentProvenance(segmentId, signal),
+						staleTime: 0,
+					})
+				: null;
 			if (!current) return;
 			if (origin) {
 				const message = originFailure(origin);
@@ -3691,6 +3696,14 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 		to: "/materials",
 		label: "素材库",
 	});
+	if (video && host.active)
+		return (
+			<Navigate
+				to={`/materials/${id}/details`}
+				replace
+				state={location.state}
+			/>
+		);
 	return (
 		<ReaderLeaveProvider active={host.active} dialogHost={dialogHost}>
 			<div

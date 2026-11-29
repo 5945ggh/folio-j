@@ -582,6 +582,7 @@ export async function themeRegression(h: BrowserHarness) {
 			JSON.stringify({ theme: "system", focus: false }),
 		);
 		const book: Schema["MaterialResponse"] = {
+			material_type: "book",
 			id: "theme",
 			source_id: "source",
 			title: "主题回归",

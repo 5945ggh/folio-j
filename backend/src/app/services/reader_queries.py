@@ -22,7 +22,7 @@ from app.services.epub import MAX_PRODUCT_BYTES as MAX_PRODUCT_BYTES
 from app.services.material_content import (
     EpubContent,
     MaterialIdentity,
-    load_material_content,
+    load_epub_content,
     require_material,
 )
 
@@ -134,7 +134,7 @@ async def search(
         material.product_sha256,
         material.contract_version,
     )
-    snapshot = await load_material_content(session, MaterialIdentity.from_material(material))
+    snapshot = await load_epub_content(session, MaterialIdentity.from_material(material))
     await session.rollback()
     result = (
         await asyncio.to_thread(scan_search, snapshot, query, offset, limit)
@@ -267,7 +267,7 @@ async def illustrations(
     limit: int,
 ) -> MaterialIllustrationsResponse:
     material = await _material(session, material_id, version_id)
-    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    content = await load_epub_content(session, MaterialIdentity.from_material(material))
     return await asyncio.to_thread(scan_illustrations, content, offset, limit)
 
 
@@ -280,7 +280,7 @@ async def locate_illustration(
     image_id: int,
 ) -> MaterialIllustrationsResponse:
     material = await _material(session, material_id, version_id)
-    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    content = await load_epub_content(session, MaterialIdentity.from_material(material))
     return await asyncio.to_thread(
         scan_illustration_location, content, chapter_id, part_index, image_id
     )

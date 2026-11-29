@@ -360,6 +360,7 @@ export async function chapterRecords(h: BrowserHarness, preview = false) {
 		writing_mode: direction,
 	};
 	const book: Schema["MaterialResponse"] = {
+		material_type: "book",
 		id: "chapter-records",
 		source_id: "source",
 		title: "本章记录回归",

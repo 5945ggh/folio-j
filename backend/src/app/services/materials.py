@@ -16,6 +16,7 @@ from app.material_models import (
     EpubMaterial,
     Material,
     ReadingPosition,
+    TimedTextMaterial,
 )
 from app.material_schemas import (
     ChapterResource,
@@ -26,6 +27,7 @@ from app.material_schemas import (
     MaterialImportResponse,
     MaterialResponse,
     MaterialSummary,
+    MaterialType,
     PositionAnchor,
     ReadingPositionResponse,
     ReadingPositionUpdate,
@@ -38,7 +40,7 @@ from app.services.epub_readings import text_resources
 from app.services.material_cleanup import clear_material_assets
 from app.services.material_content import (
     MaterialIdentity,
-    load_material_content,
+    load_epub_content,
 )
 from app.services.material_content import (
     require_material as require_material,
@@ -63,6 +65,7 @@ MAX_UPLOAD_BYTES = 32 * 1024 * 1024
 
 def summary(material: Material, warnings: list[str]) -> MaterialSummary:
     return MaterialSummary(
+        material_type=material.material_type,
         id=material.id,
         source_id=material.source_id,
         title=material.title,
@@ -76,7 +79,7 @@ def summary(material: Material, warnings: list[str]) -> MaterialSummary:
 
 
 async def response(session: AsyncSession, material: Material) -> MaterialResponse:
-    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    content = await load_epub_content(session, MaterialIdentity.from_material(material))
     book = await asyncio.to_thread(content.book)
     position = await session.get(ReadingPosition, material.id)
     chapter_rows = {
@@ -130,7 +133,12 @@ async def list_materials(session: AsyncSession, source_id: str) -> list[Material
 
 
 async def reject_deleted_import(
-    session: AsyncSession, source_id: str, digest: str, started_at: datetime
+    session: AsyncSession,
+    source_id: str,
+    digest: str,
+    started_at: datetime,
+    *,
+    material_type: MaterialType = "book",
 ) -> None:
     """A request predating removal cannot recreate or publish into its replacement."""
     removed = await session.scalar(
@@ -138,13 +146,13 @@ async def reject_deleted_import(
         .where(
             Material.source_id == source_id,
             Material.source_sha256 == digest,
-            Material.material_type == "book",
+            Material.material_type == material_type,
             Material.deleted_at >= started_at,
         )
         .limit(1)
     )
     if removed is not None:
-        raise HTTPException(404, "书籍已删除，请重新导入")
+        raise HTTPException(404, "素材已删除，请重新导入")
 
 
 async def import_material(
@@ -243,14 +251,22 @@ async def import_material(
 
 
 async def get_material(session: AsyncSession, material_id: str) -> MaterialResponse:
-    return await response(session, await require_material(session, material_id))
+    material = await require_material(session, material_id)
+    if material.material_type == "video":
+        warnings = await session.scalar(
+            select(TimedTextMaterial.warnings).where(TimedTextMaterial.material_id == material_id)
+        )
+        return MaterialResponse(
+            **summary(material, warnings or []).model_dump(), chapters=[], reading_position=None
+        )
+    return await response(session, material)
 
 
 async def get_chapter(
     session: AsyncSession, material_id: str, chapter_id: str
 ) -> MaterialChapterResponse:
     material = await require_material(session, material_id)
-    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    content = await load_epub_content(session, MaterialIdentity.from_material(material))
     book = await asyncio.to_thread(content.book)
     chapter = next((c for c in book.chapters if c.id == chapter_id), None)
     if chapter is None:
@@ -328,7 +344,7 @@ async def require_material_delete_target(session: AsyncSession, material_id: str
         .where(Material.id == material_id, Source.deleted_at.is_(None))
     )
     if existing_id is None:
-        raise HTTPException(404, "书籍不存在")
+        raise HTTPException(404, "素材不存在")
 
 
 async def material_segment_ids(

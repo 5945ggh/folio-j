@@ -159,6 +159,7 @@ export async function readerScrollbar(h: BrowserHarness) {
 		const saved: Schema["ReadingPositionUpdate"][] = [];
 		const initialOffset = parts.flat().slice(0, initialLeaf).join("").length;
 		const book: Schema["MaterialResponse"] = {
+			material_type: "book",
 			id,
 			source_id: "source",
 			title: chapter.title,

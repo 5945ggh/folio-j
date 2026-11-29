@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { NativeSelect } from "../NativeSelect";
-import { statusLabels, Tabs } from "./Controls";
+import type { Book } from "./api";
+import { statusLabels, Tabs, watchingLabels } from "./Controls";
 import { SearchInput } from "./SearchInput";
 import {
 	type CatalogState,
@@ -113,6 +114,8 @@ export function Tool({
 	);
 }
 export function LibraryTools({
+	type,
+	onTypeChange,
 	state,
 	change,
 	sources,
@@ -121,6 +124,8 @@ export function LibraryTools({
 	empty,
 	add,
 }: {
+	type: Book["type"];
+	onTypeChange: (value: Book["type"]) => void;
 	state: CatalogState;
 	change: (patch: Partial<CatalogState>) => void;
 	sources?: readonly { id: string; title: string }[];
@@ -129,6 +134,9 @@ export function LibraryTools({
 	empty: boolean;
 	add: () => void;
 }) {
+	const noun = type === "book" ? "书籍" : "视频";
+	const searchLabel = type === "book" ? "搜索书名或来源" : "搜索视频或来源";
+	const labels = type === "book" ? statusLabels : watchingLabels;
 	const [searching, setSearching] = useState(false);
 	const search = useRef<HTMLInputElement>(null);
 	const searchButton = useRef<HTMLButtonElement>(null);
@@ -145,10 +153,12 @@ export function LibraryTools({
 						{ value: "book", label: "书籍" },
 						{ value: "comic", label: "漫画", disabled: true },
 						{ value: "audiobook", label: "有声书", disabled: true },
-						{ value: "video", label: "视频", disabled: true },
+						{ value: "video", label: "视频" },
 					]}
-					value="book"
-					onChange={() => {}}
+					value={type}
+					onChange={(value) => {
+						if (value === "book" || value === "video") onTypeChange(value);
+					}}
 				/>
 				<div className="library-tools">
 					{searching && (
@@ -156,8 +166,8 @@ export function LibraryTools({
 							id="library-search"
 							ref={search}
 							className="library-search-input enter-motion"
-							aria-label="搜索书名或来源"
-							placeholder="搜索书名或来源…"
+							aria-label={searchLabel}
+							placeholder={`${searchLabel}…`}
 							value={state.q}
 							onValueChange={(q) => change({ q })}
 							onKeyDown={(event) => {
@@ -172,8 +182,8 @@ export function LibraryTools({
 						<button
 							className="library-icon"
 							type="button"
-							aria-label="搜索书名或来源"
-							title="搜索书名或来源"
+							aria-label={searchLabel}
+							title={searchLabel}
 							aria-expanded={searching}
 							aria-controls="library-search"
 							ref={searchButton}
@@ -181,7 +191,7 @@ export function LibraryTools({
 						>
 							<Icon name="search" />
 						</button>
-						<Tool name="filter" label="筛选书籍">
+						<Tool name="filter" label={`筛选${noun}`}>
 							<label>
 								所属来源
 								<NativeSelect
@@ -197,7 +207,7 @@ export function LibraryTools({
 								</NativeSelect>
 							</label>
 							<label>
-								阅读状态
+								{type === "book" ? "阅读状态" : "观看状态"}
 								<NativeSelect
 									value={state.status}
 									onChange={(e) =>
@@ -205,7 +215,7 @@ export function LibraryTools({
 									}
 								>
 									<option value="">全部状态</option>
-									{Object.entries(statusLabels).map(([v, l]) => (
+									{Object.entries(labels).map(([v, l]) => (
 										<option key={v} value={v}>
 											{l}
 										</option>
@@ -273,8 +283,8 @@ export function LibraryTools({
 								id="library-add"
 								type="button"
 								className="library-icon"
-								title="导入书籍"
-								aria-label="导入书籍"
+								title={`导入${noun}`}
+								aria-label={`导入${noun}`}
 								onClick={(e) => {
 									e.currentTarget.focus();
 									add();
@@ -303,7 +313,7 @@ export function LibraryTools({
 					)}
 					{state.status && (
 						<button type="button" onClick={() => change({ status: "" })}>
-							{statusLabels[state.status]} ×
+							{labels[state.status]} ×
 						</button>
 					)}
 					<button

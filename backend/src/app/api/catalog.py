@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog_schemas import (
@@ -28,7 +28,7 @@ Order = Literal["asc", "desc"]
 @router.get("/materials", response_model=MaterialCatalogPage, operation_id="getMaterialCatalog")
 async def materials(
     session: Session,
-    type: Literal["book"] = "book",
+    type: Literal["book", "video"] = "book",
     source_id: str | None = None,
     q: str = "",
     status: ReadingStatus | None = None,
@@ -127,8 +127,8 @@ async def set_usage(
         404: {"description": "无可用封面或材料不可见"},
     },
 )
-async def cover(material_id: str, session: Session) -> Response:
-    data, media_type = await covers.get_cover(session, material_id)
+async def cover(material_id: str, session: Session, request: Request) -> Response:
+    data, media_type = await covers.get_cover(session, material_id, request.is_disconnected)
     return Response(
         data,
         media_type=media_type,

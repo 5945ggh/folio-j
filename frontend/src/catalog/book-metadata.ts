@@ -7,10 +7,10 @@ export type CoverIntent = "keep" | "replace" | "reset";
 export function normalizedBookTitle(title: string): string {
 	return title.normalize("NFC").trim();
 }
-export function bookTitleError(title: string): string | null {
+export function bookTitleError(title: string, label = "书名"): string | null {
 	const length = Array.from(normalizedBookTitle(title)).length;
-	if (length < 1) return "请输入书名。";
-	if (length > 300) return "书名不能超过 300 个字符。";
+	if (length < 1) return `请输入${label}。`;
+	if (length > 300) return `${label}不能超过 300 个字符。`;
 	return null;
 }
 export function coverFileError(type: string, size: number): string | null {

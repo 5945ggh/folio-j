@@ -1,17 +1,28 @@
-"""Bounded EPUB declared-cover extraction, without changing immutable book products."""
+"""Bounded local cover extraction and binding-aware thumbnail publication."""
 
 import asyncio
 import io
 import zipfile
 import zlib
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
+from threading import Event
 from xml.etree import ElementTree as ET
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.material_models import EpubMaterial, Material, MaterialCover, MaterialCustomCover
+from app.material_models import (
+    EpubMaterial,
+    Material,
+    MaterialCover,
+    MaterialCustomCover,
+    MediaFileBinding,
+)
+from app.media_tools_schemas import MediaToolSettings
+from app.services import media_tools, video_files
 from app.services.epub import EpubError, package_tag, parse_package_xml, resolve_package_path
 from app.services.materials import require_material
 from app.services.sources import begin_write
@@ -28,11 +39,15 @@ def cover_url(
     cache_id: str | None,
     media_type: str | None,
     rule_version: int | None,
+    binding_updated_at: datetime | None = None,
 ) -> str | None:
+    if material.material_type == "video" and not custom and binding_updated_at is None:
+        return None
     if custom or cache_id is None or media_type or rule_version != COVER_RULE_VERSION:
+        binding = f"&binding={binding_updated_at.isoformat()}" if binding_updated_at else ""
         return (
             f"/api/materials/{material.id}/cover?v={COVER_RULE_VERSION}"
-            f"&revision={material.metadata_revision}"
+            f"&revision={material.metadata_revision}{binding}"
         )
     return None
 
@@ -305,18 +320,55 @@ def inspect_cover(raw: bytes) -> CoverExtraction:
         return CoverExtraction(None, "invalid_package")
 
 
-async def get_cover(session: AsyncSession, material_id: str) -> tuple[bytes, str]:
-    await require_material(session, material_id)
+async def _binding_identity(session: AsyncSession, material_id: str) -> tuple[str, str] | None:
+    row = await session.get(MediaFileBinding, material_id)
+    return (row.media_path, row.media_fingerprint) if row else None
+
+
+def _video_cover(
+    binding: tuple[str, str] | None, settings: MediaToolSettings, stopped: Event
+) -> CoverExtraction:
+    if binding is None:
+        return CoverExtraction(None, "unbound")
+    try:
+        path = video_files.local_file(binding[0], video_files.VIDEO_EXTENSIONS)
+        if video_files.fingerprint(path) != binding[1]:
+            return CoverExtraction(None, "fingerprint_changed")
+    except HTTPException:
+        return CoverExtraction(None, "unavailable_file")
+    data = media_tools.video_thumbnail(settings, path, stopped)
+    if data and valid_static_raster(data, "image/jpeg"):
+        return CoverExtraction((data, "image/jpeg"), "video_frame")
+    return CoverExtraction(None, "no_video_frame")
+
+
+async def get_cover(
+    session: AsyncSession,
+    material_id: str,
+    is_disconnected: Callable[[], Awaitable[bool]] | None = None,
+) -> tuple[bytes, str]:
+    material = await require_material(session, material_id)
     custom = await custom_cover_content(session, material_id)
     if custom is not None:
         return custom
     cached = await session.get(MaterialCover, material_id)
     if cached is None or cached.rule_version != COVER_RULE_VERSION:
-        raw = await session.scalar(
-            select(EpubMaterial.original_bytes).where(EpubMaterial.material_id == material_id)
-        )
-        await session.rollback()
-        result = await asyncio.to_thread(inspect_cover, raw or b"")
+        is_video = material.material_type == "video"
+        binding = None
+        settings = None
+        if is_video:
+            binding = await _binding_identity(session, material_id)
+            settings = await media_tools.get_settings(session)
+            await session.rollback()
+            result = await media_tools.media_work(
+                lambda stopped: _video_cover(binding, settings, stopped), is_disconnected
+            )
+        else:
+            raw = await session.scalar(
+                select(EpubMaterial.original_bytes).where(EpubMaterial.material_id == material_id)
+            )
+            await session.rollback()
+            result = await asyncio.to_thread(inspect_cover, raw or b"")
         extracted = result.cover
         try:
             await begin_write(session)
@@ -325,6 +377,11 @@ async def get_cover(session: AsyncSession, material_id: str) -> tuple[bytes, str
             if custom is not None:
                 await session.commit()
                 return custom
+            if is_video and (
+                binding != await _binding_identity(session, material_id)
+                or settings != await media_tools.get_settings(session)
+            ):
+                raise HTTPException(409, "视频绑定或工具设置已更新，请刷新封面")
             cached = await session.get(MaterialCover, material_id)
             if cached is None or cached.rule_version != COVER_RULE_VERSION:
                 if cached is None:

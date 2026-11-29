@@ -61,6 +61,7 @@ export async function readerImages(h: BrowserHarness) {
 		writing_mode: vertical ? "vertical-rl" : "horizontal-tb",
 	};
 	const book: Schema["MaterialResponse"] = {
+		material_type: "book",
 		id: "image-book",
 		source_id: "source",
 		title: "图片测试",

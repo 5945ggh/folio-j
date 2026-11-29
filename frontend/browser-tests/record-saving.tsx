@@ -103,6 +103,7 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 		],
 	};
 	const book: Schema["MaterialResponse"] = {
+		material_type: "book",
 		id: "record-saving",
 		source_id: "source",
 		title: chapter.title,

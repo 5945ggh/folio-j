@@ -9,6 +9,7 @@ export async function catalogToolbarRegression(
 	const { container, until, inputValue } = h;
 	const check: BrowserHarness["check"] = h.check;
 	const book: Book = {
+		material_type: "book",
 		id: "toolbar-book",
 		version_id: "toolbar-version",
 		contract_version: "1",
@@ -25,7 +26,15 @@ export async function catalogToolbarRegression(
 		source_sha256: "b".repeat(64),
 		warnings: [],
 	};
+	const video = {
+		...book,
+		id: "toolbar-video",
+		title: "夏の記録",
+		type: "video",
+		material_type: "video",
+	} as const;
 	const requests: URL[] = [];
+	const directReads: string[] = [];
 	h.mock(async (request) => {
 		const url = new URL(request.url);
 		if (request.method === "GET" && url.pathname === "/api/sources")
@@ -42,8 +51,31 @@ export async function catalogToolbarRegression(
 			]);
 		if (request.method === "GET" && url.pathname === "/api/materials") {
 			requests.push(url);
+			if (url.searchParams.get("type") === "video") {
+				return Response.json({
+					items: [video],
+					page: 1,
+					page_size: 50,
+					total: 1,
+				});
+			}
 			return Response.json({ items: [book], page: 1, page_size: 50, total: 1 });
 		}
+		directReads.push(url.pathname);
+		if (url.pathname === "/api/materials/toolbar-video")
+			return Response.json({ ...video, chapters: [], reading_position: null });
+		if (url.pathname === "/api/materials/toolbar-video/details")
+			return Response.json({
+				...video,
+				original_title: null,
+				chapter_count: 0,
+				metadata_revision: 1,
+				custom_cover: false,
+				duration_ms: 3100,
+				primary_cue_count: 2,
+				secondary_cue_count: 2,
+				binding: null,
+			});
 		throw new Error(
 			`Unexpected toolbar request ${request.method} ${url.pathname}`,
 		);
@@ -121,13 +153,44 @@ export async function catalogToolbarRegression(
 	}
 	localStorage.clear();
 	sessionStorage.clear();
-	const dispose = await h.mount(<MaterialsPage />, "/materials", "/materials");
+	let dispose = await h.mount(<MaterialsPage />, "/materials", "/materials");
 	try {
 		await until(
 			() => !!container.querySelector(".book-card"),
 			"Catalog must load",
 		);
 		layout();
+		element<HTMLButtonElement>("#material-type-tab-video").click();
+		await until(
+			() =>
+				!!container.querySelector(
+					'.book-main-link[href="/materials/toolbar-video/details"]',
+				),
+			"Video cards open their details",
+		);
+		await queryValue("type", "video");
+		check(
+			!container.querySelector(
+				'.book-main-link[href="/materials/toolbar-video"]',
+			),
+			"Videos must not enter the EPUB reader",
+		);
+		action("导入视频").click();
+		await until(
+			() => !!container.querySelector(".video-import-dialog[open]"),
+			"Video tab opens its subtitle import dialog",
+		);
+		element<HTMLButtonElement>(
+			".video-import-dialog [data-dialog-cancel]",
+		).click();
+		element<HTMLButtonElement>("#material-type-tab-book").click();
+		await until(
+			() =>
+				!!container.querySelector(
+					'.book-main-link[href="/materials/toolbar-book"]',
+				),
+			"Books still open the reader",
+		);
 		for (const hint of container.querySelectorAll<HTMLElement>(
 			".catalog-tab-hint",
 		)) {
@@ -279,7 +342,27 @@ export async function catalogToolbarRegression(
 			);
 			layout();
 		}
-		return `catalog toolbar: search expansion, immediate typing, IME commit and Escape protection, viewport geometry, pointer reachability, mocked search/filter/sort, card width, add import and Escape focus verified at ${innerWidth}px`;
+		if (!preview) {
+			dispose();
+			const { App, appRoutes } = await import("../src/App");
+			dispose = await h.mount(
+				<App />,
+				"/",
+				"/materials/toolbar-video?segment=outdated",
+				appRoutes,
+			);
+			await until(
+				() => !!h.container.querySelector(".book-details #video-delete"),
+				"Direct video URL must resolve to video details",
+			);
+			check(
+				!directReads.some((path) =>
+					/readings|chapters|material-provenance/.test(path),
+				),
+				"Opening a video must not fetch EPUB reading data",
+			);
+		}
+		return `catalog toolbar: video tab, video import, direct video route and EPUB isolation; search expansion, immediate typing, IME commit and Escape protection, viewport geometry, pointer reachability, mocked search/filter/sort, card width, add import and Escape focus verified at ${innerWidth}px`;
 	} finally {
 		if (!preview) dispose();
 	}

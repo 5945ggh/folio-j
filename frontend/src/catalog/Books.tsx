@@ -27,7 +27,12 @@ import {
 	nextBookMenuIndex,
 } from "./book-menu";
 import "./book-menu.css";
-import { CatalogToolbar, Pagination, statusLabels } from "./Controls";
+import {
+	CatalogToolbar,
+	Pagination,
+	statusLabels,
+	watchingLabels,
+} from "./Controls";
 import {
 	readPreference,
 	savePreference,
@@ -105,6 +110,10 @@ export function BookCard({
 			}
 		},
 	});
+	const video = book.material_type === "video";
+	const noun = video ? "视频" : "书籍";
+	const statusLabel = video ? "观看状态" : "阅读状态";
+	const labels = video ? watchingLabels : statusLabels;
 	const returnTo = {
 		to: `${location.pathname}${location.search}`,
 		label: returnLabel,
@@ -113,7 +122,7 @@ export function BookCard({
 		<article className="book-card">
 			<Link
 				className="book-main-link"
-				to={`/materials/${book.id}`}
+				to={`/materials/${book.id}${video ? "/details" : ""}`}
 				state={{ returnTo }}
 			>
 				<div className="book-cover">
@@ -164,7 +173,7 @@ export function BookCard({
 				className="library-popover book-menu popover-motion"
 				role="menu"
 				aria-label={
-					menuPage === "status" ? "阅读状态" : `《${book.title}》的更多操作`
+					menuPage === "status" ? statusLabel : `《${book.title}》的更多操作`
 				}
 				onKeyDown={(event) => {
 					const page = bookMenuPageForKey(
@@ -216,7 +225,7 @@ export function BookCard({
 								});
 							}}
 						>
-							书籍详情
+							{noun}详情
 						</button>
 						<button
 							type="button"
@@ -228,7 +237,7 @@ export function BookCard({
 								onEdit(book.id);
 							}}
 						>
-							编辑书籍信息
+							编辑{noun}信息
 						</button>
 						<button type="button" role="menuitem" tabIndex={-1} disabled>
 							移动到其他来源… <small>暂未开放</small>
@@ -241,9 +250,9 @@ export function BookCard({
 							data-status-trigger
 							onClick={() => setMenuPage("status")}
 						>
-							阅读状态
+							{statusLabel}
 							<span className="book-menu-meta">
-								<small>{statusLabels[book.status]}</small>
+								<small>{labels[book.status]}</small>
 								<span className="book-menu-arrow" aria-hidden="true">
 									›
 								</span>
@@ -275,7 +284,7 @@ export function BookCard({
 								onDelete(book);
 							}}
 						>
-							删除书籍…
+							删除{noun}…
 						</button>
 					</>
 				) : (
@@ -296,7 +305,7 @@ export function BookCard({
 							返回更多操作
 						</button>
 						<hr />
-						{Object.entries(statusLabels).map(([value, label]) => (
+						{Object.entries(labels).map(([value, label]) => (
 							<button
 								key={value}
 								type="button"
@@ -349,11 +358,15 @@ export function BookGrid({
 	);
 }
 export function BookCatalog({
+	type = "book",
+	onTypeChange,
 	sourceId,
 	sources,
 	internal = false,
 	add,
 }: {
+	type?: Book["type"];
+	onTypeChange?: (value: Book["type"]) => void;
 	sourceId?: string;
 	sources?: readonly { id: string; title: string }[];
 	internal?: boolean;
@@ -369,7 +382,7 @@ export function BookCatalog({
 		sourceId ? `source-books-${sourceId}` : "books",
 	);
 	const query: BookQuery = {
-		type: "book",
+		type,
 		source_id: sourceId || state.source_id || undefined,
 		q: state.q,
 		status: state.status || undefined,
@@ -383,10 +396,10 @@ export function BookCatalog({
 		queryFn: () => catalogBooks(query),
 	});
 	const renderedBooks = books.isSuccess ? books.data.items : [];
-	const imports = useImportTasks(
+	const epubImports = useImportTasks(
 		renderedBooks,
 		sourceId,
-		books.isSuccess && !books.isFetching,
+		type === "book" && books.isSuccess && !books.isFetching,
 	);
 	useEffect(() => {
 		if (
@@ -422,6 +435,8 @@ export function BookCatalog({
 	const lastPage = books.data
 		? lastCatalogPage(books.data.total, books.data.page_size)
 		: null;
+	const imports = type === "book" ? epubImports : [];
+	const noun = type === "book" ? "书籍" : "视频";
 	useEffect(() => {
 		if (
 			editing === null &&
@@ -447,8 +462,10 @@ export function BookCatalog({
 		books.isSuccess && !books.isFetching && view === "empty" && !imports.length;
 	return (
 		<>
-			{add ? (
+			{add && onTypeChange ? (
 				<LibraryTools
+					type={type}
+					onTypeChange={onTypeChange}
 					state={state}
 					change={change}
 					sources={sources}
@@ -462,6 +479,7 @@ export function BookCatalog({
 				/>
 			) : (
 				<CatalogToolbar
+					materialType={type}
 					kind="books"
 					state={state}
 					change={change}
@@ -481,13 +499,13 @@ export function BookCatalog({
 					<BookGrid
 						books={renderedBooks}
 						imports={imports}
-						returnLabel={sourceId ? "全部书籍" : "素材库"}
+						returnLabel={sourceId ? `全部${noun}` : "素材库"}
 						onEdit={setEditing}
 						onDelete={setDeleting}
 					/>
 				)}
 				{books.isPending || (books.isFetching && view === "empty") ? (
-					<p role="status">正在加载书籍…</p>
+					<p role="status">正在加载{noun}…</p>
 				) : books.isError ? (
 					<>
 						<InlineError error={books.error} />
@@ -505,15 +523,21 @@ export function BookCatalog({
 						id="library-empty-import"
 						type="button"
 						className="library-empty-import"
-						aria-label="导入书籍"
+						aria-label={`导入${noun}`}
 						onClick={(event) => {
 							event.currentTarget.focus();
 							add();
 						}}
 					>
 						<Icon name="book" />
-						<span className="library-empty-title">导入第一本书</span>
-						<span>点击此处选择 EPUB 文件</span>
+						<span className="library-empty-title">
+							{type === "book" ? "导入第一本书" : "导入第一个视频"}
+						</span>
+						<span>
+							{type === "book"
+								? "点击此处选择 EPUB 文件"
+								: "选择字幕与本机视频文件"}
+						</span>
 					</button>
 				) : books.data.items.length === 0 ? (
 					<div className="empty-state">
@@ -521,8 +545,10 @@ export function BookCatalog({
 							{view === "out-of-page"
 								? "正在加载…"
 								: filtered
-									? "没有找到匹配的书籍"
-									: "还没有书籍，导入 EPUB 后即可开始阅读。"}
+									? `没有找到匹配的${noun}`
+									: type === "book"
+										? "还没有书籍，导入 EPUB 后即可开始阅读。"
+										: "还没有视频。"}
 						</p>
 						{filtered && (
 							<button

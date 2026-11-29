@@ -53,6 +53,7 @@ const chapter: Schema["MaterialChapterResponse"] = {
 	],
 };
 const book: Schema["MaterialResponse"] = {
+	material_type: "book",
 	id: materialId,
 	source_id: "source",
 	title: "春の庭を歩く",

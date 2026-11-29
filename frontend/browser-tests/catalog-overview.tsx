@@ -19,6 +19,7 @@ const source: Source = {
 const other = { ...source, id: "other-source", title: "另一个来源" };
 function book(id: string, title: string): Book {
 	return {
+		material_type: "book",
 		id,
 		title,
 		version_id: `v-${id}`,
@@ -55,6 +56,13 @@ export async function overviewImportRegression(
 		if (request.method === "GET" && url.pathname === "/api/sources")
 			return Response.json([source, other]);
 		if (request.method === "GET" && url.pathname === "/api/materials") {
+			if (url.searchParams.get("type") === "video")
+				return Response.json({
+					items: [],
+					page: 1,
+					page_size: Number(url.searchParams.get("page_size") ?? 50),
+					total: 0,
+				});
 			check(
 				url.searchParams.get("source_id") !== null,
 				"Overview must scope its material query",

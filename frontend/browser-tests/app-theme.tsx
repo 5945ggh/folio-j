@@ -23,6 +23,7 @@ const source = {
 	updated_at: timestamp,
 };
 const book: Schema["MaterialCatalogItem"] = {
+	material_type: "book",
 	id: "book",
 	title: "春の庭と日本語",
 	source_id: source.id,
@@ -133,7 +134,10 @@ export async function appTheme(h: BrowserHarness, preview = false) {
 		if (path === "/api/catalog/sources") return page([source]);
 		if (request.method === "GET" && path === "/api/sources/source")
 			return Response.json(source);
-		if (path === "/api/materials") return page([book]);
+		if (path === "/api/materials")
+			return page(
+				new URL(request.url).searchParams.get("type") === "video" ? [] : [book],
+			);
 		if (path.endsWith("/catalog/segments")) return page([segment]);
 		if (path.endsWith("/catalog/analyses")) return page([analysis]);
 		if (path === "/api/materials/book/details")

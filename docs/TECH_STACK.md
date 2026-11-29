@@ -45,7 +45,7 @@ EPUB 编译使用标准库 ZIP／XML／HTML 处理与 Pydantic 定义产物，�
 
 ## 2. 前端
 
-V0-A 多模态存储与文本 seam 沿用 SQLAlchemy、Alembic、Pydantic 和标准库 zlib，不新增依赖；V0-B 使用标准库 `pathlib`／`os.scandir` 与线程化 `subprocess.Popen` 实现本机目录与媒体工具探测，不新增依赖；FFmpeg／FFprobe 为用户安装的外部可执行文件。字幕解析与播放在后续切片接入。
+V0-A 多模态存储与文本 seam 沿用 SQLAlchemy、Alembic、Pydantic 和标准库 zlib，不新增依赖；V0-B 使用标准库 `pathlib`／`os.scandir` 与线程化 `subprocess.Popen` 实现本机目录与媒体工具探测，不新增依赖；FFmpeg／FFprobe 为用户安装的外部可执行文件。V1 引入 `pysubs2==1.8.0` 解析字幕格式。该版本使用 MIT 许可，兼容项目的 Python 3.11，没有运行期传递依赖。项目自行清洗台词、归一化文本和分配双语轨道，避免通用纯文本转换丢失换行、绘图混排及日语短句。
 
 文本分析与书籍统计沿用 Sudachi、Pydantic、SQLite、asyncio 和前端 SVG，不新增依赖或外部服务；计算、缓存及并发契约见[文本分析与统计](ARCHITECTURE.md#314-文本分析与统计契约)。
 

@@ -26,6 +26,7 @@ const input: ImportInput = {
 };
 const result: ImportResult = {
 	material: {
+		material_type: "book",
 		id: "book",
 		source_id: "source",
 		title: "本の題名",

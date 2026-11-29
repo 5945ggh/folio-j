@@ -23,7 +23,10 @@ from app.material_models import (
     MaterialCover,
     MaterialCustomCover,
     MaterialUsage,
+    MediaFileBinding,
+    TimedTextMaterial,
 )
+from app.material_schemas import MaterialType
 from app.models import Segment, Source
 from app.services.covers import cover_url
 from app.services.material_provenance import catalog_provenance_summaries
@@ -46,14 +49,15 @@ async def material_catalog(
     order: Order,
     page: int,
     page_size: int,
-    material_type: Literal["book"] = "book",
+    material_type: MaterialType = "book",
 ) -> MaterialCatalogPage:
     if source_id:
         await require_source(session, source_id)
+    asset = EpubMaterial if material_type == "book" else TimedTextMaterial
     statement = (
         select(
             Material,
-            EpubMaterial.warnings,
+            asset.warnings,
             Source.title,
             MaterialUsage.status,
             MaterialUsage.revision,
@@ -62,9 +66,11 @@ async def material_catalog(
             MaterialCover.media_type,
             MaterialCover.rule_version,
             MaterialCustomCover.material_id,
+            MediaFileBinding.updated_at,
         )
         .join(Source, Material.source_id == Source.id)
-        .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
+        .outerjoin(asset, asset.material_id == Material.id)
+        .outerjoin(MediaFileBinding, MediaFileBinding.material_id == Material.id)
         .outerjoin(MaterialUsage, MaterialUsage.material_id == Material.id)
         .outerjoin(MaterialCover, MaterialCover.material_id == Material.id)
         .outerjoin(MaterialCustomCover, MaterialCustomCover.material_id == Material.id)
@@ -109,14 +115,16 @@ async def material_catalog(
         media_type,
         cover_version,
         custom_id,
+        binding_updated_at,
     ) in rows:
         items.append(
             MaterialCatalogItem(
                 **summary(material, warnings or []).model_dump(),
-                type=cast(Literal["book"], material.material_type),
+                type=material_type,
                 source_title=source_title,
                 cover_url=cover_url(
                     material,
+                    binding_updated_at=binding_updated_at,
                     custom=cast(str | None, custom_id) is not None,
                     cache_id=cover_id,
                     media_type=media_type,

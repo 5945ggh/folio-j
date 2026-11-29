@@ -50,7 +50,11 @@ class ReadingPositionResponse(PositionAnchor):
     progress: float | None = Field(ge=0, le=1)
 
 
+MaterialType = Literal["book", "video"]
+
+
 class MaterialSummary(BaseModel):
+    material_type: MaterialType = "book"
     id: str
     source_id: str
     title: str

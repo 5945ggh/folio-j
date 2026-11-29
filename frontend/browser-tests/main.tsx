@@ -161,6 +161,7 @@ async function mount(
 async function cardLayout() {
 	const { MaterialsPage } = await import("../src/catalog/MaterialsPage");
 	const book: components["schemas"]["MaterialCatalogItem"] = {
+		material_type: "book",
 		id: "book",
 		version_id: "version",
 		contract_version: "1",

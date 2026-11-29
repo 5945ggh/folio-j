@@ -84,7 +84,7 @@ uv run --project backend python scripts/run.py start
 
 ## 项目方向
 
-Folio-J 从 EPUB 阅读起步。后续我们希望让积累下来的片段和讲解能更好地用于知识点整理与复习，也计划让同一个「来源」能容纳漫画、有声书、视频等更多形式的原版素材。当前可用功能与已知限制见[实施基线](docs/handovers/MVP_IMPLEMENTATION_BASELINE.md)，长期设想见[产品方向](docs/PRODUCT_DIRECTION.md)。
+Folio-J 从 EPUB 阅读起步。同一个「来源」也可以导入视频字幕并绑定本机视频，在素材库中管理。后续希望让积累下来的片段和讲解更好地用于知识点整理与复习，并扩展到漫画、有声书等原版素材。当前可用功能与已知限制见[实施基线](docs/handovers/MVP_IMPLEMENTATION_BASELINE.md)，长期设想见[产品方向](docs/PRODUCT_DIRECTION.md)。
 
 ## 文档与反馈
 

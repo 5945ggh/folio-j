@@ -37,6 +37,7 @@ export function overviewItems(sourceId: string, edition: string) {
 		updated_at: timestamp,
 	};
 	const book: Book = {
+		material_type: "book",
 		id: `book-${sourceId}`,
 		title: `書籍（${edition}）`,
 		source_id: sourceId,

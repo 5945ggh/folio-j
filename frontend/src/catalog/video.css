@@ -1,0 +1,84 @@
+.confirm-card.video-import-dialog {
+	width: min(670px, calc(100vw - 32px));
+}
+.video-input-fields,
+.video-input-group,
+.video-preview {
+	display: grid;
+	min-width: 0;
+	gap: 8px;
+}
+.video-input-fields {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	gap: 20px;
+}
+.video-input-group strong,
+.video-preview strong {
+	font-size: 13px;
+	font-weight: 600;
+}
+.video-input-controls,
+.video-encoding,
+.video-style {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.video-input-group small,
+.video-preview small {
+	display: block;
+	font-size: 12px;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.video-style {
+	justify-content: space-between;
+	flex-wrap: nowrap;
+}
+.video-style > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.video-style select,
+.video-encoding select {
+	width: auto;
+}
+.video-upload {
+	cursor: pointer;
+}
+.video-upload:focus-within {
+	outline: 1px solid var(--color-focus);
+}
+.video-preview {
+	border-top: 1px solid var(--color-border);
+	padding-top: 16px;
+}
+.video-preview h3,
+.video-preview p {
+	margin: 0;
+}
+.video-preview-tracks {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.video-preview-tracks > div {
+	padding: 10px;
+	border-radius: 6px;
+	background: var(--color-surface-subtle);
+}
+.video-preview-tracks p {
+	margin: 8px 0 0;
+	font-size: 13px;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.video-binding-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}

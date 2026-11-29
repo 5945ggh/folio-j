@@ -15,6 +15,11 @@ export const statusLabels = {
 	in_progress: "阅读中",
 	completed: "已读完",
 };
+export const watchingLabels = {
+	not_started: "未开始",
+	in_progress: "观看中",
+	completed: "已看完",
+};
 export function Tabs({
 	id,
 	label,
@@ -90,6 +95,7 @@ export function Tabs({
 	);
 }
 export function CatalogToolbar({
+	materialType = "book",
 	state,
 	change,
 	kind,
@@ -99,6 +105,7 @@ export function CatalogToolbar({
 	state: CatalogState;
 	change: (patch: Partial<CatalogState>) => void;
 	kind: CatalogKind;
+	materialType?: "book" | "video";
 	sources?: readonly { id: string; title: string }[];
 	children?: ReactNode;
 }) {
@@ -107,7 +114,9 @@ export function CatalogToolbar({
 	const searchLabel = sourceList
 		? `搜索${listLabel}`
 		: kind === "books"
-			? "搜索书名或来源"
+			? materialType === "video"
+				? "搜索视频或来源"
+				: "搜索书名或来源"
 			: "搜索当前列表";
 	const searchId = useId();
 	const sortId = useId();
@@ -208,7 +217,9 @@ export function CatalogToolbar({
 			)}
 			{kind === "books" && (
 				<label>
-					<span className="sr-only">阅读状态筛选</span>
+					<span className="sr-only">
+						{materialType === "video" ? "观看状态筛选" : "阅读状态筛选"}
+					</span>
 					<NativeSelect
 						value={state.status}
 						onChange={(e) =>
@@ -216,7 +227,9 @@ export function CatalogToolbar({
 						}
 					>
 						<option value="">全部状态</option>
-						{Object.entries(statusLabels).map(([value, label]) => (
+						{Object.entries(
+							materialType === "video" ? watchingLabels : statusLabels,
+						).map(([value, label]) => (
 							<option key={value} value={value}>
 								{label}
 							</option>

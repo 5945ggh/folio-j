@@ -1,5 +1,6 @@
 """Real offline backup CLI preserves learning identities and rejects unsafe inputs."""
 
+import base64
 import hashlib
 import json
 import os
@@ -16,7 +17,7 @@ from uuid import uuid4
 
 import pytest
 from alembic.config import Config
-from support_api import accept, chat_client, seed_chat
+from support_api import accept, api_client, chat_client, seed_chat
 from support_dictionary_store import archive, chunks, record, seed_legacy
 from support_epub import publication
 from support_material_assets import seed_video_material
@@ -129,6 +130,42 @@ async def test_backup_only_normalizes_old_dictionary_publication_links(
     (package_library / alias_name).hardlink_to(package_library / index_name)
     with pytest.raises(BackupError, match="硬链接"):
         restore_backup(package, tmp_path / "untrusted-restore")
+
+
+@pytest.mark.asyncio
+async def test_imported_bilingual_video_survives_offline_restore(
+    tmp_path: Path, database: Path, backup_cli: Cli
+) -> None:
+    def subtitle(line: str) -> dict[str, str]:
+        raw = f"1\n00:00:00,000 --> 00:00:01,000\n{line}".encode()
+        return {"filename": "episode.srt", "data_base64": base64.b64encode(raw).decode()}
+
+    async with api_client(database) as client:
+        source = (await client.post("/api/sources", json={"title": "字幕备份"})).json()["id"]
+        imported = await client.post(
+            f"/api/sources/{source}/videos",
+            headers={"host": "127.0.0.1"},
+            json={"title": "第一話", "primary": subtitle("雨だ"), "secondary": subtitle("下雨了")},
+        )
+        assert imported.status_code == 200, imported.text
+        material_id = imported.json()["material_id"]
+        url = f"/api/materials/{material_id}/details"
+        details = (await client.get(url)).json()
+        assert (details["primary_cue_count"], details["secondary_cue_count"]) == (1, 1)
+    before = _rows(database)
+    assert len(before["material_readings_generations"]) == 1
+    backup = tmp_path / "backup"
+    _success(backup_cli("create", backup))
+    restored = tmp_path / "restored"
+    _success(backup_cli("restore", backup, restored))
+    assert _rows(restored / "app.db") == before
+    async with api_client(restored / "app.db") as client:
+        assert (await client.get(url)).json() == details
+        response = await client.post(
+            f"/api/materials/{material_id}/readings/prepare",
+            json={"version_id": details["version_id"]},
+        )
+        assert response.status_code == 200, response.text
 
 
 def _rows(path: Path) -> dict[str, list[tuple[Any, ...]]]:
@@ -325,6 +362,7 @@ def test_cli_restores_old_package_with_epub_before_migrating(
     (
         "missing_bundle",
         "source_digest",
+        "truncated_source_envelope",
         "product_digest",
         "manifest_revision",
         "contract",
@@ -354,6 +392,14 @@ def test_restore_validates_timed_text_beyond_database_file_digest(
             connection.execute("DELETE FROM timed_text_materials")
         elif damage == "source_digest":
             connection.execute("UPDATE timed_text_materials SET raw_bundle=X'0001'")
+        elif damage == "truncated_source_envelope":
+            from app.timed_text_storage import RawSubtitle, encode_raw
+
+            damaged = encode_raw(RawSubtitle("srt", b"original"))[:-1]
+            connection.execute("UPDATE timed_text_materials SET raw_bundle=?", (damaged,))
+            connection.execute(
+                "UPDATE materials SET source_sha256=?", (hashlib.sha256(damaged).hexdigest(),)
+            )
         elif damage == "product_digest":
             connection.execute("UPDATE materials SET product_sha256=?", ("0" * 64,))
         elif damage == "manifest_revision":

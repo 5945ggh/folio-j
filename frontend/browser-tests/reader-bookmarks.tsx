@@ -132,6 +132,7 @@ export async function readerBookmarks(harness: Harness, narrow = false) {
 			writing_mode,
 		};
 		const book: Schema["MaterialResponse"] = {
+			material_type: "book",
 			id: "bookmark-book",
 			source_id: "source",
 			title: "書籤回帰",

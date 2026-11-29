@@ -148,7 +148,9 @@ export function sourceView(search: string, _legacyPreference = ""): SourceView {
 		view === "analyses"
 	)
 		return view;
-	return !view && params.get("expanded") === "book" ? "materials" : "overview";
+	return !view && ["book", "video"].includes(params.get("expanded") ?? "")
+		? "materials"
+		: "overview";
 }
 
 /** Resolve the content pane without consuming the independent source-directory query. */
@@ -173,14 +175,20 @@ export function readSourceContentLocation(
 	}
 	return {
 		view,
-		expanded: view === "materials" && params.get("expanded") === "book",
+		expanded:
+			view === "materials" &&
+			["book", "video"].includes(params.get("expanded") ?? ""),
+		expandedType:
+			params.get("expanded") === "video"
+				? ("video" as const)
+				: ("book" as const),
 		search: params.toString(),
 	};
 }
 
 export type SourceContentAction =
 	| { type: "view"; view: string }
-	| { type: "open-books" }
+	| { type: "open-books"; materialType?: "book" | "video" }
 	| { type: "close-books" };
 
 /** User navigation owns both query cleanup and push/replace history semantics. */
@@ -191,7 +199,8 @@ export function sourceContentTransition(
 	const params = new URLSearchParams(search);
 	params.set("view", action.type === "view" ? action.view : "materials");
 	params.set("view", sourceView(params.toString()));
-	if (action.type === "open-books") params.set("expanded", "book");
+	if (action.type === "open-books")
+		params.set("expanded", action.materialType ?? "book");
 	else
 		for (const key of ["expanded", "q", "status", "sort", "order", "page"])
 			params.delete(key);

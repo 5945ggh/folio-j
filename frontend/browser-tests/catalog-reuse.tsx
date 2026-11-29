@@ -16,6 +16,7 @@ const source: Source = {
 	updated_at: "2026-10-25T00:00:00Z",
 };
 const book: Book = {
+	material_type: "book",
 	id: "catalog-reused-book",
 	title: "吾輩は猫である",
 	version_id: "catalog-reused-version",
@@ -77,6 +78,13 @@ export async function reusedImportRegression(
 		)
 			return Response.json(source);
 		if (request.method === "GET" && url.pathname === "/api/materials") {
+			if (url.searchParams.get("type") === "video")
+				return Response.json({
+					items: [],
+					page: 1,
+					page_size: Number(url.searchParams.get("page_size") ?? 50),
+					total: 0,
+				});
 			catalogCount++;
 			if (phase === "refresh")
 				return new Promise<Response>((resolve) => {
@@ -357,6 +365,13 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 		)
 			return Response.json(source);
 		if (request.method === "GET" && url.pathname === "/api/materials") {
+			if (url.searchParams.get("type") === "video")
+				return Response.json({
+					items: [],
+					page: 1,
+					page_size: Number(url.searchParams.get("page_size") ?? 50),
+					total: 0,
+				});
 			const pageSize = Number(url.searchParams.get("page_size"));
 			const query = url.searchParams.get("q") ?? "";
 			check(

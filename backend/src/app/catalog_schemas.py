@@ -6,7 +6,7 @@ from typing import Generic, Literal, TypeVar
 from pydantic import BaseModel, Field
 
 from app.analysis_schemas import AnalysisListItem
-from app.material_schemas import MaterialSummary
+from app.material_schemas import MaterialSummary, MaterialType
 from app.schemas import SegmentResponse, SourceResponse, StrictInput
 
 ReadingStatus = Literal["not_started", "in_progress", "completed"]
@@ -39,7 +39,7 @@ class MaterialUsageInput(StrictInput):
 
 
 class MaterialCatalogItem(MaterialSummary):
-    type: Literal["book"] = "book"
+    type: MaterialType = "book"
     source_title: str
     cover_url: str | None
     status: ReadingStatus

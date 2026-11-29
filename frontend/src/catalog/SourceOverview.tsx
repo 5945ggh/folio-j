@@ -36,7 +36,7 @@ export function SourceOverview({
 	onShowInfo: () => void;
 }) {
 	const location = useLocation();
-	const [adding, setAdding] = useState(false);
+	const [adding, setAdding] = useState<Book["type"] | null>(null);
 	const [editing, setEditing] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<Book | null>(null);
 	const focusAfterEdit = useRef(false);
@@ -45,6 +45,8 @@ export function SourceOverview({
 	const analyses = useQuery(overview.analyses);
 	const segments = useQuery(overview.segments);
 	const books = useQuery(overview.books);
+	const videos = useQuery(overview.videos);
+	const renderedVideos = videos.data?.items ?? [];
 	const renderedBooks = books.isSuccess ? books.data.items : [];
 	const imports = useImportTasks(
 		renderedBooks,
@@ -76,7 +78,10 @@ export function SourceOverview({
 			)?.focus();
 	});
 	const settled =
-		!analyses.isPending && !segments.isPending && !books.isPending;
+		!analyses.isPending &&
+		!segments.isPending &&
+		!books.isPending &&
+		!videos.isPending;
 	useCatalogScroll(settled, `source-overview-${source.id}`);
 	const returnTo = {
 		to: `${location.pathname}${location.search}`,
@@ -91,6 +96,8 @@ export function SourceOverview({
 		emptyLearning &&
 		books.isSuccess &&
 		books.data.total === 0 &&
+		videos.isSuccess &&
+		videos.data.total === 0 &&
 		imports.length === 0;
 	const note = source.note && (
 		<section className="overview-note">
@@ -120,10 +127,12 @@ export function SourceOverview({
 					查看全部
 				</button>
 			</div>
-			{(imports.length > 0 || renderedBooks.length > 0) && (
+			{(imports.length > 0 ||
+				renderedBooks.length > 0 ||
+				renderedVideos.length > 0) && (
 				<div className="overview-books">
 					<ImportCards tasks={imports} returnLabel={source.title} />
-					{renderedBooks.map((book) => (
+					{[...renderedBooks, ...renderedVideos].map((book) => (
 						<BookCard
 							key={book.id}
 							book={book}
@@ -138,18 +147,30 @@ export function SourceOverview({
 				<p role="status">正在加载素材…</p>
 			) : books.isError ? (
 				<Retry error={books.error} retry={() => void books.refetch()} />
-			) : books.data.total === 0 && imports.length === 0 ? (
-				<p className="overview-empty-hint">尚未导入书籍</p>
+			) : books.data.total === 0 &&
+				videos.data?.total === 0 &&
+				imports.length === 0 ? (
+				<p className="overview-empty-hint">尚未导入素材</p>
 			) : null}
+			{videos.isError && (
+				<Retry error={videos.error} retry={() => void videos.refetch()} />
+			)}
 			<button
 				type="button"
 				className="source-text-button overview-import"
 				onClick={(event) => {
 					event.currentTarget.focus();
-					setAdding(true);
+					setAdding("book");
 				}}
 			>
 				导入书籍
+			</button>{" "}
+			<button
+				type="button"
+				className="source-text-button overview-import"
+				onClick={() => setAdding("video")}
+			>
+				导入视频
 			</button>
 		</section>
 	);
@@ -162,7 +183,7 @@ export function SourceOverview({
 							<Icon name="book" />
 						</div>
 						<h2>从第一段内容开始</h2>
-						<p>可以直接添加日文片段，也可以先导入一本书。</p>
+						<p>可以添加日文片段，也可以先导入素材。</p>
 						<div className="actions">
 							<button
 								type="button"
@@ -179,10 +200,17 @@ export function SourceOverview({
 								className="button secondary"
 								onClick={(event) => {
 									event.currentTarget.focus();
-									setAdding(true);
+									setAdding("book");
 								}}
 							>
 								导入书籍
+							</button>{" "}
+							<button
+								type="button"
+								className="button secondary"
+								onClick={() => setAdding("video")}
+							>
+								导入视频
 							</button>
 						</div>
 					</div>
@@ -310,7 +338,11 @@ export function SourceOverview({
 				</div>
 			)}
 			{adding && (
-				<ImportDialog sourceId={source.id} close={() => setAdding(false)} />
+				<ImportDialog
+					type={adding}
+					sourceId={source.id}
+					close={() => setAdding(null)}
+				/>
 			)}
 			{deleting !== null && (
 				<BookDeleteDialog

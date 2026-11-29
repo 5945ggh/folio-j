@@ -10,11 +10,16 @@ export function BookDeleteDialog({
 	book,
 	close,
 	restoreFocusId,
+	onDeleted,
 }: {
 	book: Book;
 	close: () => void;
 	restoreFocusId: string;
+	onDeleted?: () => void;
 }) {
+	const video = book.material_type === "video";
+	const noun = video ? "视频" : "书籍";
+	const thisMaterial = video ? "本视频" : "本书";
 	const titleId = useId();
 	const client = useQueryClient();
 	const submitting = useRef(false);
@@ -28,7 +33,7 @@ export function BookDeleteDialog({
 	const deletion = useMutation({
 		mutationFn: async () => {
 			if (!impact.data || impact.data.material_id !== book.id)
-				throw new Error("无法确认要删除的书籍，请刷新后重试。");
+				throw new Error(`无法确认要删除的${noun}，请刷新后重试。`);
 			const result = await deleteMaterial(book.id, deleteLearningContent);
 			if (deleteLearningContent && result?.material_id !== book.id)
 				throw new Error("删除结果异常，请刷新页面确认。");
@@ -39,7 +44,7 @@ export function BookDeleteDialog({
 				result?.deleted_segment_ids,
 			);
 		},
-		onSuccess: close,
+		onSuccess: onDeleted ?? close,
 		onSettled: () => {
 			submitting.current = false;
 		},
@@ -83,7 +88,9 @@ export function BookDeleteDialog({
 		>
 			<h2 id={titleId}>删除《{book.title}》？</h2>
 			<p className="book-delete-intro">
-				将移除应用内的电子书副本和阅读记录，此操作无法撤销。
+				{video
+					? "将移除应用内的字幕、视频绑定和观看记录，此操作无法撤销。"
+					: "将移除应用内的电子书副本和阅读记录，此操作无法撤销。"}
 			</p>
 			{impact.isPending && <p role="status">正在统计关联内容…</p>}
 			<InlineError error={impact.error} />
@@ -101,11 +108,13 @@ export function BookDeleteDialog({
 								{counts}
 							</>
 						) : (
-							"本书暂无关联的片段。"
+							`${thisMaterial}暂无关联的片段。`
 						)}
 					</p>
 					{deleteLearningContent && counts && (
-						<p>包括从本书摘录的片段、保存的讲解（含历史版本）和对话。</p>
+						<p>
+							包括从{thisMaterial}摘录的片段、保存的讲解（含历史版本）和对话。
+						</p>
 					)}
 					{(impact.data.hidden_result_count > 0 ||
 						impact.data.retained_result_count > 0) && (
@@ -128,10 +137,11 @@ export function BookDeleteDialog({
 				</div>
 			)}
 			<div className="book-delete-notes">
-				<p>所属来源、其他书籍及手动录入的片段不受影响。</p>
+				<p>所属来源、其他素材及手动录入的片段不受影响。</p>
 				<p>
-					本书的书签和备注会一并清除，重新导入后不会恢复。本地 EPUB
-					文件不受影响。
+					{video
+						? "删除素材不会删除本机视频原文件。"
+						: "本书的书签和备注会一并清除，重新导入后不会恢复。本地 EPUB 文件不受影响。"}
 				</p>
 			</div>
 			<InlineError error={deletion.error} />
@@ -147,7 +157,7 @@ export function BookDeleteDialog({
 							deletion.reset();
 						}}
 					/>
-					同时删除本书关联的片段、讲解和对话
+					同时删除{thisMaterial}关联的片段、讲解和对话
 				</label>
 			</div>
 			<div className="actions book-delete-actions">
@@ -175,7 +185,7 @@ export function BookDeleteDialog({
 						deletion.mutate();
 					}}
 				>
-					{deletion.isPending ? "删除中…" : "删除书籍"}
+					{deletion.isPending ? "删除中…" : `删除${noun}`}
 				</button>
 			</div>
 		</ConfirmDialog>

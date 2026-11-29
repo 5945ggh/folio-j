@@ -12,7 +12,7 @@ from app.epub_storage import decode as decode_epub
 from app.material_segment_schemas import MaterialChapterSegment, MaterialChapterSegmentsResponse
 from app.models import Segment, SegmentMaterialProvenance
 from app.provenance_schemas import ASSEMBLY_RULE, MaterialProvenance
-from app.services.material_content import MaterialIdentity, load_material_content, require_material
+from app.services.material_content import MaterialIdentity, load_epub_content, require_material
 from app.services.material_provenance import ProvenanceError, failure, validate_reference
 from app.services.sources import as_utc
 
@@ -26,7 +26,7 @@ class EpubSnapshot(MaterialIdentity):
 
 async def load_snapshot(session: AsyncSession, material_id: str) -> EpubSnapshot:
     material = await require_material(session, material_id)
-    content = await load_material_content(session, MaterialIdentity.from_material(material))
+    content = await load_epub_content(session, MaterialIdentity.from_material(material))
     identity = content.identity
     return EpubSnapshot(
         identity.id,

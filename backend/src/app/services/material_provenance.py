@@ -29,7 +29,7 @@ from app.provenance_schemas import (
     SegmentProvenanceResponse,
 )
 from app.schemas import SegmentCreate, SegmentProvenanceMatches, SegmentResponse
-from app.services.material_content import EpubContent, MaterialIdentity, load_material_content
+from app.services.material_content import EpubContent, MaterialIdentity, load_epub_content
 from app.services.sources import (
     begin_write,
     lock_segment_text,
@@ -305,7 +305,7 @@ async def prepare_reference(
     if material.version_id != reference.version_id:
         raise failure("stale_provenance", "原书版本不可用，请重新打开本书", 409)
     try:
-        content = await load_material_content(session, MaterialIdentity.from_material(material))
+        content = await load_epub_content(session, MaterialIdentity.from_material(material))
     except HTTPException as exc:
         if exc.status_code == 404:
             raise failure("not_found", "书籍不存在", 404) from exc
