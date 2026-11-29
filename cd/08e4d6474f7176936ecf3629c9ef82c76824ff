@@ -1,0 +1,19 @@
+docs/handovers/video-modality/PLAN.md
+  s_554f3c8f1402d6::t_ca80acbb35db37 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd08e4d6474f7176936ecf3629c9ef82c76824ff",
+  "prompts": {},
+  "sessions": {
+    "s_554f3c8f1402d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a225a2-abba-7d62-8bed-a257528657de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
