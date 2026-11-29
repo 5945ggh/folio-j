@@ -1,0 +1,68 @@
+backend/src/app/services/media_tools.py
+  s_458ccdd9bd2dd5::t_bdd79858db76b7 25
+backend/src/app/timed_text_storage.py
+  s_458ccdd9bd2dd5::t_98385707fcad07 119,124-134
+frontend/src/catalog/book-deletion.ts
+  s_458ccdd9bd2dd5::t_b1d51b578a13e7 46-47
+  s_458ccdd9bd2dd5::t_a895c6f1200cbd 13,62-64
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_458ccdd9bd2dd5::t_f9fccb7db8a525 18
+frontend/browser-tests/source-onboarding.tsx
+  s_458ccdd9bd2dd5::t_b2044c82cdee3b 110
+backend/src/app/services/video_files.py
+  s_458ccdd9bd2dd5::t_3e27af87d458f6 7,81
+  s_458ccdd9bd2dd5::t_6c987fefe027dc 8,73-80,82-88,90,94,96-100,102
+  s_458ccdd9bd2dd5::t_08624b3c04105c 89,91-93,95,101
+docs/INFORMATION_ARCHITECTURE.md
+  s_458ccdd9bd2dd5::t_baa4f668899152 45
+docs/handovers/video-modality/V1_ACCEPTANCE.md
+  s_458ccdd9bd2dd5::t_5e8c3d35371421 74-79,81-84,87
+  s_458ccdd9bd2dd5::t_78f9967fd8d78d 80,85
+  s_458ccdd9bd2dd5::t_078a6c0ba9adbd 86
+  s_458ccdd9bd2dd5::t_ebf7951b1ac518 72,88
+  s_458ccdd9bd2dd5::t_f9fccb7db8a525 49-71,73
+frontend/src/catalog/BookDetailsPage.tsx
+  s_458ccdd9bd2dd5::t_a895c6f1200cbd 191,193,195
+  s_458ccdd9bd2dd5::t_b1d51b578a13e7 125
+  s_458ccdd9bd2dd5::t_31f09ae5410f77 7,33
+backend/src/app/services/subtitles.py
+  s_458ccdd9bd2dd5::t_98385707fcad07 48,166-170,354-357,365-370,385,401-406,546-553,562-563,580
+docs/USAGE.md
+  s_458ccdd9bd2dd5::t_baa4f668899152 146
+backend/src/app/services/covers.py
+  s_458ccdd9bd2dd5::t_f56e51cf1d16a3 47-52,360-363
+  s_458ccdd9bd2dd5::t_7fcc00fbdc03b5 44-46,54-58,329-336,338,342,345-352,358-359,364-366,376,378,383-384,410-412,424
+frontend/browser-tests/catalog-toolbar.tsx
+  s_458ccdd9bd2dd5::t_6ed4893a66f1ac 413-416,419-422,424-427,432-437,440-445,448-451,455-458,460-464,466-471,473-476
+  s_458ccdd9bd2dd5::t_dbf66fd14c3dd1 41-42,75-76,410-411,429,454,480
+  s_458ccdd9bd2dd5::t_58424787c56e2e 1-2,4,40,43,62,65,71-74,77-91,94-96,108,394-409,412,417-418,423,428,430-431,438-439,446-447,452-453,459,465,472,477-478
+backend/src/app/services/videos.py
+  s_458ccdd9bd2dd5::t_17ddeda118bedd 80-82
+frontend/src/catalog/BookDeleteDialog.tsx
+  s_458ccdd9bd2dd5::t_da32808cb321f4 184
+  s_458ccdd9bd2dd5::t_b1d51b578a13e7 185
+backend/tests/test_video_import.py
+  s_458ccdd9bd2dd5::t_f56e51cf1d16a3 306-308
+  s_458ccdd9bd2dd5::t_e0e0eda73475eb 17,19,21,290-305,309-424
+  s_458ccdd9bd2dd5::t_a4ef082959fcec 425-426
+docs/ARCHITECTURE.md
+  s_458ccdd9bd2dd5::t_baa4f668899152 158-160
+backend/tests/test_subtitles.py
+  s_458ccdd9bd2dd5::t_6df4e2a4e2c467 66-85,274-286,388-409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5d076b12616e604dfdaff5c09bd4428ff424658b",
+  "prompts": {},
+  "sessions": {
+    "s_458ccdd9bd2dd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22602-ae03-7bd2-b6db-47dd34485e22",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
