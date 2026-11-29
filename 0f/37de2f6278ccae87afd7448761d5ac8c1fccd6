@@ -1,0 +1,59 @@
+backend/openapi.json
+  s_2dc8ed4c7370e2::t_be80f4d69e9f45 14512-14530,14559-14560
+  s_2dc8ed4c7370e2::t_2a305815c53ff4 14561
+backend/src/app/services/media_tools.py
+  s_2dc8ed4c7370e2::t_e9fd2f96115eca 181-182,184-186
+  s_2dc8ed4c7370e2::t_3dd44e1b4229e3 210-211,255
+  s_2dc8ed4c7370e2::t_eb709a3ac9daf6 3-4
+  s_2dc8ed4c7370e2::t_1f70c67e73f7c8 84-85,91-92
+  s_2dc8ed4c7370e2::t_52362ff9ef14de 8,10,131-132,163-165,167-175,177,188-190,194-198,200-209,215-218,226,235,243,256-257,264-273
+  s_2dc8ed4c7370e2::t_7ba9f25eb6abdc 176,178-180,183,187
+  s_2dc8ed4c7370e2::t_c50c24a065f8fb 13-14,166,191-193,199
+  s_2dc8ed4c7370e2::t_85c8ec485ca198 212-213
+backend/src/app/windows_process.py
+  s_2dc8ed4c7370e2::t_f0a4c646b17e35 111-113
+  s_2dc8ed4c7370e2::t_b04b5fa5636d58 8,152-154,168
+  s_2dc8ed4c7370e2::t_77f0f80639f977 1-7,9-110,114-151,155-167,169-197
+frontend/src/api/schema.d.ts
+  s_2dc8ed4c7370e2::t_be80f4d69e9f45 8342-8344,8364-8370
+scripts/windows_process.py
+  s_2dc8ed4c7370e2::t_27abaf4a5e14cd 1
+  s_2dc8ed4c7370e2::t_a0dcec58006642 3,5
+docs/ARCHITECTURE.md
+  s_2dc8ed4c7370e2::t_df567aee570007 80,82
+frontend/src/settings/MediaToolsSettings.tsx
+  s_2dc8ed4c7370e2::t_d205b028f19043 132,134-135,140,149,151-164,337
+frontend/src/settings/media-tools-api.ts
+  s_2dc8ed4c7370e2::t_d205b028f19043 30,36-38
+backend/src/app/api/media_tools.py
+  s_2dc8ed4c7370e2::t_1f70c67e73f7c8 5,38-42,44-47,49-51
+backend/tests/test_media_tools.py
+  s_2dc8ed4c7370e2::t_1b11c72be108ed 9,23,27,400-466
+  s_2dc8ed4c7370e2::t_19724cbdb9c8ae 6,126-131,192-219
+  s_2dc8ed4c7370e2::t_00b1887ccc4db9 220-221
+  s_2dc8ed4c7370e2::t_69be5c752cdfa6 467-468
+docs/INFORMATION_ARCHITECTURE.md
+  s_2dc8ed4c7370e2::t_df567aee570007 105
+frontend/browser-tests/media-tools.tsx
+  s_2dc8ed4c7370e2::t_7cba1213843618 10,48,53-59,68-69,73-74,92,132-144,149-156,389-436,457,475
+  s_2dc8ed4c7370e2::t_74bf0beecf544b 145-148
+docs/handovers/video-modality/V0B_ACCEPTANCE.md
+  s_2dc8ed4c7370e2::t_e5b1bb4d1c5368 74-86,102
+  s_2dc8ed4c7370e2::t_767717730fdd28 87-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f37de2f6278ccae87afd7448761d5ac8c1fccd6",
+  "prompts": {},
+  "sessions": {
+    "s_2dc8ed4c7370e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22592-1131-78c0-9b5c-1ec7c4593d67",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
