@@ -14,9 +14,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
 from app.api.local_access import require_local_request
-from app.local_fs_schemas import LocalFsListing, LocalFsListRequest
+from app.api.local_fs import PICK_RESPONSES, pick_local_path
 from app.resources import RESOURCE_ROOT
-from app.services.local_fs import LocalFsError, list_directory
+from app.services.native_picker import PickRequest, PickResult, native_picker
 from app.services.startup import StartupSelection, StartupService, StartupState
 
 router = APIRouter(prefix="/_startup", tags=["startup"])
@@ -31,7 +31,9 @@ def _authorize(request: Request, service: StartupService) -> None:
     origin = request.headers.get("origin")
     expected_origin = f"{request.url.scheme}://{request.url.netloc}"
     if origin != expected_origin or not compare_digest(token.encode(), service.token.encode()):
-        raise HTTPException(status_code=403, detail="请返回启动页重试")
+        raise HTTPException(
+            status_code=403, detail="请返回启动页重试", headers={"Cache-Control": "no-store"}
+        )
 
 
 @router.get("/state", response_model=StartupState)
@@ -51,19 +53,16 @@ async def startup_select(request: Request, selection: StartupSelection) -> Start
 
 
 @router.post(
-    "/fs/list",
-    operation_id="listStartupLocalFiles",
+    "/fs/pick",
+    operation_id="pickStartupPath",
+    responses=PICK_RESPONSES,
     dependencies=[Depends(require_local_request)],
 )
-async def startup_list_local_files(
-    request: Request, criteria: LocalFsListRequest, response: Response
-) -> LocalFsListing:
+async def startup_pick_path(
+    request: Request, criteria: PickRequest, response: Response
+) -> PickResult:
     _authorize(request, _service(request))
-    response.headers["Cache-Control"] = "no-store"
-    try:
-        return await list_directory(criteria)
-    except LocalFsError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    return await pick_local_path(request, criteria, response)
 
 
 @router.post("/retry", response_model=StartupState)
@@ -99,6 +98,7 @@ class StartupApplication:
                 yield
             finally:
                 try:
+                    await native_picker.stop()
                     await initialization
                 finally:
                     await service.close()
@@ -112,8 +112,12 @@ class StartupApplication:
         async def safe_validation_error(
             request: Request, _exc: RequestValidationError
         ) -> JSONResponse:
-            if request.url.path == "/_startup/fs/list":
-                return JSONResponse(status_code=422, content={"detail": "目录浏览参数无效。"})
+            if request.url.path == "/_startup/fs/pick":
+                return JSONResponse(
+                    status_code=422,
+                    content={"detail": "系统选择窗口的参数无效。"},
+                    headers={"Cache-Control": "no-store"},
+                )
             return JSONResponse(
                 status_code=422,
                 content={"detail": "请填写数据目录或数据库文件的完整路径，并选择打开方式。"},

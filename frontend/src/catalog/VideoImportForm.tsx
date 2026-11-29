@@ -4,13 +4,14 @@ import { Link, useLocation } from "react-router";
 import { api } from "../api/client";
 import type { paths } from "../api/schema";
 import { queries, requireData } from "../content";
-import { LocalFilePickerDialog } from "../local-fs/LocalFilePickerDialog";
+import { ManualPath } from "../local-fs/ManualPath";
+import { useNativePicker } from "../local-fs/native-picker";
+import { PickerFeedback } from "../local-fs/PickerFeedback";
+import { directoryFromPath, filenameFromPath } from "../local-fs/paths";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
 import { catalogKeys } from "./api";
 import {
-	directoryFromPath,
-	filenameFromPath,
 	filenameStem,
 	subtitleExtensions,
 	videoExtensions,
@@ -46,11 +47,13 @@ async function subtitleInput(
 }
 
 export function VideoImportForm({
+	active,
 	sourceId,
 	sourceField,
 	setBusy,
 	close,
 }: {
+	active: boolean;
 	sourceId: string;
 	sourceField: ReactNode;
 	setBusy: (busy: boolean) => void;
@@ -62,7 +65,6 @@ export function VideoImportForm({
 	const [primary, setPrimary] = useState<Subtitle | null>(null);
 	const [secondary, setSecondary] = useState<Subtitle | null>(null);
 	const [mediaPath, setMediaPath] = useState("");
-	const [picker, setPicker] = useState<Track | "video" | null>(null);
 	const [encoding, setEncoding] = useState<Record<Track, Encoding>>({
 		primary: "auto",
 		secondary: "auto",
@@ -70,6 +72,25 @@ export function VideoImportForm({
 	const [roles, setRoles] = useState<Roles>({});
 	const [lineSplit, setLineSplit] =
 		useState<NonNullable<Selection["line_split"]>>("none");
+
+	const picker = useNativePicker<Track | "video">(
+		active ? sourceId : false,
+		(target, path) => {
+			if (target === "video") setMediaPath(path);
+			else selectSubtitle(target, { path });
+		},
+	);
+
+	function pickerFeedback(target: Track | "video") {
+		return (
+			<PickerFeedback
+				feedback={picker.feedback(target)}
+				cancel={() => picker.cancel(target)}
+				manualHint="可展开「粘贴路径」手动填写。"
+				buttonClass="import-text-button"
+			/>
+		);
+	}
 
 	function selectSubtitle(track: Track, choice: FileChoice | null) {
 		const name = choice?.file?.name ?? filenameFromPath(choice?.path ?? "");
@@ -240,7 +261,15 @@ export function VideoImportForm({
 									<button
 										type="button"
 										className="button secondary"
-										onClick={() => setPicker(track)}
+										disabled={picker.pending}
+										onClick={() =>
+											void picker.pick(track, {
+												mode: "file",
+												title: `选择本机${label}`,
+												initial_path: subtitle?.input.path,
+												extensions: subtitleExtensions,
+											})
+										}
 									>
 										选择本机{label}
 									</button>
@@ -252,7 +281,10 @@ export function VideoImportForm({
 											accept=".ass,.srt"
 											onChange={(event) => {
 												const file = event.target.files?.[0];
-												if (file) selectSubtitle(track, { file });
+												if (file) {
+													picker.cancel(track);
+													selectSubtitle(track, { file });
+												}
 												event.target.value = "";
 											}}
 										/>
@@ -261,12 +293,25 @@ export function VideoImportForm({
 										<button
 											type="button"
 											className="import-text-button"
-											onClick={() => selectSubtitle(track, null)}
+											onClick={() => {
+												picker.cancel(track);
+												selectSubtitle(track, null);
+											}}
 										>
 											移除{label}
 										</button>
 									)}
 								</div>
+								{pickerFeedback(track)}
+								<ManualPath
+									label={label}
+									value={subtitle?.input.path ?? ""}
+									onEdit={() => picker.cancel(track)}
+									onApply={(path) => {
+										picker.cancel(track);
+										selectSubtitle(track, { path });
+									}}
+								/>
 								{subtitle && (
 									<>
 										<small title={subtitle.input.path}>
@@ -300,7 +345,15 @@ export function VideoImportForm({
 							<button
 								type="button"
 								className="button secondary"
-								onClick={() => setPicker("video")}
+								disabled={picker.pending}
+								onClick={() =>
+									void picker.pick("video", {
+										mode: "file",
+										title: "选择本机视频",
+										initial_path: mediaPath,
+										extensions: videoExtensions,
+									})
+								}
 							>
 								{mediaPath ? "更换视频文件" : "选择视频文件"}
 							</button>
@@ -308,23 +361,40 @@ export function VideoImportForm({
 								<button
 									type="button"
 									className="import-text-button"
-									onClick={() => setMediaPath("")}
+									onClick={() => {
+										picker.cancel("video");
+										setMediaPath("");
+									}}
 								>
 									移除视频文件
 								</button>
 							)}
 						</div>
+						{pickerFeedback("video")}
+						<ManualPath
+							label="视频"
+							value={mediaPath}
+							onEdit={() => picker.cancel("video")}
+							onApply={(path) => {
+								picker.cancel("video");
+								setMediaPath(path);
+							}}
+						/>
 						{mediaPath && <small>{mediaPath}</small>}
 						{matches?.map((match) => (
 							<button
 								type="button"
 								key={match.path}
 								className="import-text-button"
-								onClick={() =>
-									pairingVideo
-										? setMediaPath(match.path)
-										: selectSubtitle("primary", { path: match.path })
-								}
+								onClick={() => {
+									if (pairingVideo) {
+										picker.cancel("video");
+										setMediaPath(match.path);
+									} else {
+										picker.cancel("primary");
+										selectSubtitle("primary", { path: match.path });
+									}
+								}}
 							>
 								使用同名{pairingVideo ? "视频" : "字幕"} · {match.name}
 							</button>
@@ -455,6 +525,7 @@ export function VideoImportForm({
 					disabled={!ready}
 					onClick={() => {
 						if (ready) {
+							picker.cancel();
 							setBusy(true);
 							imported.mutate();
 						}
@@ -472,29 +543,6 @@ export function VideoImportForm({
 					取消
 				</button>
 			</div>
-			{picker && (
-				<LocalFilePickerDialog
-					title={
-						picker === "video"
-							? "选择本机视频"
-							: picker === "primary"
-								? "选择本机主字幕"
-								: "选择本机副字幕"
-					}
-					mode="file"
-					extensions={picker === "video" ? videoExtensions : subtitleExtensions}
-					initialPath={
-						directoryFromPath(mediaPath || primary?.input.path || "") ||
-						undefined
-					}
-					onSelect={(path) => {
-						if (picker === "video") setMediaPath(path);
-						else selectSubtitle(picker, { path });
-						setPicker(null);
-					}}
-					onClose={() => setPicker(null)}
-				/>
-			)}
 		</>
 	);
 }

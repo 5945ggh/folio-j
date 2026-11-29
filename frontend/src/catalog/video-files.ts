@@ -1,20 +1,8 @@
 export const subtitleExtensions = ["ass", "srt"];
 export const videoExtensions = ["mp4", "mkv", "webm"];
 
-export function filenameFromPath(path: string) {
-	return path.split(/[\\/]/).at(-1) ?? "";
-}
-
 export function filenameStem(name: string) {
 	return name.replace(/\.[^.]+$/, "");
-}
-
-export function directoryFromPath(path: string) {
-	// Keep the separator so a file at a drive root still has an absolute directory.
-	return path.slice(
-		0,
-		Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1,
-	);
 }
 
 export function videoTime(ms: number) {

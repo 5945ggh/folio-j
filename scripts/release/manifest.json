@@ -16,7 +16,7 @@
     "config/app.example.toml",
     "scripts/run.py",
     "scripts/windows_process.py",
-    "scripts/windows_reload.py",
+    "scripts/dev_reload.py",
     "docs/USAGE.md",
     "docs/UPGRADING.md"
   ],
@@ -24,6 +24,7 @@
     "backend/src/app",
     "backend/prompts",
     "backend/static/startup",
+    "backend/native_picker",
     "backend/alembic",
     "frontend/src",
     "frontend/public"

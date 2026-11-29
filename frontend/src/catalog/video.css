@@ -82,3 +82,21 @@
 	gap: 8px;
 	margin-top: 8px;
 }
+
+.manual-local-path {
+	margin: 4px 0;
+}
+.manual-local-path > summary {
+	width: fit-content;
+	cursor: pointer;
+	font-size: 13px;
+}
+.manual-local-path .video-input-controls {
+	align-items: end;
+	margin-top: 8px;
+}
+.manual-local-path .field {
+	flex: 1 1 15em;
+	gap: 4px;
+	min-width: 0;
+}

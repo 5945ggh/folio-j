@@ -6,27 +6,7 @@
 <title>Folio-J · 数据目录</title>
 <style nonce="__FOLIO_STARTUP_NONCE__">
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#252525;background:#f5f5f4;color-scheme:light}*{box-sizing:border-box}body{margin:0;padding:60px 24px}main{max-width:680px;margin:0 auto;background:#fff;border:1px solid #e4e4e7;border-radius:18px;padding:38px}header{font-size:13px;color:#6b7280;letter-spacing:.08em}h1{font-size:26px;font-weight:600;margin:20px 0 12px}p{line-height:1.7;margin:10px 0;color:#616161}.location{display:block;word-break:break-all;margin-top:6px;font-family:ui-monospace,monospace;color:#252525}.notice{padding:14px 16px;border-radius:9px;background:#fff5f3;color:#a33120;margin:20px 0;white-space:pre-wrap;overflow-wrap:anywhere}.warning{background:#fff8e5;color:#7b5900}label{display:block;font-size:14px;margin:24px 0 8px}input{width:100%;padding:12px;border:1px solid #d4d4d8;border-radius:8px;font:inherit;font-size:14px}button{border:1px solid #d4d4d8;border-radius:8px;background:#fff;color:#252525;padding:11px 16px;font:inherit;font-size:14px;cursor:pointer}button.primary{background:#252525;border-color:#252525;color:white}button:hover{filter:brightness(.94)}button:focus-visible,input:focus-visible{outline:2px solid #3b82f6;outline-offset:3px}button:disabled,input:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.small{font-size:13px}hr{border:0;border-top:1px solid #eee;margin:28px 0}.status{min-height:24px;margin-top:15px} [hidden]{display:none!important}@media(max-width:540px){body{padding:24px 12px}main{padding:26px 22px}.actions button{width:100%}}
-.path-row{display:flex;gap:8px}
-.path-row input{min-width:0}
-.path-row button{flex:none}
-.browser{width:min(600px,calc(100% - 24px));max-height:calc(100% - 24px);padding:24px;border:1px solid #e4e4e7;border-radius:16px;color:inherit;box-shadow:0 16px 48px #0002}
-.browser::backdrop{background:#0005}
-.browser h2{font-size:20px;margin:0}
-.browser label{margin-top:16px}
-.browser-nav,.browser-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
-.browser-nav>.browser-nav{margin-top:0}
-.browser-nav button{font-size:13px;padding:5px 9px;max-width:100%;overflow-wrap:anywhere}
-.browser-crumbs{font-size:13px;overflow-wrap:anywhere}
-.browser-crumbs button{border-color:transparent;padding:3px 5px}
-.browser-entries{list-style:none;margin:12px 0 0;padding:4px;max-height:34vh;overflow:auto;border:1px solid #e4e4e7;border-radius:8px}
-.browser-entries button{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;padding:8px 10px;border:0;text-align:start;overflow-wrap:anywhere}
-.browser-entries small{flex:none;color:#616161}
-.browser-entries li+li{margin-top:2px}
-.browser-entries .database-file{background:#f5f5f4}
-.database-file small{font-weight:600;color:#343434}
-.browser-actions{justify-content:flex-end}
-.browser button:disabled{cursor:default}
-.browser .notice{margin:12px 0 0}
+#pick-wait{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -52,10 +32,13 @@
 <div class="actions"><button id="retry" class="primary" type="button" hidden>重试原配置位置</button><button id="default" class="primary" type="button" disabled>使用默认位置</button></div>
 <hr>
 <label for="directory">其他数据目录或数据库文件</label>
-<div class="path-row">
 <input id="directory" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴数据目录或数据库文件的完整路径">
-<button id="browse" type="button">浏览本机目录…</button>
+<div class="actions">
+<button id="pick-directory" type="button">选择目录…</button>
+<button id="pick-file" type="button">选择数据库文件…</button>
 </div>
+<div id="pick-wait" hidden><p role="status">请在系统窗口中选择…，如未弹出可切换窗口查看</p><button id="pick-cancel" type="button">取消</button></div>
+<p id="pick-error" class="notice small" role="alert" hidden></p>
 <p class="small">创建新数据时，请填写数据目录。打开已有数据时，可填写数据库文件的完整路径，或填写包含 app.db 的目录。</p>
 <div class="actions">
 <button id="new" type="button">在此创建新数据</button>
@@ -64,29 +47,6 @@
 </div>
 <button id="reload-state" type="button" hidden>重新加载启动状态</button>
 </main>
-<dialog id="file-browser" class="browser" aria-labelledby="browser-title">
-<h2 id="browser-title">选择目录或数据库文件</h2>
-<form id="browser-form">
-<label for="browser-path">本机路径</label>
-<div class="path-row">
-<input id="browser-path" type="text" autocomplete="off" spellcheck="false" autofocus>
-<button type="submit">前往</button>
-</div>
-</form>
-<div class="browser-nav">
-<button id="browser-up" type="button" disabled>上一级</button>
-<button id="browser-home" type="button">主目录</button>
-<nav id="browser-roots" class="browser-nav" aria-label="磁盘" hidden></nav>
-</div>
-<nav id="browser-crumbs" class="browser-nav browser-crumbs" aria-label="当前位置" hidden></nav>
-<p id="browser-status" class="small" role="status"></p>
-<p id="browser-error" class="notice small" role="alert" hidden></p>
-<ul id="browser-entries" class="browser-entries" aria-label="目录内容" hidden></ul>
-<div class="browser-actions">
-<button id="browser-cancel" type="button">取消</button>
-<button id="browser-select" class="primary" type="button" disabled>选择此目录</button>
-</div>
-</dialog>
 <script nonce="__FOLIO_STARTUP_NONCE__">
 const token="__FOLIO_STARTUP_NONCE__";
 const el=id=>document.getElementById(id);
@@ -99,17 +59,16 @@ let submitting=false;
 let serverBusy=false;
 let stateRequest=0;
 let pollTimer;
-const browserDialog=el("file-browser");
-let lastBrowsePath="";
-let browserListing;
-let browseRequest;
+const recentDirectoryKey="folio-j:local-fs:last-directory";
+let pickerRequest;
 function updateControls(){
  const disabled=!stateLoaded||submitting||serverBusy;
  el("selection").querySelectorAll("button,input").forEach(control=>control.disabled=disabled);
  el("default").disabled=disabled||!defaultDirectory;
+ for(const id of ["pick-file","pick-directory"])el(id).disabled=disabled||!!pickerRequest;
 }
 function showProgress(stage){
- if(browserDialog.open)browserDialog.close();
+ cancelPicker();
  el("title").textContent="正在启动 Folio-J";
  el("intro").textContent="启动完成后会自动打开学习界面，或显示需要处理的问题。";
  el("progress").hidden=false;
@@ -136,6 +95,7 @@ function show(state){
  if(serverBusy){showProgress(state.stage);return;}
  el("progress").hidden=true;
  if(state.ready){
+  cancelPicker();
   if(!state.warning){location.replace("/");return;}
   el("title").textContent="应用已启动";
   el("intro").textContent="请查看以下启动提示。";
@@ -216,124 +176,57 @@ async function choose(directory,mode,retry=null){
  updateControls();
  await loadState(message);
 }
-function browseButton(text,action){
- const button=document.createElement("button");
- button.type="button";
- button.textContent=text;
- button.addEventListener("click",action);
- return button;
+function cancelPicker(){
+ pickerRequest?.abort();
+ pickerRequest=undefined;
+ el("pick-wait").hidden=true;
+ el("pick-error").hidden=true;
+ updateControls();
 }
-function finishBrowse(path){
- el("directory").value=path;
- browserDialog.close();
+function lastDirectory(){
+ try{return localStorage.getItem(recentDirectoryKey);}catch{return null;}
 }
-function renderBreadcrumbs(path){
- const crumbs=el("browser-crumbs");
- const separator=path.startsWith("/")?"/":"\\";
- const [volume,...folders]=path.split(separator);
- const root=volume+separator;
- const segments=[root,...folders.filter(Boolean)];
- let target=root;
- crumbs.replaceChildren();
- for(const [index,label] of segments.entries()){
-  if(index>0)target+=(index===1?"":separator)+label;
-  if(index===segments.length-1){
-   const current=document.createElement("span");
-   current.textContent=label;
-   current.setAttribute("aria-current","location");
-   crumbs.append(current);
-  }else{
-   const destination=target;
-   crumbs.append(browseButton(label,()=>loadDirectory(destination)));
-   const divider=document.createElement("span");
-   divider.textContent="›";
-   divider.setAttribute("aria-hidden","true");
-   crumbs.append(divider);
-  }
- }
- crumbs.hidden=false;
-}
-function renderDirectory(listing,requestedPath){
- if(el("browser-path").value===requestedPath)el("browser-path").value=listing.current_path;
- el("browser-up").disabled=!listing.parent_path;
- el("browser-select").disabled=false;
- const roots=el("browser-roots");
- roots.replaceChildren(...listing.roots.map(root=>browseButton(root,()=>loadDirectory(root))));
- roots.hidden=!listing.roots.length;
- renderBreadcrumbs(listing.current_path);
- const entries=el("browser-entries");
- for(const entry of listing.entries){
-  const item=document.createElement("li");
-  const directory=entry.kind==="directory";
-  const button=browseButton(entry.name,()=>directory?loadDirectory(entry.path):finishBrowse(entry.path));
-  if(!directory)button.classList.add("database-file");
-  const description=document.createElement("small");
-  description.textContent=entry.readable?(directory?"目录":"选择"):"不可访问";
-  button.append(description);
-  button.disabled=!entry.readable;
-  item.append(button);
-  entries.append(item);
- }
- entries.hidden=!listing.entries.length;
- el("browser-status").textContent=listing.truncated?"仅显示前 2,000 项。":listing.entries.length?"":"此目录没有子目录或匹配的数据库文件。";
-}
-async function loadDirectory(path){
- browseRequest?.abort();
+async function pickPath(mode){
+ if(!stateLoaded||submitting||serverBusy||pickerRequest)return;
  const controller=new AbortController();
- browseRequest=controller;
- const timeout=setTimeout(()=>controller.abort(),stateTimeout);
- browserListing=null;
- el("browser-path").value=path;
- el("browser-up").disabled=true;
- el("browser-select").disabled=true;
- el("browser-crumbs").hidden=true;
- el("browser-entries").hidden=true;
- el("browser-entries").replaceChildren();
- el("browser-error").hidden=true;
- el("browser-status").textContent="正在读取目录…";
+ pickerRequest=controller;
+ el("pick-wait").hidden=false;
+ el("pick-error").hidden=true;
+ updateControls();
  try{
-  const response=await fetch("/_startup/fs/list",{
+  const response=await fetch("/_startup/fs/pick",{
    method:"POST",headers:{"Content-Type":"application/json","X-Folio-Startup-Token":token},
-   body:JSON.stringify({path:path||null,mode:"any",extensions:["db","sqlite*"]}),
+   body:JSON.stringify({mode,title:mode==="file"?"选择数据库文件":"选择数据目录",
+    initial_path:el("directory").value||lastDirectory(),extensions:mode==="file"?[".db",".sqlite",".sqlite3"]:[]}),
    signal:controller.signal
   });
-  const listing=await response.json();
-  if(browseRequest!==controller||!browserDialog.open)return;
-  if(!response.ok)throw new Error(typeof listing.detail==="string"?listing.detail:"无法读取目录，请重试。");
-  browserListing=listing;
-  lastBrowsePath=listing.current_path;
-  renderDirectory(listing,path);
+  const result=await response.json();
+  if(pickerRequest!==controller)return;
+  if(!response.ok)throw new Error(typeof result.detail==="string"?result.detail:"无法打开系统窗口。");
+  if(result.status==="selected"){
+   const path=result.path;
+   el("directory").value=path;
+   const separator=path.startsWith("/")?"/":"\\";
+   const parent=path.slice(0,path.lastIndexOf(separator)+1);
+   try{localStorage.setItem(recentDirectoryKey,mode==="directory"?path:parent);}catch{}
+  }
  }catch(error){
-  if(browseRequest!==controller||!browserDialog.open)return;
-  el("browser-status").textContent="";
-  const message=error instanceof Error&&error.name==="Error"?error.message:"无法读取目录，请重试。";
-  el("browser-error").textContent=message;
-  el("browser-error").hidden=false;
+  if(pickerRequest!==controller)return;
+  el("pick-error").textContent=error.message+" 可在上方输入框粘贴完整路径。";
+  el("pick-error").hidden=false;
  }finally{
-  clearTimeout(timeout);
+  if(pickerRequest===controller){
+   pickerRequest=undefined;
+   el("pick-wait").hidden=true;
+   updateControls();
+  }
  }
 }
-el("browse").addEventListener("click",()=>{
- browserDialog.showModal();
- loadDirectory(el("directory").value.trim()||lastBrowsePath);
-});
-el("browser-form").addEventListener("submit",event=>{
- event.preventDefault();
- loadDirectory(el("browser-path").value);
-});
-el("browser-up").addEventListener("click",()=>{
- if(browserListing?.parent_path)loadDirectory(browserListing.parent_path);
-});
-el("browser-home").addEventListener("click",()=>loadDirectory(""));
-el("browser-select").addEventListener("click",()=>{
- if(browserListing)finishBrowse(browserListing.current_path);
-});
-el("browser-cancel").addEventListener("click",()=>browserDialog.close());
-browserDialog.addEventListener("close",()=>{
- if(browserDialog.open)return;
- browseRequest?.abort();
- el("browse").focus();
-});
+el("pick-directory").addEventListener("click",()=>pickPath("directory"));
+el("pick-file").addEventListener("click",()=>pickPath("file"));
+el("pick-cancel").addEventListener("click",()=>{cancelPicker();el("directory").focus();});
+el("directory").addEventListener("input",cancelPicker);
+window.addEventListener("pagehide",cancelPicker);
 el("reload-state").addEventListener("click",()=>loadState());
 el("retry").addEventListener("click",()=>choose("","existing","/_startup/retry"));
 el("retry-current").addEventListener("click",()=>choose("","existing","/_startup/retry-current"));

@@ -1,6 +1,7 @@
 """Exercise selection and recovery through the same startup interface as the browser."""
 
 import asyncio
+import sys
 from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
@@ -11,8 +12,10 @@ import pytest
 from fastapi import FastAPI
 
 from app.config import DatabaseSettings, Settings, SettingsResolution
-from app.services import data_location
+from app.main import create_app
+from app.services import data_location, native_picker_platforms
 from app.services.data_location import LocationStatus
+from app.services.native_picker import PickerCommand, PickerError, PickerMode
 from app.services.startup import StartupService
 from app.startup import StartupApplication
 
@@ -208,61 +211,110 @@ async def test_first_visit_is_read_only_and_selection_starts_same_server(
 
 
 @pytest.mark.asyncio
-async def test_startup_browses_without_opening_database_and_checks_nonce(tmp_path: Path) -> None:
-    directory = tmp_path / "資料 📚"
-    directory.mkdir()
-    database = directory / "app.sqlite3"
-    database.write_text("private database bytes", encoding="utf-8")
-    (directory / "another.sqlite2").touch()
-    (directory / "ignored.txt").touch()
+async def test_startup_and_main_share_the_picker_without_opening_a_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "資料 📚.sqlite3"
+    database.touch()
+    entered, release = Event(), Event()
+
+    class Adapter:
+        def command(
+            self, mode: PickerMode, title: str, initial_directory: str | None, extensions: list[str]
+        ) -> PickerCommand:
+            assert mode == "file" and extensions == ["sqlite3"]
+            entered.set()
+            assert release.wait(5)
+            return PickerCommand((sys.executable, "-c", "pass"))
+
+        def parse(
+            self, command: PickerCommand, returncode: int, stdout: bytes, stderr: bytes
+        ) -> str:
+            assert returncode == 0
+            return str(database)
+
+    monkeypatch.setattr(native_picker_platforms, "platform_adapter", Adapter)
 
     def unexpected_migration(_path: Path, _require_existing: bool) -> None:
-        pytest.fail("Listing a directory must not start a database migration")
+        pytest.fail("Picking a path must not start a database migration")
 
     service = StartupService(initial_status(tmp_path), unexpected_migration, lambda path: FastAPI())
     await service.initialize()
     app = StartupApplication(service)
-    payload = {"path": str(directory), "mode": "any", "extensions": ["db", "sqlite*"]}
-    headers = {"Origin": "http://127.0.0.1:8010", "X-Folio-Startup-Token": service.token}
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8010"
-    ) as client:
-        assert (await client.get("/api/local-fs/list")).status_code == 503
-        page = await client.get("/")
+    payload = {"mode": "file", "title": "选择数据库", "extensions": [".SQLITE3", "sqlite3"]}
+    origin = "http://127.0.0.1:8010"
+    headers = {"Origin": origin, "X-Folio-Startup-Token": service.token}
+    async with (
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as startup,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url=origin) as main,
+    ):
+        assert (await startup.post("/api/local-fs/pick", json=payload)).status_code == 503
+        assert (await startup.post("/_startup/fs/list", json=payload)).status_code in (404, 405)
+        page = await startup.get("/")
         csp = page.headers["Content-Security-Policy"]
         assert f"script-src 'nonce-{service.token}'" in csp
         assert f"style-src 'nonce-{service.token}'" in csp
         assert "unsafe-inline" not in csp
-        assert (await client.post("/_startup/fs/list", json=payload)).status_code == 403
-        missing_origin = await client.post(
-            "/_startup/fs/list", json=payload, headers={"X-Folio-Startup-Token": service.token}
+        for invalid in (
+            {},
+            {"Origin": origin},
+            {"X-Folio-Startup-Token": service.token},
+            {**headers, "Origin": "http://evil.example"},
+        ):
+            denied = await startup.post("/_startup/fs/pick", json=payload, headers=invalid)
+            assert denied.status_code == 403
+        for client, endpoint in ((startup, "/_startup/fs/pick"), (main, "/api/local-fs/pick")):
+            invalid_response = await client.post(
+                endpoint, json={**payload, "mode": "directory"}, headers=headers
+            )
+            assert invalid_response.status_code == 422
+            assert invalid_response.headers["cache-control"] == "no-store"
+        first = asyncio.create_task(
+            startup.post("/_startup/fs/pick", json=payload, headers=headers)
         )
-        assert missing_origin.status_code == 403
-        cross_origin = await client.post(
-            "/_startup/fs/list", json=payload, headers={**headers, "Origin": "http://evil.example"}
-        )
-        assert cross_origin.status_code == 403
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            conflict = await main.post("/api/local-fs/pick", json=payload)
+            assert conflict.status_code == 409
+            assert conflict.json()["detail"] == "已有系统选择窗口打开，请先完成或取消"
+        finally:
+            release.set()
+            selected = await first
+        assert selected.status_code == 200
+        assert selected.headers["cache-control"] == "no-store"
+        assert selected.json() == {"status": "selected", "path": str(database)}
+        assert (await main.post("/api/local-fs/pick", json=payload)).json() == selected.json()
+        assert not service.state().ready and database.stat().st_size == 0
 
-        result = await client.post("/_startup/fs/list", json=payload, headers=headers)
-        assert result.status_code == 200
-        assert result.headers["Cache-Control"] == "no-store"
-        assert result.json()["current_path"] == str(directory.resolve())
-        assert [entry["name"] for entry in result.json()["entries"]] == [
-            "another.sqlite2",
-            "app.sqlite3",
-        ]
-        assert "private database bytes" not in result.text
-        assert not service.state().ready
-
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app, client=("192.0.2.10", 50000)),
-        base_url="http://127.0.0.1:8010",
-    ) as client:
-        spoofed = await client.post(
-            "/_startup/fs/list", json=payload, headers={**headers, "X-Forwarded-For": "127.0.0.1"}
-        )
-        assert spoofed.status_code == 403
+    for target, endpoint in ((app, "/_startup/fs/pick"), (create_app(), "/api/local-fs/pick")):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=target, client=("192.0.2.10", 50000)),
+            base_url=origin,
+        ) as client:
+            spoofed = await client.post(
+                endpoint, json=payload, headers={**headers, "X-Forwarded-For": "127.0.0.1"}
+            )
+            assert spoofed.status_code == 403
     await service.close()
+
+
+@pytest.mark.parametrize("status", [499, 503, 504])
+@pytest.mark.asyncio
+async def test_picker_http_errors_keep_their_status(
+    status: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> None:
+        raise PickerError(
+            status, "选择中止" if status == 499 else "等待超时" if status == 504 else "桌面不可用"
+        )
+
+    monkeypatch.setattr(native_picker_platforms, "platform_adapter", fail)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app()), base_url="http://127.0.0.1"
+    ) as client:
+        response = await client.post("/api/local-fs/pick", json={"mode": "file", "title": "选择"})
+        assert response.status_code == status
+        assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize("failure", ["migration", "lifespan", "remember"])

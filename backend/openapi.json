@@ -3480,51 +3480,6 @@
         "title": "LocalFsEntry",
         "type": "object"
       },
-      "LocalFsListRequest": {
-        "properties": {
-          "extensions": {
-            "description": "扩展名过滤，忽略大小写，可用末尾 * 匹配单个扩展名的前缀。",
-            "items": {
-              "maxLength": 64,
-              "minLength": 1,
-              "pattern": "^\\.?[^.*/\\\\\\x00]+(?:\\.[^.*/\\\\\\x00]+)*$|^\\.?[^.*/\\\\\\x00]+\\*$",
-              "type": "string"
-            },
-            "maxItems": 32,
-            "title": "Extensions",
-            "type": "array"
-          },
-          "include_hidden": {
-            "default": false,
-            "title": "Include Hidden",
-            "type": "boolean"
-          },
-          "mode": {
-            "default": "any",
-            "enum": [
-              "directory",
-              "file",
-              "any"
-            ],
-            "title": "Mode",
-            "type": "string"
-          },
-          "path": {
-            "anyOf": [
-              {
-                "maxLength": 32767,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Path"
-          }
-        },
-        "title": "LocalFsListRequest",
-        "type": "object"
-      },
       "LocalFsListing": {
         "properties": {
           "current_path": {
@@ -6422,6 +6377,84 @@
           "stream"
         ],
         "title": "ModelSnapshotResponse",
+        "type": "object"
+      },
+      "PickRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "extensions": {
+            "items": {
+              "maxLength": 32,
+              "pattern": "^\\.?[A-Za-z0-9][A-Za-z0-9_+\\-]*$",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Extensions",
+            "type": "array"
+          },
+          "initial_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Path"
+          },
+          "mode": {
+            "enum": [
+              "file",
+              "directory"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "title"
+        ],
+        "title": "PickRequest",
+        "type": "object"
+      },
+      "PickResult": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "status": {
+            "enum": [
+              "selected",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "path"
+        ],
+        "title": "PickResult",
         "type": "object"
       },
       "PositionAnchor": {
@@ -10117,14 +10150,14 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/_startup/fs/list": {
+    "/_startup/fs/pick": {
       "post": {
-        "operationId": "listStartupLocalFiles",
+        "operationId": "pickStartupPath",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LocalFsListRequest"
+                "$ref": "#/components/schemas/PickRequest"
               }
             }
           },
@@ -10135,11 +10168,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocalFsListing"
+                  "$ref": "#/components/schemas/PickResult"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "403": {
+            "description": "本机请求或来源校验失败"
+          },
+          "409": {
+            "description": "已有系统选择窗口打开"
           },
           "422": {
             "content": {
@@ -10150,9 +10189,18 @@
               }
             },
             "description": "Validation Error"
+          },
+          "499": {
+            "description": "调用方已中止请求"
+          },
+          "503": {
+            "description": "系统选择窗口不可用或执行失败"
+          },
+          "504": {
+            "description": "系统选择等待超时"
           }
         },
-        "summary": "Startup List Local Files",
+        "summary": "Startup Pick Path",
         "tags": [
           "startup"
         ]
@@ -11443,6 +11491,59 @@
           }
         },
         "summary": "List Local Files"
+      }
+    },
+    "/api/local-fs/pick": {
+      "post": {
+        "operationId": "pickLocalPath",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "本机请求或来源校验失败"
+          },
+          "409": {
+            "description": "已有系统选择窗口打开"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "499": {
+            "description": "调用方已中止请求"
+          },
+          "503": {
+            "description": "系统选择窗口不可用或执行失败"
+          },
+          "504": {
+            "description": "系统选择等待超时"
+          }
+        },
+        "summary": "Pick Local Path"
       }
     },
     "/api/materials": {

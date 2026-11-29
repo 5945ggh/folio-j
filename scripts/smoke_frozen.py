@@ -51,6 +51,7 @@ def check_resources(package: Path, repository: Path = REPOSITORY) -> None:
         "backend/prompts",
         "backend/alembic",
         "backend/static/startup",
+        "backend/native_picker",
     ):
         sources = [
             path

@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/_startup/fs/list": {
+    "/_startup/fs/pick": {
         parameters: {
             query?: never;
             header?: never;
@@ -13,8 +13,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Startup List Local Files */
-        post: operations["listStartupLocalFiles"];
+        /** Startup Pick Path */
+        post: operations["pickStartupPath"];
         delete?: never;
         options?: never;
         head?: never;
@@ -476,6 +476,23 @@ export interface paths {
         get: operations["listLocalFiles"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/local-fs/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pick Local Path */
+        post: operations["pickLocalPath"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2897,27 +2914,6 @@ export interface components {
             /** Size Bytes */
             size_bytes: number | null;
         };
-        /** LocalFsListRequest */
-        LocalFsListRequest: {
-            /**
-             * Extensions
-             * @description 扩展名过滤，忽略大小写，可用末尾 * 匹配单个扩展名的前缀。
-             */
-            extensions?: string[];
-            /**
-             * Include Hidden
-             * @default false
-             */
-            include_hidden: boolean;
-            /**
-             * Mode
-             * @default any
-             * @enum {string}
-             */
-            mode: "directory" | "file" | "any";
-            /** Path */
-            path?: string | null;
-        };
         /** LocalFsListing */
         LocalFsListing: {
             /** Current Path */
@@ -3911,6 +3907,30 @@ export interface components {
             stream: boolean;
             /** Temperature */
             temperature: number | null;
+        };
+        /** PickRequest */
+        PickRequest: {
+            /** Extensions */
+            extensions?: string[];
+            /** Initial Path */
+            initial_path?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "file" | "directory";
+            /** Title */
+            title: string;
+        };
+        /** PickResult */
+        PickResult: {
+            /** Path */
+            path: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "selected" | "cancelled";
         };
         /** PositionAnchor */
         PositionAnchor: {
@@ -5248,7 +5268,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    listStartupLocalFiles: {
+    pickStartupPath: {
         parameters: {
             query?: never;
             header?: never;
@@ -5257,7 +5277,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LocalFsListRequest"];
+                "application/json": components["schemas"]["PickRequest"];
             };
         };
         responses: {
@@ -5267,8 +5287,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LocalFsListing"];
+                    "application/json": components["schemas"]["PickResult"];
                 };
+            };
+            /** @description 本机请求或来源校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 已有系统选择窗口打开 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -5278,6 +5312,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description 调用方已中止请求 */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 系统选择窗口不可用或执行失败 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 系统选择等待超时 */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6253,6 +6308,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    pickLocalPath: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickResult"];
+                };
+            };
+            /** @description 本机请求或来源校验失败 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 已有系统选择窗口打开 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 调用方已中止请求 */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 系统选择窗口不可用或执行失败 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 系统选择等待超时 */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

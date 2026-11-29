@@ -1,4 +1,4 @@
-"""Windows Job Objects for the launcher and independent tool probes."""
+"""Windows Job Objects for the launcher and independent local tools."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import sys
 from collections.abc import Callable, Generator
 from contextlib import closing, contextmanager
 from ctypes import wintypes
+from time import sleep
 
 
 class _BasicLimits(ctypes.Structure):
@@ -51,6 +52,7 @@ class _ExtendedLimits(ctypes.Structure):
 
 if sys.platform == "win32":
     _CREATE_SUSPENDED = 0x00000004
+    _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1
     _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
     _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
     _PROCESS_SET_QUOTA_AND_TERMINATE = 0x0101
@@ -58,6 +60,18 @@ if sys.platform == "win32":
     _THREAD_SUSPEND_RESUME = 0x0002
     _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
     _RESUME_FAILED = 0xFFFFFFFF
+
+    class _BasicAccounting(ctypes.Structure):
+        _fields_ = [
+            ("TotalUserTime", ctypes.c_int64),
+            ("TotalKernelTime", ctypes.c_int64),
+            ("ThisPeriodTotalUserTime", ctypes.c_int64),
+            ("ThisPeriodTotalKernelTime", ctypes.c_int64),
+            ("TotalPageFaultCount", wintypes.DWORD),
+            ("TotalProcesses", wintypes.DWORD),
+            ("ActiveProcesses", wintypes.DWORD),
+            ("TotalTerminatedProcesses", wintypes.DWORD),
+        ]
 
     class _ThreadEntry(ctypes.Structure):
         _fields_ = [
@@ -80,6 +94,16 @@ if sys.platform == "win32":
         wintypes.DWORD,
     ]
     _kernel.SetInformationJobObject.restype = wintypes.BOOL
+    _kernel.QueryInformationJobObject.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.LPDWORD,
+    ]
+    _kernel.QueryInformationJobObject.restype = wintypes.BOOL
+    _kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    _kernel.TerminateJobObject.restype = wintypes.BOOL
     _kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     _kernel.AssignProcessToJobObject.restype = wintypes.BOOL
     _kernel.GetCurrentProcess.argtypes = []
@@ -120,6 +144,23 @@ if sys.platform == "win32":
         def assign(self, process_handle: int) -> None:
             if not _kernel.AssignProcessToJobObject(self.handle, process_handle):
                 raise ctypes.WinError(ctypes.get_last_error())
+
+        def terminate_and_wait(self) -> None:
+            if not _kernel.TerminateJobObject(self.handle, 1):
+                raise ctypes.WinError(ctypes.get_last_error())
+            accounting = _BasicAccounting()
+            while True:
+                if not _kernel.QueryInformationJobObject(
+                    self.handle,
+                    _JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION,
+                    ctypes.byref(accounting),
+                    ctypes.sizeof(accounting),
+                    None,
+                ):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if not accounting.ActiveProcesses:
+                    return
+                sleep(0.01)
 
         def close(self) -> None:
             if self.handle:
@@ -178,8 +219,11 @@ if sys.platform == "win32":
                     _resume_suspended(process.pid)
                     yield process
                 finally:
-                    # Kill the whole job before Popen waits for its direct child.
-                    job.close()
+                    # Complete tree termination before Popen reaps the direct child.
+                    try:
+                        job.terminate_and_wait()
+                    finally:
+                        job.close()
 
 
 def contain_process_tree() -> None:

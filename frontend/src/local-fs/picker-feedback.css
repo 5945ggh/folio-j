@@ -1,0 +1,10 @@
+.native-picker-feedback {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	margin: 4px 0;
+}
+.native-picker-feedback > small {
+	color: var(--color-text-muted);
+}

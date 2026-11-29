@@ -6,13 +6,11 @@ import asyncio
 import math
 import os
 import re
-import select
 import shutil
-import signal
 import subprocess
 import sys
-from collections.abc import Awaitable, Callable, Generator
-from contextlib import closing, contextmanager, suppress
+from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,6 +35,7 @@ from app.media_tools_schemas import (
     ToolStatus,
 )
 from app.platform_io import is_local_windows_drive
+from app.process_tree import output_descriptor, process_tree, read_available
 from app.video_schemas import VideoProbeInfo, VideoStreamInfo
 
 _PROBE_TIMEOUT = 10.0
@@ -137,94 +136,6 @@ class _CommandResult:
     binary_output: bytes = b""
 
 
-if sys.platform == "win32":
-    import ctypes
-    import msvcrt
-    from ctypes import wintypes
-
-    from app.windows_process import start_job_process
-
-    _peek_pipe = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
-    _peek_pipe.argtypes = [
-        wintypes.HANDLE,
-        wintypes.LPVOID,
-        wintypes.DWORD,
-        wintypes.LPDWORD,
-        wintypes.LPDWORD,
-        wintypes.LPDWORD,
-    ]
-    _peek_pipe.restype = wintypes.BOOL
-
-    def _read_available(descriptor: int, size: int) -> bytes:
-        # Python 3.11 cannot set Windows pipes to nonblocking mode via os.set_blocking.
-        available = wintypes.DWORD()
-        handle = msvcrt.get_osfhandle(descriptor)
-        if _peek_pipe(handle, None, 0, None, ctypes.byref(available), None):
-            return os.read(descriptor, min(size, available.value)) if available.value else b""
-        error = ctypes.get_last_error()
-        if error in (109, 232):  # Writer closed the pipe.
-            return b""
-        raise ctypes.WinError(error)
-else:
-
-    def _read_available(descriptor: int, size: int) -> bytes:
-        try:
-            return os.read(descriptor, size)
-        except BlockingIOError:
-            return b""
-
-
-@contextmanager
-def _start_probe_process(
-    start: Callable[[int], subprocess.Popen[bytes]],
-) -> Generator[subprocess.Popen[bytes], None, None]:
-    if sys.platform == "win32":
-        with start_job_process(start) as process:
-            yield process
-    else:
-        with start(0) as process:
-            try:
-                yield process
-            finally:
-                # The unreaped group leader keeps its PID reserved through cleanup.
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                except PermissionError:
-                    # macOS can report EPERM for an exited but unreaped leader.
-                    # Confirm the group is gone after reaping, using signal zero.
-                    if sys.platform != "darwin" or process.poll() is None:
-                        raise
-                    with suppress(ProcessLookupError):
-                        os.killpg(process.pid, 0)
-                        raise
-
-
-@contextmanager
-def _watch_process_exit(
-    process: subprocess.Popen[bytes],
-) -> Generator[Callable[[], bool], None, None]:
-    if sys.platform == "win32":
-        yield lambda: process.poll() is not None
-    elif sys.platform == "darwin":
-        # Python 3.11 on macOS has no os.waitid. kqueue also observes exit
-        # without reaping the process and releasing its PID for reuse.
-        with closing(select.kqueue()) as queue:
-            event = select.kevent(
-                process.pid, filter=select.KQ_FILTER_PROC, fflags=select.KQ_NOTE_EXIT
-            )
-            try:
-                queue.control([event], 0, 0)
-            except ProcessLookupError:
-                yield lambda: True
-            else:
-                yield lambda: bool(queue.control(None, 1, 0))
-    else:
-        flags = os.WEXITED | os.WNOHANG | os.WNOWAIT
-        yield lambda: os.waitid(os.P_PID, process.pid, flags) is not None
-
-
 def _collect_output(
     process: subprocess.Popen[bytes],
     has_exited: Callable[[], bool],
@@ -233,9 +144,7 @@ def _collect_output(
     binary: bool,
 ) -> _CommandResult:
     assert process.stdout is not None
-    descriptor = process.stdout.fileno()
-    if sys.platform != "win32":
-        os.set_blocking(descriptor, False)
+    descriptor = output_descriptor(process.stdout)
     limit = 1024 * 1024 if binary else _OUTPUT_LIMIT
     output = bytearray()
     idle_deadline = monotonic() + _IDLE_TIMEOUT
@@ -249,7 +158,7 @@ def _collect_output(
 
         # Poll before reading so an exit cannot race with an empty pipe read.
         exited = exited or has_exited()
-        chunk = _read_available(descriptor, min(4096, limit - len(output) + 1))
+        chunk = read_available(descriptor, min(4096, limit - len(output) + 1))
         if chunk:
             output.extend(chunk)
             if len(output) > limit:
@@ -271,20 +180,9 @@ def _run_command(
     if monotonic() >= deadline:
         return _CommandResult("timed_out", "探测超时，请检查可执行文件")
 
-    def start(creationflags: int) -> subprocess.Popen[bytes]:
-        return subprocess.Popen(
-            [path, *arguments],
-            executable=path,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL if binary else subprocess.STDOUT,
-            shell=False,
-            start_new_session=sys.platform != "win32",
-            creationflags=creationflags,
-        )
-
+    stderr = subprocess.DEVNULL if binary else subprocess.STDOUT
     try:
-        with _start_probe_process(start) as process, _watch_process_exit(process) as has_exited:
+        with process_tree((path, *arguments), stderr=stderr) as (process, has_exited):
             result = _collect_output(process, has_exited, deadline, stopped, binary)
         if result.status == "available" and process.returncode != 0:
             return _CommandResult("failed", f"工具退出，状态码 {process.returncode}")

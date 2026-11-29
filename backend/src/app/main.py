@@ -33,6 +33,7 @@ from app.services.analyses import AnalysisWriteError
 from app.services.anki_connect import AnkiConnectError, connection_error_message
 from app.services.chat import ChatError
 from app.services.dictionary_store import DictionaryStore
+from app.services.native_picker import native_picker
 from app.services.reader_views import ReaderViews
 from app.services.settings import interrupt_unfinished
 from app.services.startup import ApplicationStartupError
@@ -135,6 +136,7 @@ def create_app(
             if application.state.chat_worker_enabled:
                 start_chat_worker(application)
                 translations.start_worker(application)
+            resources.push_async_callback(native_picker.stop)
             yield
 
     application = FastAPI(
@@ -160,6 +162,7 @@ def create_app(
         # Pydantic's default error payload includes raw input, including rejected credentials.
         return JSONResponse(
             status_code=422,
+            headers={"Cache-Control": "no-store"},
             content={
                 "detail": [
                     {

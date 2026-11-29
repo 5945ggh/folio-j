@@ -34,7 +34,7 @@ sys.path.insert(0, {tests!r})
 from support_network import install_network_guard
 import run as launcher
 from uvicorn import Config, Server
-from windows_reload import ReloadServer, WindowsReload
+from dev_reload import ReloadServer, WindowsReload
 
 STATE = Path({state!r})
 install_network_guard(on_denied=lambda: (STATE / "network-attempt").touch())

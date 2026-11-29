@@ -3,8 +3,7 @@ import type { components } from "../src/api/schema";
 import type { BrowserHarness } from "./harness";
 
 type StartupState = components["schemas"]["StartupState"];
-type DirectoryListing = components["schemas"]["LocalFsListing"];
-type ListingRequest = components["schemas"]["LocalFsListRequest"];
+type PickRequest = components["schemas"]["PickRequest"];
 
 export async function startupPageRegression(harness: BrowserHarness) {
 	const { container, until } = harness;
@@ -12,8 +11,8 @@ export async function startupPageRegression(harness: BrowserHarness) {
 	const fixture = window as Window & { startupFetch?: typeof fetch };
 	const path = "C:\\学习数据 📚\\资料库\\app.db";
 	const databaseDirectory = "C:\\学习数据 📚\\资料库";
-	const archiveDirectory = `${databaseDirectory}\\备份`;
-	const alternateDatabase = `${databaseDirectory}\\旧库.sqlite2`;
+
+	const alternateDatabase = `${databaseDirectory}\\旧库.sqlite3`;
 	const idle: StartupState = {
 		ready: false,
 		recovery: false,
@@ -33,7 +32,10 @@ export async function startupPageRegression(harness: BrowserHarness) {
 	};
 	let available = true;
 	const submissions: string[] = [];
-	const browsePaths: (string | null | undefined)[] = [];
+	const picks: PickRequest[] = [];
+	let pending:
+		| { signal: AbortSignal; resolve: (response: Response) => void }
+		| undefined;
 	let timedOut = false;
 	let refreshedAfterTimeout = false;
 	fixture.startupFetch = async (input, init) => {
@@ -42,45 +44,19 @@ export async function startupPageRegression(harness: BrowserHarness) {
 			if (!available) throw new TypeError("offline");
 			return Response.json(state);
 		}
-		if (input === "/_startup/fs/list") {
-			const { path, extensions } = JSON.parse(
-				String(init?.body),
-			) as ListingRequest;
-			browsePaths.push(path);
+		if (input === "/_startup/fs/pick") {
+			const criteria = JSON.parse(String(init?.body)) as PickRequest;
+			picks.push(criteria);
+			const signal = init?.signal;
 			check(
-				extensions?.join(",") === "db,sqlite*" &&
+				signal &&
 					new Headers(init?.headers).get("X-Folio-Startup-Token") ===
 						"test-nonce",
-				"Startup browsing uses the database filter and nonce",
+				"Picker uses abort signal and startup nonce",
 			);
-			const browsingArchive = path === archiveDirectory;
-			const listing: DirectoryListing = {
-				current_path: browsingArchive ? archiveDirectory : databaseDirectory,
-				parent_path: browsingArchive ? databaseDirectory : "C:\\学习数据 📚",
-				roots: ["C:\\"],
-				entries: browsingArchive
-					? []
-					: [
-							{
-								name: "备份",
-								path: archiveDirectory,
-								kind: "directory",
-								size_bytes: null,
-								modified_at: null,
-								readable: true,
-							},
-							{
-								name: "旧库.sqlite2",
-								path: alternateDatabase,
-								kind: "file",
-								size_bytes: 32,
-								modified_at: null,
-								readable: true,
-							},
-						],
-				truncated: false,
-			};
-			return Response.json(listing);
+			return new Promise<Response>((resolve) => {
+				pending = { signal, resolve };
+			});
 		}
 		check(input === "/_startup/select", `Unexpected request ${input}`);
 		check(init?.signal, "Selection request should have a timeout signal");
@@ -121,12 +97,6 @@ AbortSignal.timeout = duration => originalTimeout(duration === 10000 ? 200 : dur
 		frame.contentDocument?.getElementById(id)?.textContent ?? "";
 	const input = (id: string) =>
 		frame.contentDocument?.querySelector<HTMLInputElement>(`#${id}`);
-	const matchingEntry = (name: string) =>
-		[
-			...(frame.contentDocument?.querySelectorAll<HTMLButtonElement>(
-				"#browser-entries button",
-			) ?? []),
-		].find((entry) => entry.textContent.startsWith(name));
 	try {
 		await until(
 			() => text("status").includes("检查原配置"),
@@ -141,39 +111,78 @@ AbortSignal.timeout = duration => originalTimeout(duration === 10000 ? 200 : dur
 			() => button("default")?.disabled === false,
 			"Selection is available when idle",
 		);
-		button("browse")?.click();
-		await until(
-			() => input("browser-path")?.value === databaseDirectory,
-			"Browse opens on the home listing",
+		check(
+			!frame.contentDocument?.querySelector("dialog"),
+			"No web file browser is mounted",
 		);
-		matchingEntry("备份")?.click();
-		await until(
-			() =>
-				input("browser-path")?.value === archiveDirectory &&
-				button("browser-up")?.disabled === false,
-			"Directory entry navigates into that directory",
+		button("pick-directory")?.click();
+		check(
+			picks.at(-1)?.mode === "directory" && !picks.at(-1)?.extensions?.length,
+			"Directory request has no file filter",
 		);
-		button("browser-up")?.click();
-		await until(
-			() => !!matchingEntry("旧库.sqlite2"),
-			"Parent navigation returns to its database listing",
+		pending?.resolve(
+			Response.json({ status: "selected", path: databaseDirectory }),
 		);
-		matchingEntry("旧库.sqlite2")?.click();
 		await until(
-			() => frame.contentDocument?.activeElement === button("browse"),
-			"Choosing a database restores focus to the browse button",
+			() => input("directory")?.value === databaseDirectory,
+			"Directory fills the input",
+		);
+		button("pick-file")?.click();
+		check(
+			picks.at(-1)?.initial_path === databaseDirectory &&
+				picks.at(-1)?.extensions?.join(",") === ".db,.sqlite,.sqlite3",
+			"File request uses current position and database types",
+		);
+		pending?.resolve(Response.json({ status: "cancelled", path: null }));
+		await until(
+			() => button("pick-file")?.disabled === false,
+			"System cancellation returns control",
 		);
 		check(
-			input("directory")?.value === alternateDatabase &&
-				submissions.at(0) === undefined,
-			"Choosing a database fills the path without opening the database",
+			input("directory")?.value === databaseDirectory,
+			"System cancel preserves input",
 		);
+		button("pick-file")?.click();
+		const old = pending;
+		button("pick-cancel")?.click();
+		check(old?.signal.aborted, "Web cancel aborts the picker");
+		button("pick-file")?.click();
+		pending?.resolve(
+			Response.json({ status: "selected", path: alternateDatabase }),
+		);
+		await until(
+			() => input("directory")?.value === alternateDatabase,
+			"File fills the input",
+		);
+		old?.resolve(Response.json({ status: "selected", path: "stale" }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
 		check(
-			browsePaths.join(",") ===
-				[null, archiveDirectory, databaseDirectory].join(","),
-			"Browsing requests only the directories in the user's navigation",
+			input("directory")?.value === alternateDatabase && !submissions.length,
+			"Late results cannot overwrite a later choice and choosing never opens a database",
 		);
-		button("default")?.click();
+		button("pick-file")?.click();
+		pending?.resolve(
+			Response.json({ detail: "系统窗口不可用。" }, { status: 503 }),
+		);
+		await until(
+			() => text("pick-error").includes("粘贴"),
+			"Failure points to manual input",
+		);
+		const field = input("directory");
+		check(field?.value === alternateDatabase, "Failed picker preserves input");
+		field.value = path;
+		field.dispatchEvent(new Event("input"));
+		button("pick-directory")?.click();
+		frame.contentWindow?.dispatchEvent(new Event("pagehide"));
+		check(pending?.signal.aborted, "Page exit aborts the picker");
+		button("pick-file")?.click();
+		button("existing")?.click();
+		check(pending?.signal.aborted, "Changing startup flow aborts the picker");
+		pending?.resolve(Response.json({ status: "selected", path: "stale" }));
+		check(
+			JSON.parse(submissions[0] ?? "null").directory === path,
+			"Explicit submission uses the pasted path",
+		);
 		await until(
 			() => refreshedAfterTimeout && text("status").includes("迁移学习数据库"),
 			"Timed out submission checks state and displays the running migration",
@@ -220,7 +229,7 @@ AbortSignal.timeout = duration => originalTimeout(duration === 10000 ? 200 : dur
 			submissions.length === 1,
 			"Status recovery did not submit another operation",
 		);
-		return "PASS startup browsing, stage, timeout, state recovery, and duplicate submission guard";
+		return "PASS native startup selection and cancellation, stage, timeout, state recovery, and duplicate submission guard";
 	} finally {
 		delete fixture.startupFetch;
 		frame.remove();

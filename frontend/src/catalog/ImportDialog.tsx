@@ -181,6 +181,7 @@ export function ImportDialog({
 			<div className="import-view" hidden={newSource}>
 				{type === "video" ? (
 					<VideoImportForm
+						active={!newSource}
 						sourceId={selected}
 						sourceField={sourceField}
 						setBusy={setVideoBusy}

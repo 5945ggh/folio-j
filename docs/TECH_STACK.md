@@ -95,7 +95,7 @@ Reader 使用无脚本同源 iframe 和 CSP／sandbox 隔离作者样式，搜�
 
 Windows 实验性支持面向 Windows 11 x64、PowerShell 和 Chrome／Edge，可从源码运行或原生构建实验目录包。平台文件操作使用标准库 `fcntl`／`msvcrt`、Windows 启动子树使用 `ctypes` 调用 Job Object，不增加运行依赖。Windows 的数据、凭据及备份目录继承父目录权限，创建时使用系统默认权限。POSIX 私有目录与文件继续使用 0700／0600。Windows 词典索引在同一目录内重命名发布，不依赖卷支持硬链接；Windows CI 与实机验证状态见[验收记录](handovers/WINDOWS_ACCEPTANCE.md)。
 
-首次数据选择与启动恢复使用独立静态页面和 FastAPI 本机服务，不引入桌面窗口或文件选择依赖。学习库位置在各平台统一使用用户配置目录内的独立 JSON 文件记录，使用标准库，不读写 Windows 注册表；设置页通过已有生成客户端及 TanStack Query 只读查看实际运行路径。交互与兼容规则见[PRD 数据位置](PRD.md#数据位置与启动恢复)。
+首次数据选择与启动恢复使用独立静态页面和 FastAPI 本机服务。本机路径选择使用短生命周期系统子进程。macOS 使用 osascript、JXA、AppKit 与 UniformTypeIdentifiers，Windows 使用系统 Windows PowerShell STA 与 COM IFileOpenDialog，Linux 按需查找已安装的 zenity 或 kdialog。无桌面会话或工具不可用时可手动粘贴路径。学习库位置在各平台统一使用用户配置目录内的独立 JSON 文件记录，使用标准库，不读写 Windows 注册表；设置页通过已有生成客户端及 TanStack Query 只读查看实际运行路径。交互与兼容规则见[PRD 数据位置](PRD.md#数据位置与启动恢复)。
 
 ## 5. 仓库与工具
 

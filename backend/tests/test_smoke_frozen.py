@@ -24,6 +24,9 @@ def resources(tmp_path: Path) -> tuple[Path, Path]:
     write(repository, "backend/alembic/env.py", b"# migration environment")
     write(repository, "backend/alembic/versions/0001_initial.py", b"revision = 'initial'")
     write(repository, "backend/static/startup/index.html", b"<html>Startup fixture</html>")
+    write(repository, "backend/native_picker/macos.js")
+    write(repository, "backend/native_picker/windows.ps1")
+    write(repository, "backend/native_picker/windows.cs")
     write(repository, "backend/alembic/__pycache__/env.pyc", b"do not distribute")
     package = tmp_path / "目录包 package"
     shutil.copytree(repository, package / "_internal")
@@ -39,6 +42,9 @@ def resources(tmp_path: Path) -> tuple[Path, Path]:
         "backend/alembic/env.py",
         "backend/alembic/versions/0001_initial.py",
         "backend/static/startup/index.html",
+        "backend/native_picker/macos.js",
+        "backend/native_picker/windows.ps1",
+        "backend/native_picker/windows.cs",
         "RELEASE.json",
     ],
 )

@@ -46,4 +46,8 @@ async def require_local_request(request: Request) -> None:
         or (origins and origins != [f"{request.scope['scheme']}://{hosts[0]}"])
         or fetch_site not in (None, "same-origin", "none")
     ):
-        raise HTTPException(status_code=403, detail="请从 Folio-J 本机页面操作。")
+        raise HTTPException(
+            status_code=403,
+            detail="请从 Folio-J 本机页面操作。",
+            headers={"Cache-Control": "no-store"},
+        )

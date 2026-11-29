@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState } from "react";
 import { RequestError } from "../content";
-import { LocalFilePickerDialog } from "../local-fs/LocalFilePickerDialog";
+import { useNativePicker } from "../local-fs/native-picker";
+import { PickerFeedback } from "../local-fs/PickerFeedback";
 import { InlineError } from "../Shared";
 import {
 	getMediaTools,
@@ -49,19 +50,6 @@ function toolFields({
 	revision,
 }: MediaToolSettings) {
 	return { ffmpeg_path, ffprobe_path, revision };
-}
-
-function executableDirectory(path: string | null | undefined) {
-	if (!path) return undefined;
-	if (path.startsWith("/")) return path.slice(0, path.lastIndexOf("/")) || "/";
-	if (/^[A-Za-z]:[\\/]/u.test(path)) {
-		const lastSeparator = Math.max(
-			path.lastIndexOf("\\"),
-			path.lastIndexOf("/"),
-		);
-		return path.slice(0, Math.max(3, lastSeparator));
-	}
-	return undefined;
 }
 
 export function MediaToolsSettings() {
@@ -112,7 +100,6 @@ function MediaToolForm({
 	const probeSession = useId();
 	const initial = useMemo(() => toolFields(settings), [settings]);
 	const draft = useSettingsFields(initial);
-	const [picker, setPicker] = useState<(typeof tools)[number] | null>(null);
 	const [probeGeneration, setProbeGeneration] = useState(0);
 	const [showSaved, setShowSaved] = useState(false);
 	const save = useMutation({
@@ -137,6 +124,10 @@ function MediaToolForm({
 		draft.dirty && settings.revision !== draft.fields.revision;
 	const blocked = conflict || newerSettings;
 	const { revision, ...paths } = draft.fields;
+	const picker = useNativePicker<keyof MediaToolPaths>(
+		String(settings.revision),
+		change,
+	);
 	const probeTarget = draft.dirty ? paths : revision;
 	const probe = useQuery({
 		queryKey: [
@@ -189,11 +180,13 @@ function MediaToolForm({
 		invalidateProbe();
 	}
 	function discard() {
+		picker.cancel();
 		draft.reset();
 		save.reset();
 		invalidateProbe();
 	}
 	function rebase() {
+		picker.cancel();
 		const fields = toolFields(settings);
 		for (const { field } of tools) {
 			if (draft.fields[field] !== draft.baseline[field]) {
@@ -208,6 +201,7 @@ function MediaToolForm({
 		if (!draft.dirty) return true;
 		if (blocked || save.isPending) return false;
 		try {
+			picker.cancel();
 			await save.mutateAsync(draft.fields);
 			return true;
 		} catch {
@@ -266,18 +260,25 @@ function MediaToolForm({
 										placeholder="自动查找"
 										value={draft.fields[field] ?? ""}
 										disabled={save.isPending}
-										onChange={(event) =>
-											change(field, event.target.value || null)
-										}
+										onChange={(event) => {
+											picker.cancel(field);
+											change(field, event.target.value || null);
+										}}
 									/>
 									<button
 										className="settings-button secondary"
 										type="button"
-										disabled={save.isPending}
-										aria-label={`浏览本机…（${name}）`}
-										onClick={() => setPicker(tool)}
+										disabled={save.isPending || picker.pending}
+										aria-label={`选择文件…（${name}）`}
+										onClick={() =>
+											void picker.pick(field, {
+												mode: "file",
+												title: `选择 ${name} 可执行文件`,
+												initial_path: draft.fields[field],
+											})
+										}
 									>
-										浏览本机…
+										选择文件…
 									</button>
 									{draft.fields[field] !== null && (
 										<button
@@ -285,12 +286,21 @@ function MediaToolForm({
 											type="button"
 											disabled={save.isPending}
 											aria-label={`恢复自动探测（${name}）`}
-											onClick={() => change(field, null)}
+											onClick={() => {
+												picker.cancel(field);
+												change(field, null);
+											}}
 										>
 											恢复自动探测
 										</button>
 									)}
 								</div>
+								<PickerFeedback
+									feedback={picker.feedback(field)}
+									cancel={() => picker.cancel(field)}
+									manualHint="可在上方输入框粘贴完整路径。"
+									buttonClass="settings-button secondary"
+								/>
 								{result && <ToolDiagnosis result={result} />}
 							</section>
 						);
@@ -371,18 +381,6 @@ function MediaToolForm({
 				{!probe.isFetching && <InlineError error={probe.error} />}
 				{diagnosis && <MediaCapabilities result={diagnosis} />}
 			</section>
-			{picker && (
-				<LocalFilePickerDialog
-					title={`选择 ${picker.name} 可执行文件`}
-					mode="file"
-					initialPath={executableDirectory(draft.fields[picker.field])}
-					onClose={() => setPicker(null)}
-					onSelect={(path) => {
-						change(picker.field, path);
-						setPicker(null);
-					}}
-				/>
-			)}
 		</>
 	);
 }

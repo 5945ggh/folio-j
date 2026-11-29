@@ -33,6 +33,7 @@ from app.platform_io import (
 )
 from app.resources import RESOURCE_ROOT
 from app.services import data_location
+from app.services.native_picker import native_picker
 
 
 def _upgrade(database: Path, *, target: Path) -> None:
@@ -124,6 +125,12 @@ class BrowserServer(uvicorn.Server):
         # or queue another signal for Uvicorn to replay after that cleanup.
         if not self.should_exit:
             super().handle_exit(sig, frame)
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        # Uvicorn drains HTTP requests before lifespan shutdown. Wake the picker
+        # first so a visible panel cannot hold the server open for ten minutes.
+        native_picker.begin_shutdown()
+        await super().shutdown(sockets=sockets)
 
     async def startup(self, sockets: list[socket.socket] | None = None) -> None:
         await super().startup(sockets=sockets)

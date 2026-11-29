@@ -73,7 +73,9 @@ Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在�
 
 ### 本机目录与媒体工具服务
 
-`services/local_fs.py` 的异步目录查询隐藏路径规范化、根目录枚举、权限处理、扩展名筛选、排序与截断，通过 `asyncio.to_thread` 执行磁盘操作，无数据库依赖。`POST /_startup/fs/list` 和 `GET /api/local-fs/list` 共用该 interface；前者附加启动页 Origin 与 token 校验。结果只含元信息，目录始终保留用于下钻，单目录最多返回 2000 项，不提供下载或文件字节读取接口。
+`POST /api/local-fs/pick` 与无需数据库的 `POST /_startup/fs/pick` 共用 `services/native_picker.py`。启动页额外检查 Origin 与 token。服务接收文件／目录模式、标题、初始路径与扩展名，返回经类型和扩展名核验的绝对路径或系统取消。平台 Adapter 生成固定命令并解析结果。服务进程只允许一个活跃选择，竞争请求立即返回 409。网页中止、请求协程取消、应用退出及十分钟总超时均停止子进程，回收进程树后才释放执行权。超时返回 504，缺少桌面工具、启动或执行失败返回 503。
+
+`GET /api/local-fs/list` 为视频／主字幕双向配对查询同目录候选。`services/local_fs.py` 在线程中解析本机路径、检查权限并筛选扩展名，按目录优先排序，最多返回 2000 项元信息。
 
 两类本机路由共用回环访问校验，检查真实 ASGI peer 和请求来源，不信任转发头；官方启动器和开发服务禁用 Uvicorn proxy headers。测试显式指定回环 ASGI client，不在生产代码放行测试主机名。
 
@@ -85,7 +87,7 @@ Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在�
 
 本机应用与离线备份通过 `platform_io` 共用数据库旁的内核排他锁，POSIX 使用 `flock`，Windows 使用 `msvcrt` 字节范围锁；锁文件保留，句柄关闭或进程退出即释放。应用初始化、后台任务与资源关闭全部完成后才释放锁。备份先校验并刷写暂存文件，再以平台对应的目录重命名发布；目标必须是新目录。Windows 锁与备份检查能重定向路径的 reparse tag，普通云占位或压缩标记可通过。词典发布和新库发布共用不覆盖文件的操作；Windows 在同卷重命名，macOS 和 Linux 优先使用排他重命名，无法使用时要求卷支持硬链接。离线备份仅对同一词典目录内可证明为同一文件的正式索引与发布暂存名配对，只保存正式索引快照。Windows 保留文件内容刷盘，目录元数据没有与 POSIX `fsync` 等价的保证；本机单用户权限由用户目录继承，不额外设置 ACL。操作与验证限制见[升级与备份](UPGRADING.md)及 [Windows 验收](handovers/WINDOWS_ACCEPTANCE.md)。
 
-Windows 开发模式由 `scripts/windows_reload.py` 用共享进程事件请求 Uvicorn worker 停止，热重载与正常退出均等待旧 worker 完成 ASGI 资源清理。启动器的信号处理器只记录本次停止请求，由监控循环进入关闭流程；连续请求不会抛出异常打断清理。正常关闭时等待后端完成，前端保留有限等待；异常结束启动器时，由 Job Object 清理剩余进程。停止标记与共享事件只控制当前启动器及 worker，不持久化应用状态。
+Windows 开发模式由 `scripts/dev_reload.py` 用共享进程事件请求 Uvicorn worker 停止，热重载与正常退出均等待旧 worker 完成 ASGI 资源清理。启动器的信号处理器只记录本次停止请求，由监控循环进入关闭流程；连续请求不会抛出异常打断清理。正常关闭时等待后端完成，前端保留有限等待；异常结束启动器时，由 Job Object 清理剩余进程。停止标记与共享事件只控制当前启动器及 worker，不持久化应用状态。
 
 #### 实体身份与字段
 

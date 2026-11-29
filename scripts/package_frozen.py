@@ -167,6 +167,7 @@ def build(version: str, output: Path) -> dict[str, Any]:
         for source, destination in (
             (ROOT / "backend/prompts", "backend/prompts"),
             (ROOT / "backend/static/startup", "backend/static/startup"),
+            (ROOT / "backend/native_picker", "backend/native_picker"),
             (migrations, "backend/alembic"),
             (ROOT / "backend/alembic.ini", "backend"),
             (frontend, "frontend/dist"),

@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { api } from "../api/client";
 import { errorMessage, RequestError } from "../content";
-import { LocalFilePickerDialog } from "../local-fs/LocalFilePickerDialog";
+import { ManualPath } from "../local-fs/ManualPath";
+import { useNativePicker } from "../local-fs/native-picker";
+import { PickerFeedback } from "../local-fs/PickerFeedback";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
 import {
@@ -12,11 +13,10 @@ import {
 	updateUsage,
 } from "./api";
 import { watchingLabels } from "./Controls";
-import { directoryFromPath, videoExtensions, videoTime } from "./video-files";
+import { videoExtensions, videoTime } from "./video-files";
 import "./video.css";
 
 export function VideoDetailFields({ book }: { book: BookDetails }) {
-	const [picking, setPicking] = useState(false);
 	const client = useQueryClient();
 	async function refresh() {
 		await Promise.all([
@@ -43,6 +43,14 @@ export function VideoDetailFields({ book }: { book: BookDetails }) {
 		onSuccess: refresh,
 	});
 	const current = book.binding;
+	const path = current?.media_path ?? "";
+	const picker = useNativePicker<"video">(
+		`${book.id}:${current?.binding_revision ?? ""}:${path}`,
+		(_target, selected) => {
+			binding.mutate(selected);
+		},
+	);
+	const cancel = () => picker.cancel("video");
 	const probe = current?.probe;
 	return (
 		<>
@@ -80,8 +88,15 @@ export function VideoDetailFields({ book }: { book: BookDetails }) {
 						<button
 							type="button"
 							className="book-details-action"
-							disabled={binding.isPending}
-							onClick={() => setPicking(true)}
+							disabled={binding.isPending || picker.pending}
+							onClick={() =>
+								void picker.pick("video", {
+									mode: "file",
+									title: current ? "重新绑定本机视频" : "绑定本机视频",
+									initial_path: path,
+									extensions: videoExtensions,
+								})
+							}
 						>
 							{current ? "重新绑定" : "绑定视频文件"}
 						</button>
@@ -90,12 +105,31 @@ export function VideoDetailFields({ book }: { book: BookDetails }) {
 								type="button"
 								className="book-details-action"
 								disabled={binding.isPending}
-								onClick={() => binding.mutate(null)}
+								onClick={() => {
+									cancel();
+									binding.mutate(null);
+								}}
 							>
 								解绑
 							</button>
 						)}
 					</div>
+					<PickerFeedback
+						feedback={picker.feedback("video")}
+						cancel={cancel}
+						manualHint="可展开「粘贴路径」手动填写。"
+						buttonClass="book-details-action"
+					/>
+					<ManualPath
+						label="视频"
+						value={path}
+						disabled={binding.isPending}
+						onEdit={cancel}
+						onApply={(selected) => {
+							cancel();
+							binding.mutate(selected);
+						}}
+					/>
 					{binding.isPending && <small role="status">正在更新绑定…</small>}
 					<InlineError error={binding.error} />
 				</dd>
@@ -131,21 +165,6 @@ export function VideoDetailFields({ book }: { book: BookDetails }) {
 						)}
 					</dd>
 				</div>
-			)}
-			{picking && (
-				<LocalFilePickerDialog
-					title={current ? "重新绑定本机视频" : "绑定本机视频"}
-					mode="file"
-					extensions={videoExtensions}
-					initialPath={
-						current ? directoryFromPath(current.media_path) : undefined
-					}
-					onSelect={(path) => {
-						setPicking(false);
-						binding.mutate(path);
-					}}
-					onClose={() => setPicking(false)}
-				/>
 			)}
 		</>
 	);

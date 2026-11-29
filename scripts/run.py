@@ -118,21 +118,7 @@ def main() -> int:
         flush=True,
     )
 
-    command = [
-        sys.executable,
-        "-m",
-        "uvicorn",
-        "app.main:app",
-        "--no-proxy-headers",
-        "--host",
-        settings.server.host,
-        "--port",
-        str(settings.server.port),
-    ]
-    if os.name == "nt":
-        command = [sys.executable, str(ROOT / "scripts/windows_reload.py")]
-    else:
-        command.extend(["--reload", "--reload-dir", str(ROOT / "backend/src")])
+    command = [sys.executable, str(ROOT / "scripts/dev_reload.py")]
 
     processes: list[subprocess.Popen[bytes]] = []
     application: subprocess.Popen[bytes] | None = None

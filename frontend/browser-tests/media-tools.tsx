@@ -1,45 +1,15 @@
 import { focusManager } from "@tanstack/react-query";
 import type { components } from "../src/api/schema";
 import { type BrowserHarness, readGate } from "./harness";
+import { nativePickerStub } from "./native-picker-stub";
 
 type Schema = components["schemas"];
 const home = "C:\\Users\\日本語と中文";
 const bin = `${home}\\bin`;
-const ffmpeg = `${bin}\\ffmpeg.exe`;
+const ffmpeg = `${bin}\\ffmpeg`;
 const ffprobe = `${bin}\\ffprobe.exe`;
 const foreignFfmpeg = "/opt/ffmpeg/bin/ffmpeg";
-const missing = `${home}\\missing`;
 const recentDirectoryKey = "folio-j:local-fs:last-directory";
-
-function directoryResponse(path: string): Schema["LocalFsListing"] {
-	const entries: Schema["LocalFsEntry"][] =
-		path === bin
-			? [ffmpeg, ffprobe].map((executable) => ({
-					name: executable.slice(bin.length + 1),
-					path: executable,
-					kind: "file",
-					readable: true,
-					size_bytes: 16,
-					modified_at: null,
-				}))
-			: [
-					{
-						name: "bin",
-						path: bin,
-						kind: "directory",
-						readable: true,
-						size_bytes: null,
-						modified_at: null,
-					},
-				];
-	return {
-		current_path: path,
-		parent_path: path === bin ? home : "C:\\Users",
-		roots: ["C:\\", "D:\\"],
-		entries,
-		truncated: path === home,
-	};
-}
 
 function probeResponse(
 	paths: Schema["MediaToolPaths"],
@@ -88,7 +58,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 	const staleWrite = readGate();
 	const writes: Schema["MediaToolSettingsUpdate"][] = [];
 	const writeCount = () => writes.length;
-	const listings: string[] = [];
+	const picker = nativePickerStub();
 	const savedProbeRevisions: string[] = [];
 	let stored: Schema["MediaToolSettings"] = {
 		ffmpeg_path: null,
@@ -99,17 +69,8 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 	let pendingProbe: AbortSignal | undefined;
 	h.mock(async (request) => {
 		const url = new URL(request.url);
-		if (url.pathname === "/api/local-fs/list" && request.method === "GET") {
-			check(
-				url.searchParams.get("mode") === "file",
-				"Tool browsing must request files with directory navigation",
-			);
-			const path = url.searchParams.get("path") ?? home;
-			listings.push(path);
-			return path === missing
-				? Response.json({ detail: "目录不存在。" }, { status: 404 })
-				: Response.json(directoryResponse(path));
-		}
+		if (url.pathname === "/api/local-fs/pick" && request.method === "POST")
+			return picker.request(request);
 		if (url.pathname === "/api/settings/media-tools") {
 			if (request.method === "GET") return Response.json(stored);
 			if (request.method === "PUT") {
@@ -177,8 +138,28 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 	};
 	const shows = (text: string) =>
 		container.textContent?.includes(text) === true;
-	const currentPath = () =>
-		container.querySelector<HTMLInputElement>(".local-file-picker input");
+	const waiting = () => !!findButton("取消系统选择");
+	async function nextPick(tool: "ffmpeg" | "ffprobe") {
+		const index = picker.calls.length;
+		click(`选择文件…（${tool}）`);
+		await until(
+			() => picker.calls.length > index && waiting(),
+			"A system pick request must expose inline waiting feedback",
+		);
+		const call = picker.calls[index];
+		check(call, "The picker request must reach the backend");
+		check(
+			call.input.mode === "file" &&
+				!call.input.extensions?.length &&
+				call.input.title.includes(tool),
+			"The tool picker must allow executables without an extension",
+		);
+		check(
+			!container.querySelector("dialog"),
+			"A system picker must not add a Web dialog",
+		);
+		return call;
+	}
 	const draftPath = () =>
 		container.querySelector<HTMLInputElement>(
 			'input[aria-label="ffmpeg 可执行文件路径"]',
@@ -204,79 +185,26 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 				() => shows("ffmpeg version 8.0"),
 				"The initial diagnostic must load",
 			);
-			click("浏览本机…（ffmpeg）");
-			await until(
-				() => currentPath()?.value === home,
-				"The picker must open at the configured default",
-			);
+			await nextPick("ffmpeg");
 			return `media tools preview ${innerWidth}px`;
 		}
 		await until(
 			() => !!pendingProbe,
 			"Opening settings must automatically probe the saved paths",
 		);
-		click("浏览本机…（ffmpeg）");
-		await until(
-			() => currentPath()?.value === home && !!findButton("打开目录 bin"),
-			"The default directory and its child directory must load",
-		);
 		check(
-			document.activeElement === currentPath() && shows("仅显示部分项目"),
-			"The picker must focus the path input and present truncation",
+			picker.calls.length === 0,
+			"Mounting the form must not pre-open the chooser",
 		);
+		const firstPick = await nextPick("ffmpeg");
 		check(
-			!findButton("选择此目录"),
-			"File mode must keep directories available for navigation only",
+			!firstPick.input.initial_path,
+			"The first pick must let the system use its default location",
 		);
-		click("打开目录 bin");
+		picker.complete(firstPick, ffmpeg);
 		await until(
-			() => currentPath()?.value === bin && !!findButton("ffmpeg.exe"),
-			"Directory navigation must expose the file entries",
-		);
-		check(
-			document.activeElement === currentPath(),
-			"Directory navigation must retain a useful keyboard focus",
-		);
-		click("上级目录");
-		await until(
-			() => currentPath()?.value === home,
-			"Parent navigation must restore the parent directory",
-		);
-		const path = currentPath();
-		check(path, "Picker path input must exist");
-		inputValue(path, missing);
-		click("前往");
-		await until(
-			() => shows("目录不存在。"),
-			"An invalid directory must explain the failure",
-		);
-		check(
-			currentPath()?.value === missing,
-			"A failed location lookup must retain the typed path",
-		);
-		click("返回起始目录");
-		await until(
-			() => currentPath()?.value === home && !!findButton("打开目录 bin"),
-			"The picker must recover from an invalid directory",
-		);
-		click("打开目录 bin");
-		await until(
-			() => !!findButton("ffmpeg.exe"),
-			"The executable must be selectable after recovery",
-		);
-		click("ffmpeg.exe");
-		await until(
-			() => findButton("选择文件")?.disabled === false,
-			"Selecting a file must enable confirmation",
-		);
-		click("选择文件");
-		await until(
-			() => draftPath()?.value === ffmpeg && !currentPath(),
-			"Selecting a file must fill the exact path in the draft",
-		);
-		check(
-			document.activeElement === findButton("浏览本机…（ffmpeg）"),
-			"Closing the picker must restore the trigger's focus",
+			() => draftPath()?.value === ffmpeg && !waiting(),
+			"Selecting an extensionless executable must fill the exact path in the draft",
 		);
 		check(
 			writeCount() === 0 && pendingProbe?.aborted,
@@ -319,34 +247,63 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			encoders.open && encoders.querySelector("li")?.textContent === "aac",
 			"Opening the encoder disclosure must show actual probe data",
 		);
-		click("浏览本机…（ffprobe）");
-		await until(
-			() => currentPath()?.value === bin,
-			"Reopening the picker must start in the remembered directory",
-		);
+		const systemCancelled = await nextPick("ffprobe");
 		check(
-			listings.at(-1) === bin,
-			"The remembered directory must be used in the request",
+			systemCancelled.input.initial_path === bin,
+			"A second target must use the remembered parent directory",
 		);
-		const dialog = container.querySelector(".local-file-picker");
-		check(dialog, "The native dialog must be open");
-		dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
-		await until(
-			() => !currentPath(),
-			"Canceling the native dialog must close the picker",
-		);
+		picker.complete(systemCancelled, null);
+		await until(() => !waiting(), "Native cancel must clear the wait");
 		check(
-			document.activeElement === findButton("浏览本机…（ffprobe）"),
-			"Canceling must restore focus to the correct trigger",
+			!container.querySelector('[role="alert"]') &&
+				localStorage.getItem(recentDirectoryKey) === bin,
+			"Native cancel must preserve the last directory and show no error",
+		);
+		const webCancelled = await nextPick("ffmpeg");
+		check(
+			webCancelled.input.initial_path === ffmpeg,
+			"Current input must take precedence over the remembered directory",
+		);
+		click("取消系统选择");
+		await until(
+			() => webCancelled.signal.aborted && !waiting(),
+			"Inline cancel must abort the HTTP request",
+		);
+		picker.complete(webCancelled, "D:\\late\\ffmpeg");
+		const unavailable = await nextPick("ffprobe");
+		picker.unavailable(unavailable);
+		await until(
+			() => shows("在上方输入框粘贴完整路径"),
+			"Picker errors must point to the real path input",
+		);
+		const ffprobeInput = container.querySelector<HTMLInputElement>(
+			'input[aria-label="ffprobe 可执行文件路径"]',
+		);
+		check(ffprobeInput, "A manual ffprobe path input must remain available");
+		inputValue(ffprobeInput, ffprobe);
+		await until(
+			() => ffprobeInput.value === ffprobe && !shows("系统选择窗口不可用"),
+			"Manual input must work after picker failure",
+		);
+		click("恢复自动探测（ffprobe）");
+		check(
+			draftPath()?.value === ffmpeg &&
+				localStorage.getItem(recentDirectoryKey) === bin,
+			"A late result and an unavailable picker must preserve the path and directory",
 		);
 		stored = { ...stored, ffprobe_path: ffprobe, revision: 1 };
 		click("保存路径");
 		await until(() => writeCount() === 1, "The stale write must be in flight");
+		const picksBeforeFocus = picker.calls.length;
 		focusManager.setFocused(false);
 		focusManager.setFocused(true);
 		await until(
 			() => !!findButton("保留输入并准备重新保存"),
 			"A background read of newer settings must present the conflict choices",
+		);
+		check(
+			picker.calls.length === picksBeforeFocus,
+			"Refocusing the page must not open the system picker",
 		);
 		check(
 			findButton("保留输入并准备重新保存")?.disabled &&
@@ -461,18 +418,32 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			document.documentElement.scrollWidth <= innerWidth + 1,
 			"The settings page must fit the viewport",
 		);
+		const mediaTab = container.querySelector<HTMLAnchorElement>(
+			'a[href="/settings?section=media-tools"]',
+		);
+		check(mediaTab, "The media tools category must remain available");
+		mediaTab.click();
+		await until(
+			() => shows("ffmpeg version 8.0"),
+			"Reentering the media tools page must restore its diagnostics",
+		);
+		const routeExit = await nextPick("ffmpeg");
+		appearance.click();
+		await until(
+			() =>
+				routeExit.signal.aborted &&
+				appearance.getAttribute("aria-current") === "page",
+			"Leaving settings must abort the chooser",
+		);
+		picker.complete(routeExit, "D:\\late\\ffmpeg");
 		if (params.has("capture")) {
-			container
-				.querySelector<HTMLAnchorElement>(
-					'a[href="/settings?section=media-tools"]',
-				)
-				?.click();
+			mediaTab.click();
 			await until(
 				() => shows("ffmpeg version 8.0"),
 				"Capture must show the media tools page",
 			);
 		}
-		return `media tools ${innerWidth}px: directory navigation, focus, saved and draft detection, CAS merge and undo, save-and-leave`;
+		return `media tools ${innerWidth}px: native pick and cancel, fallback paths, saved and draft detection, CAS merge and undo, save-and-leave`;
 	} finally {
 		firstProbe.release();
 		staleWrite.release();

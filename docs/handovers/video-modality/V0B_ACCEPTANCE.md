@@ -16,7 +16,7 @@
 | 目录查询与本机访问 | [local_fs.py](../../../backend/src/app/services/local_fs.py)、[local_access.py](../../../backend/src/app/api/local_access.py)、[目录路由](../../../backend/src/app/api/local_fs.py) | `GET /api/local-fs/list`；path、mode、extensions、include_hidden；返回路径、根目录、有序元信息与 truncated |
 | 启动选库 | [startup.py](../../../backend/src/app/startup.py)、[静态页面](../../../backend/static/startup/index.html) | `POST /_startup/fs/list`，附加 Origin 与启动 token 校验 |
 | 工具与持久化 | [media_tools.py](../../../backend/src/app/services/media_tools.py)、[工具路由](../../../backend/src/app/api/media_tools.py)、[0007](../../../backend/alembic/versions/0007_media_tool_settings.py) | `GET/PUT /api/settings/media-tools`，`POST /api/settings/media-tools/probe` |
-| 前端 | [通用弹窗](../../../frontend/src/local-fs/LocalFilePickerDialog.tsx)、[媒体设置](../../../frontend/src/settings/MediaToolsSettings.tsx)、[设置入口](../../../frontend/src/settings/SettingsPage.tsx) | 生成 OpenAPI 类型、TanStack Query、最近目录记忆与现有草稿保护 |
+| 前端 | 当时的通用弹窗 `LocalFilePickerDialog.tsx`（后续替换见[原生选择验收](NATIVE_PICKER_ACCEPTANCE.md)）、[媒体设置](../../../frontend/src/settings/MediaToolsSettings.tsx)、[设置入口](../../../frontend/src/settings/SettingsPage.tsx) | 生成 OpenAPI 类型、TanStack Query、最近目录记忆与现有草稿保护 |
 
 配套修改：
 

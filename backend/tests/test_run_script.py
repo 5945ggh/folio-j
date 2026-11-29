@@ -105,11 +105,7 @@ def test_main_selects_reload_adapter_and_waits_for_its_application(
     monkeypatch.setattr(launcher, "stop_processes", stop)
     assert launcher.main() == 0
     assert stopped == [backend]
-    if platform == "nt":
-        assert commands[0] == [sys.executable, str(ROOT / "scripts/windows_reload.py")]
-    else:
-        assert commands[0][1:3] == ["-m", "uvicorn"]
-        assert "--reload" in commands[0]
+    assert commands[0] == [sys.executable, str(ROOT / "scripts/dev_reload.py")]
 
 
 @pytest.mark.parametrize(
