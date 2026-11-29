@@ -1,0 +1,47 @@
+frontend/src/local-fs/native-picker.ts
+  s_7ab133757d4afd::t_5cf1955508bbfa 125-126
+frontend/browser-tests/startup-page.ts
+  s_7ab133757d4afd::t_0c9f1200ad9697 215-216
+frontend/src/catalog/VideoImportForm.tsx
+  s_7ab133757d4afd::t_5cf1955508bbfa 83,85-87,302,370
+frontend/src/Shared.tsx
+  s_7ab133757d4afd::t_aa8423040123b7 212-218,222
+frontend/browser-tests/video-native-picker.tsx
+  s_7ab133757d4afd::t_41caef6dd5214c 218,237-240,331-334,426,485-486,512,514,519-520,523
+  s_7ab133757d4afd::t_b49ca48f3a2b02 517,532
+  s_7ab133757d4afd::t_5427eba2b3bd1e 223
+docs/USAGE.md
+  s_7ab133757d4afd::t_5cf1955508bbfa 148
+backend/static/startup/index.html
+  s_7ab133757d4afd::t_0c9f1200ad9697 40
+  s_7ab133757d4afd::t_c2652aca0ad320 19
+  s_7ab133757d4afd::t_3cbf0c46dfd31d 69
+  s_7ab133757d4afd::t_001b3f2996b9fd 38-39,181-182,185,190,195-197,199
+  s_7ab133757d4afd::t_184990f9dcefc2 70,115-116,187-188
+docs/INFORMATION_ARCHITECTURE.md
+  s_7ab133757d4afd::t_0c9f1200ad9697 117
+  s_7ab133757d4afd::t_5cf1955508bbfa 111
+frontend/src/catalog/VideoDetailFields.tsx
+  s_7ab133757d4afd::t_5cf1955508bbfa 116-118
+frontend/browser-tests/media-tools.tsx
+  s_7ab133757d4afd::t_41caef6dd5214c 141-142,150,164-167,213,263-266,272,274,284-285,288
+  s_7ab133757d4afd::t_5427eba2b3bd1e 147-149,277-282,287
+frontend/src/settings/MediaToolsSettings.tsx
+  s_7ab133757d4afd::t_5cf1955508bbfa 297-299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "00d12b4d8af6a53c6fbeee62bb4b96966c9be369",
+  "prompts": {},
+  "sessions": {
+    "s_7ab133757d4afd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22693-2eac-7ff1-a955-00f0ad28eca1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
