@@ -1,0 +1,76 @@
+docs/INFORMATION_ARCHITECTURE.md
+  h_c735ec7f46d14b 13-14,35,123,426-434
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  h_c735ec7f46d14b 3,15
+docs/handovers/video-modality/PLAN.md
+  h_c735ec7f46d14b 3,105
+frontend/browser-tests/catalog-toolbar.tsx
+  h_c735ec7f46d14b 40-41,95-149,252,254,259,261,440-441,445,473-486,510,536
+frontend/browser-tests/main.tsx
+  h_c735ec7f46d14b 61,462
+frontend/browser-tests/video-player.tsx
+  h_c735ec7f46d14b 1-1041
+frontend/package.json
+  h_c735ec7f46d14b 13
+frontend/scripts/test-browser.mjs
+  h_c735ec7f46d14b 41-43
+frontend/src/catalog/BookDetailsPage.tsx
+  h_c735ec7f46d14b 98-110
+frontend/src/catalog/Books.tsx
+  h_c735ec7f46d14b 125
+frontend/src/dictionary/DictionaryDefinitions.tsx
+  h_c735ec7f46d14b 58,71,87-90,190,195-196,198,229-231,233,264-276,289,353-354,360-361
+frontend/src/materials/MaterialReader.tsx
+  h_c735ec7f46d14b 7-8,3507-3512,3526,3605-3606,3609,3697,3706,3709,3711-3726
+frontend/src/settings/SettingsNavigation.tsx
+  h_c735ec7f46d14b 104-106,108-119,142-148,160,172-178
+frontend/src/video/SubtitleOnlyWorkspace.tsx
+  h_c735ec7f46d14b 1-197
+frontend/src/video/SubtitleSidebar.tsx
+  h_c735ec7f46d14b 1-220
+frontend/src/video/SubtitleSurface.tsx
+  h_c735ec7f46d14b 1-82
+frontend/src/video/VideoControls.tsx
+  h_c735ec7f46d14b 1-869
+frontend/src/video/VideoLookupText.tsx
+  h_c735ec7f46d14b 1-124
+frontend/src/video/VideoPlayerSession.tsx
+  h_c735ec7f46d14b 1-1656
+frontend/src/video/VideoStage.tsx
+  h_c735ec7f46d14b 1-424
+frontend/src/video/api.ts
+  h_c735ec7f46d14b 1-160
+frontend/src/video/binding-preferences-queue.test.ts
+  h_c735ec7f46d14b 1-92
+frontend/src/video/binding-preferences-queue.ts
+  h_c735ec7f46d14b 1-147
+frontend/src/video/browser-capabilities.test.ts
+  h_c735ec7f46d14b 1-66
+frontend/src/video/browser-capabilities.ts
+  h_c735ec7f46d14b 1-144
+frontend/src/video/position-queue.test.ts
+  h_c735ec7f46d14b 1-115
+frontend/src/video/position-queue.ts
+  h_c735ec7f46d14b 1-221
+frontend/src/video/preferences.test.ts
+  h_c735ec7f46d14b 1-88
+frontend/src/video/preferences.ts
+  h_c735ec7f46d14b 1-97
+frontend/src/video/timeline.test.ts
+  h_c735ec7f46d14b 1-184
+frontend/src/video/timeline.ts
+  h_c735ec7f46d14b 1-345
+frontend/src/video/video-player.css
+  h_c735ec7f46d14b 1-1101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a99d132c1c254b0475a55a041f2e831a8905a18",
+  "prompts": {},
+  "humans": {
+    "h_c735ec7f46d14b": {
+      "author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
