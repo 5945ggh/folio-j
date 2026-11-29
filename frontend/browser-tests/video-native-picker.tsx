@@ -11,7 +11,9 @@ const ass = `${folder}/${stem}.ass`;
 const mp4 = `${folder}/${stem}.mp4`;
 const mkv = "/参考视频/夏.mkv";
 const srt = "/参考视频/夏.srt";
+const alternateSubtitle = "/参考视频/夏.ass";
 const secondaryPath = "/本机字幕/中文.srt";
+const largeSecondary = "/本机字幕/过大.srt";
 const badPath = "/不存在/坏路径.srt";
 const missingListingMedia = "/读取失败/夏.webm";
 const pastedMedia = "/手动路径/冬.mp4";
@@ -86,7 +88,11 @@ export async function videoNativePicker(h: BrowserHarness) {
 							fileEntry(`${folder}/other.mp4`),
 						]
 					: directory === "/参考视频"
-						? [fileEntry(srt), fileEntry("/参考视频/其他.srt")]
+						? [
+								fileEntry(srt),
+								fileEntry(alternateSubtitle),
+								fileEntry("/参考视频/其他.srt"),
+							]
 						: [];
 			return Response.json({
 				current_path: directory,
@@ -102,20 +108,25 @@ export async function videoNativePicker(h: BrowserHarness) {
 		) {
 			const input: Schema["SubtitlePreviewInput"] = await request.json();
 			previews.push(input);
-			if (
-				input.secondary &&
-				"path" in input.secondary &&
-				input.secondary.path === badPath
-			) {
+			const secondaryPathInput =
+				input.secondary && "path" in input.secondary
+					? input.secondary.path
+					: undefined;
+			if (secondaryPathInput === badPath) {
 				return Response.json({ detail: "找不到此字幕。" }, { status: 422 });
 			}
+			const needsEncoding =
+				secondaryPathInput === secondaryPath &&
+				input.secondary?.encoding !== "cp932";
+			const mainEmpty = input.selection?.style_roles?.JP === "ignore";
+			const overBudget = secondaryPathInput === largeSecondary;
 			return Response.json({
-				can_import: true,
+				can_import: !(needsEncoding || mainEmpty || overBudget),
 				duration_ms: 1234,
-				primary_count: 1,
-				primary_cues: [
-					{ cue_id: "p1", start_ms: 0, end_ms: 1234, text: "日本語の字幕" },
-				],
+				primary_count: mainEmpty ? 0 : 1,
+				primary_cues: mainEmpty
+					? []
+					: [{ cue_id: "p1", start_ms: 0, end_ms: 1234, text: "日本語の字幕" }],
 				primary_file: {
 					...subtitleFile,
 					styles:
@@ -131,9 +142,27 @@ export async function videoNativePicker(h: BrowserHarness) {
 							: [],
 				},
 				secondary_count: input.secondary ? 1 : 0,
-				secondary_cues: [],
-				secondary_file: input.secondary ? subtitleFile : null,
-				warnings: [],
+				secondary_cues: input.secondary
+					? [{ cue_id: "s1", start_ms: 0, end_ms: 1234, text: "参考字幕" }]
+					: [],
+				secondary_file: input.secondary
+					? {
+							...subtitleFile,
+							encoding:
+								secondaryPathInput === secondaryPath ? "cp932" : "utf-8",
+							requires_encoding_confirmation: needsEncoding,
+						}
+					: null,
+				warnings: [
+					...(mainEmpty ? ["主字幕没有可用条目，请检查文件或分轨设置"] : []),
+					...(needsEncoding
+						? ["副字幕 · 已尝试用 CP932 解码，请在预览中核对文字并选择 CP932"]
+						: []),
+					...(overBudget ? ["字幕编译包超出存储预算，请精简字幕后重试。"] : []),
+					...("path" in input.primary && input.primary.path === srt
+						? ["主字幕 · 已跳过 1 条无效字幕"]
+						: []),
+				],
 			} satisfies Schema["SubtitlePreview"]);
 		}
 		if (
@@ -204,6 +233,8 @@ export async function videoNativePicker(h: BrowserHarness) {
 	});
 	const shows = (text: string, root: ParentNode & Node = container) =>
 		root.textContent?.includes(text) ?? false;
+	const visible = (element: Element | null | undefined) =>
+		element?.checkVisibility({ visibilityProperty: true }) === true;
 	const button = (label: string, root: ParentNode = container) =>
 		[...root.querySelectorAll("button")].find(
 			(element) =>
@@ -259,6 +290,51 @@ export async function videoNativePicker(h: BrowserHarness) {
 		check(element, `Missing ${label} section`);
 		return element;
 	}
+	function hasChosenPath(label: string, path: string) {
+		const row = section(label);
+		return (
+			row.dataset.state === "selected" &&
+			[...row.querySelectorAll("[title]")].some(
+				(element) => element.getAttribute("title") === path && visible(element),
+			)
+		);
+	}
+	async function showFileMenu(label: string) {
+		const row = section(label);
+		const trigger = button(`${label}更多操作`, row);
+		check(trigger, `Missing more actions for ${label}`);
+		if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+		await until(
+			() => trigger.getAttribute("aria-expanded") === "true",
+			`Opening more actions for ${label}`,
+		);
+		return row;
+	}
+	async function editPath(label: string) {
+		const row = await showFileMenu(label);
+		click("粘贴路径", row);
+		await until(
+			() => visible(row.querySelector('input:not([type="file"])')),
+			"Showing the manual path input",
+		);
+		const field = input(row);
+		return { row, field };
+	}
+	const settings = () =>
+		container.querySelector<HTMLButtonElement>(".video-parse-toggle");
+	const settingsExpanded = () =>
+		settings()?.getAttribute("aria-expanded") === "true";
+	function fieldLabel(text: string) {
+		const label = [...container.querySelectorAll("label")].find(
+			(element) => element.textContent?.trim() === text,
+		);
+		check(label, `Missing ${text} field`);
+		return label;
+	}
+	function selectValue(select: HTMLSelectElement, value: string) {
+		select.value = value;
+		select.dispatchEvent(new Event("change", { bubbles: true }));
+	}
 	function ImportHarness() {
 		const [open, setOpen] = useState(true);
 		return (
@@ -266,13 +342,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 				<button type="button" onClick={() => setOpen(true)}>
 					打开视频导入
 				</button>
-				{open && (
-					<ImportDialog
-						type="video"
-						sourceId={source.id}
-						close={() => setOpen(false)}
-					/>
-				)}
+				{open && <ImportDialog type="video" close={() => setOpen(false)} />}
 			</>
 		);
 	}
@@ -287,19 +357,61 @@ export async function videoNativePicker(h: BrowserHarness) {
 			() => !!button("选择本机主字幕"),
 			"The video import must mount",
 		);
-		const primaryPick = await nextPick("选择本机主字幕", subtitles);
-		const title = [...container.querySelectorAll("label")].find(
-			(element) => element.textContent?.trim() === "视频标题",
+		const primaryRow = section("主字幕");
+		const title = fieldLabel("视频标题");
+		const sourcePicker = fieldLabel("所属来源").control;
+		check(
+			sourcePicker instanceof HTMLSelectElement,
+			"Import must offer a labeled source picker",
 		);
-		check(title, "Import must offer a title field");
+		check(
+			section("副字幕").parentElement === primaryRow.parentElement &&
+				section("本机视频").parentElement === primaryRow.parentElement &&
+				Boolean(
+					primaryRow.compareDocumentPosition(title) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+				) &&
+				Boolean(
+					title.compareDocumentPosition(sourcePicker) &
+						Node.DOCUMENT_POSITION_FOLLOWING,
+				) &&
+				sourcePicker.value === "",
+			"The three files should share one group, followed by title and an optional initial source",
+		);
+		check(
+			!visible(button("上传主字幕", primaryRow)) &&
+				!visible(button("粘贴路径", primaryRow)) &&
+				button("导入")?.disabled,
+			"The blank file row must keep alternate acquisition in the more menu",
+		);
+		await showFileMenu("主字幕");
+		const menuTrigger = button("主字幕更多操作", primaryRow);
+		const browserKey = (
+			window as Window & { browserKey?: (key: string) => Promise<void> }
+		).browserKey;
+		check(
+			menuTrigger && browserKey,
+			"Opening the file menu must allow browser keyboard interaction",
+		);
+		await browserKey("Escape");
+		await until(
+			() =>
+				menuTrigger.getAttribute("aria-expanded") === "false" &&
+				document.activeElement === menuTrigger &&
+				Boolean(container.querySelector(".video-import-dialog[open]")),
+			"Escape must close the menu and return focus without dismissing the import dialog",
+		);
+		const primaryPick = await nextPick("选择本机主字幕", subtitles);
 		inputValue(input(title), "自定义标题");
 		picker.complete(primaryPick, ass);
 		await until(
-			() => shows("日本語の字幕") && !!button(`使用同名视频 · ${stem}.mp4`),
+			() =>
+				shows("UTF-8 · 1 条字幕", primaryRow) &&
+				!!button(`使用同名视频 · ${stem}.mp4`, section("本机视频")),
 			"The selected path must preview and find same-name video",
 		);
 		check(
-			input(title).value === "自定义标题" && !shows(mp4),
+			input(title).value === "自定义标题" && !hasChosenPath("本机视频", mp4),
 			"Primary selection must preserve the newer title and must not apply a candidate automatically",
 		);
 		check(
@@ -307,20 +419,49 @@ export async function videoNativePicker(h: BrowserHarness) {
 				!button(`使用同名视频 · ${stem}.mkv`),
 			"Video pairing must filter extensions and omit unreadable matches",
 		);
+		check(
+			settings() &&
+				!settingsExpanded() &&
+				!visible(container.querySelector('select[aria-label="JP 分轨"]')),
+			"A successful subtitle parse must keep regular controls hidden by default",
+		);
+		selectValue(sourcePicker, source.id);
+		const alternative = await nextPick("选择视频文件", videos);
+		picker.complete(alternative, null);
+		await until(
+			() => chooserEnabled("选择视频文件"),
+			"The suggested video row must still let the user pick a different file",
+		);
+		check(
+			section("本机视频").dataset.state === "candidate" &&
+				!hasChosenPath("本机视频", mp4),
+			"Canceling the chooser must leave the suggestion unassociated",
+		);
 		click(`使用同名视频 · ${stem}.mp4`);
 		await until(
-			() => shows(mp4),
+			() => hasChosenPath("本机视频", mp4),
 			"Confirming the candidate must set the associated video",
+		);
+		settings()?.click();
+		await until(
+			settingsExpanded,
+			"The settings button must reveal preview and ASS roles",
 		);
 		const style = container.querySelector<HTMLSelectElement>(
 			'select[aria-label="JP 分轨"]',
 		);
-		check(style, "The existing ASS Style controls must be available");
-		style.value = "ignore";
-		style.dispatchEvent(new Event("change", { bubbles: true }));
+		check(
+			style && visible(style) && shows("日本語の字幕"),
+			"ASS roles and the subtitle preview must be usable",
+		);
+		selectValue(style, "ignore");
 		await until(
-			() => previews.at(-1)?.selection?.style_roles?.JP === "ignore",
-			"Changing ASS roles must update preview",
+			() =>
+				previews.at(-1)?.selection?.style_roles?.JP === "ignore" &&
+				shows("主字幕没有可用条目") &&
+				settingsExpanded() &&
+				button("导入")?.disabled === true,
+			"Empty primary-track warnings and the controls for recovery must remain visible",
 		);
 		const systemCancelled = await nextPick("选择本机主字幕", subtitles);
 		check(
@@ -333,14 +474,39 @@ export async function videoNativePicker(h: BrowserHarness) {
 			"System cancel must re-enable the subtitle chooser",
 		);
 		check(
-			shows(ass) &&
+			hasChosenPath("主字幕", ass) &&
 				input(title).value === "自定义标题" &&
 				style.value === "ignore" &&
-				!container.querySelector('[role="alert"]'),
+				!shows("系统选择窗口不可用"),
 			"A system cancel must preserve the existing subtitle, title, and track settings",
 		);
+		selectValue(style, "primary");
+		await until(
+			() => button("导入")?.disabled === false,
+			"Correcting the ASS role must restore import",
+		);
+		if (settingsExpanded()) settings()?.click();
+		await until(
+			() => !settingsExpanded(),
+			"Ordinary settings can close after the problem is addressed",
+		);
 		const superseded = await nextPick("选择本机副字幕", subtitles);
+		const secondaryMenu = await showFileMenu("副字幕");
+		check(
+			visible(button("上传副字幕", secondaryMenu)),
+			"The subtitle file menu must offer browser upload",
+		);
 		const upload = input(section("副字幕"), 'input[type="file"]');
+		let uploadPickerOpened = false;
+		// Use the actual menu action without opening the operating system file picker.
+		upload.click = () => {
+			uploadPickerOpened = true;
+		};
+		click("上传副字幕", secondaryMenu);
+		check(
+			uploadPickerOpened,
+			"The upload menu item must invoke the file input",
+		);
 		const transfer = new DataTransfer();
 		transfer.items.add(
 			new File(["1\n00:00:00,000 --> 00:00:01,000\n字幕\n"], "上传.srt"),
@@ -367,25 +533,59 @@ export async function videoNativePicker(h: BrowserHarness) {
 		const unavailable = await nextPick("选择本机副字幕", subtitles);
 		picker.unavailable(unavailable);
 		await until(
-			() => shows("可展开「粘贴路径」手动填写"),
+			() => shows("系统选择窗口不可用") && shows("粘贴路径"),
 			"Unavailable chooser must advertise the path fallback",
 		);
 		check(
 			shows("上传.srt") && !shows(secondaryPath),
 			"Late picker results and failure must preserve the uploaded subtitle",
 		);
-		const secondary = manualPath(section("副字幕"));
-		inputValue(input(secondary), badPath);
-		click("应用路径", secondary);
+		const secondary = await editPath("副字幕");
+		inputValue(secondary.field, badPath);
+		click("应用路径", secondary.row);
 		await until(
-			() => shows("找不到此字幕。"),
-			"Pasted subtitles must pass through the existing preview validation",
+			() =>
+				shows("找不到此字幕。") &&
+				settingsExpanded() &&
+				button("导入")?.disabled === true,
+			"Pasted subtitle errors must force parse settings open and keep import disabled",
 		);
-		inputValue(input(secondary), secondaryPath);
-		click("应用路径", secondary);
+		const corrected = await editPath("副字幕");
+		inputValue(corrected.field, secondaryPath);
+		click("应用路径", corrected.row);
+		const encodingConfirmation = () =>
+			section("副字幕").querySelector(".video-encoding-confirmation");
 		await until(
-			() => shows(secondaryPath) && !shows("找不到此字幕。"),
-			"A valid pasted subtitle must enter preview and clear the previous failure",
+			() =>
+				hasChosenPath("副字幕", secondaryPath) &&
+				visible(encodingConfirmation()) &&
+				!shows("找不到此字幕。") &&
+				button("导入")?.disabled === true,
+			"Detected CP932 must request encoding confirmation next to the correct file",
+		);
+		const encoding = encodingConfirmation()?.querySelector("select");
+		check(
+			encoding && visible(encoding) && shows("参考字幕", corrected.row),
+			"CP932 confirmation must offer the encoding control and a decoded sample",
+		);
+		selectValue(encoding, "cp932");
+		await until(
+			() =>
+				previews.at(-1)?.secondary?.encoding === "cp932" &&
+				!visible(encodingConfirmation()) &&
+				button("导入")?.disabled === false,
+			"Explicitly choosing CP932 must resolve the gate",
+		);
+		if (settingsExpanded()) settings()?.click();
+		const oversized = await editPath("副字幕");
+		inputValue(oversized.field, largeSecondary);
+		click("应用路径", oversized.row);
+		await until(
+			() =>
+				settingsExpanded() &&
+				shows("字幕编译包超出存储预算") &&
+				button("导入")?.disabled === true,
+			"A blocked import must expose the server's storage warning from a closed panel",
 		);
 
 		const closed = await nextPick("更换视频文件", videos);
@@ -414,45 +614,75 @@ export async function videoNativePicker(h: BrowserHarness) {
 		picker.complete(media, missingListingMedia);
 		await until(
 			() =>
-				shows(missingListingMedia) &&
+				hasChosenPath("本机视频", missingListingMedia) &&
 				listings.at(-1)?.get("path") === "/读取失败",
 			"A failed pairing lookup must leave the selected video in place",
 		);
-		check(!shows(mp4), "A late result must not overwrite the reopened form");
+		check(
+			!hasChosenPath("本机视频", mp4),
+			"A late result must not overwrite the reopened form",
+		);
 		const typedOver = await nextPick("更换视频文件", videos);
-		const videoPath = manualPath(section("本机视频"));
-		inputValue(input(videoPath), pastedMedia);
+		const videoPath = await editPath("本机视频");
+		inputValue(videoPath.field, pastedMedia);
 		await until(
 			() => typedOver.signal.aborted && chooserEnabled("更换视频文件"),
 			"Editing a manual path must abort the system picker before applying the path",
 		);
 		picker.complete(typedOver, mp4);
 		check(
-			shows(missingListingMedia),
+			hasChosenPath("本机视频", missingListingMedia),
 			"Editing alone must not replace the video",
 		);
-		click("应用路径", videoPath);
+		click("应用路径", videoPath.row);
 		await until(
-			() => shows(pastedMedia) && listings.at(-1)?.get("path") === "/手动路径",
+			() =>
+				hasChosenPath("本机视频", pastedMedia) &&
+				listings.at(-1)?.get("path") === "/手动路径",
 			"Applying a pasted video must set the path and run the same pairing lookup",
 		);
 		check(
-			!shows(mp4),
+			!hasChosenPath("本机视频", mp4),
 			"An older result must not overwrite the manually entered video path",
 		);
 
 		const replacement = await nextPick("更换视频文件", videos);
 		picker.complete(replacement, mkv);
 		await until(
-			() => !!button("使用同名字幕 · 夏.srt"),
+			() =>
+				!!button("使用同名字幕 · 夏.srt", section("主字幕")) &&
+				!!button("使用同名字幕 · 夏.ass", section("主字幕")),
 			"Selecting a video first must find its same-name primary subtitle",
 		);
 		check(
 			listings.at(-1)?.getAll("extensions").join(",") === subtitles &&
+				!hasChosenPath("主字幕", srt) &&
+				!hasChosenPath("主字幕", alternateSubtitle) &&
 				!container.querySelector('[aria-label="字幕预览"]'),
-			"Reverse pairing must restrict extensions and require confirmation before preview",
+			"Reverse pairing must offer each candidate without selecting one",
+		);
+		const reopenedSource = fieldLabel("所属来源").control;
+		check(
+			reopenedSource instanceof HTMLSelectElement,
+			"The source picker survives re-opening",
 		);
 		click("使用同名字幕 · 夏.srt");
+		await until(
+			() =>
+				hasChosenPath("主字幕", srt) && shows("主字幕 · 已跳过 1 条无效字幕"),
+			"Confirming a candidate must show the selected file and parse warning",
+		);
+		const warn = [...container.querySelectorAll("p")].find(
+			(element) => element.textContent === "主字幕 · 已跳过 1 条无效字幕",
+		);
+		check(
+			visible(warn) &&
+				!settingsExpanded() &&
+				input(fieldLabel("视频标题")).value === "夏" &&
+				button("导入")?.disabled,
+			"The non-blocking warning must be visible, settings remain closed, and the title fills before source selection",
+		);
+		selectValue(reopenedSource, source.id);
 		await until(
 			() => button("导入")?.disabled === false,
 			"Confirming the subtitle must enable import after validation",
@@ -567,7 +797,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 			bindingCount() === 4 && !shows(mp4),
 			"A result after navigation must neither bind nor populate the new form",
 		);
-		return `video native picker ${innerWidth}px: upload and manual paths, two-way pairing, close and cancel isolation, binding replacement and unbind`;
+		return `video native picker ${innerWidth}px: grouped files and menu, explicit pairing, parse warnings and confirmation, close and cancel isolation, binding replacement and unbind`;
 	} finally {
 		bindingGate.release();
 		dispose();

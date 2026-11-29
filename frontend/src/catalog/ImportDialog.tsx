@@ -96,6 +96,7 @@ export function ImportDialog({
 	const sourceField = (
 		<>
 			<div className="field">
+				{type === "video" && noSources && <span>所属来源</span>}
 				{noSources ? (
 					<button
 						ref={sourceEmptyAction}
@@ -172,7 +173,7 @@ export function ImportDialog({
 					{newSource
 						? `填写来源信息，创建后继续导入${noun}。`
 						: type === "video"
-							? "选择主字幕，可添加参考译文和本机视频。"
+							? "以字幕为学习内容，可关联本机视频。"
 							: sourceId
 								? "选择要导入的 EPUB 文件。"
 								: "选择 EPUB 文件，并设置所属来源。"}

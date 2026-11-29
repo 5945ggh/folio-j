@@ -4,17 +4,19 @@ import { Link, useLocation } from "react-router";
 import { api } from "../api/client";
 import type { paths } from "../api/schema";
 import { queries, requireData } from "../content";
-import { ManualPath } from "../local-fs/ManualPath";
 import { useNativePicker } from "../local-fs/native-picker";
 import { directoryFromPath, filenameFromPath } from "../local-fs/paths";
-import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
 import { catalogKeys } from "./api";
+import {
+	SubtitleEncodingConfirmation,
+	SubtitleImportSettings,
+} from "./SubtitleImportSettings";
+import { VideoImportFileRow } from "./VideoImportFileRow";
 import {
 	filenameStem,
 	subtitleExtensions,
 	videoExtensions,
-	videoTime,
 } from "./video-files";
 import "./video.css";
 
@@ -84,7 +86,7 @@ export function VideoImportForm({
 		return (
 			<InlineError
 				error={picker.errorFor(target)}
-				hint="可展开「粘贴路径」手动填写。"
+				hint="可在「更多操作」中选择「粘贴路径」。"
 			/>
 		);
 	}
@@ -134,7 +136,10 @@ export function VideoImportForm({
 		gcTime: 0,
 		refetchOnWindowFocus: false,
 		placeholderData: (data, previous) =>
-			previous?.queryKey[1] === primary?.id ? data : undefined,
+			previous?.queryKey[1] === primary?.id &&
+			previous?.queryKey[2] === secondary?.id
+				? data
+				: undefined,
 	});
 
 	// Pair only actual readable siblings and leave each candidate for explicit selection.
@@ -236,283 +241,123 @@ export function VideoImportForm({
 		!preview.isPlaceholderData &&
 		!preview.isFetching &&
 		!imported.isPending;
+	function changeEncoding(track: Track, value: Encoding) {
+		setEncoding((previous) => ({ ...previous, [track]: value }));
+	}
+	function applyFile(target: Track | "video", choice: FileChoice | null) {
+		picker.cancel(target);
+		if (target === "video") setMediaPath(choice?.path ?? "");
+		else selectSubtitle(target, choice);
+	}
+	const currentData = preview.isPlaceholderData ? undefined : data;
 	return (
 		<>
 			<div className="import-dialog-body">
-				{sourceField}
 				<fieldset className="video-input-fields" disabled={imported.isPending}>
-					{(["primary", "secondary"] as const).map((track) => {
-						const subtitle = track === "primary" ? primary : secondary;
-						const label = track === "primary" ? "主字幕" : "副字幕";
-						return (
-							<section
-								className="video-input-group"
-								key={track}
-								aria-label={label}
-							>
-								<strong>
-									{label}
-									{track === "secondary" ? "（可选）" : ""}
-								</strong>
-								<div className="video-input-controls">
-									<button
-										type="button"
-										className="button secondary"
-										disabled={picker.pending}
-										onClick={() =>
-											void picker.pick(track, {
-												mode: "file",
-												title: `选择本机${label}`,
-												initial_path: subtitle?.input.path,
-												extensions: subtitleExtensions,
-											})
-										}
-									>
-										选择本机{label}
-									</button>
-									<label className="button secondary video-upload">
-										上传{label}
-										<input
-											type="file"
-											className="sr-only"
-											accept=".ass,.srt"
-											onChange={(event) => {
-												const file = event.target.files?.[0];
-												if (file) {
-													picker.cancel(track);
-													selectSubtitle(track, { file });
-												}
-												event.target.value = "";
-											}}
-										/>
-									</label>
-									{subtitle && (
-										<button
-											type="button"
-											className="import-text-button"
-											onClick={() => {
-												picker.cancel(track);
-												selectSubtitle(track, null);
-											}}
-										>
-											移除{label}
-										</button>
-									)}
-								</div>
-								{pickerError(track)}
-								<ManualPath
+					<legend>素材文件</legend>
+					<div className="video-file-group">
+						{(["primary", "secondary"] as const).map((track) => {
+							const subtitle = track === "primary" ? primary : secondary;
+							const label = track === "primary" ? "主字幕" : "副字幕";
+							const file =
+								track === "primary"
+									? currentData?.primary_file
+									: currentData?.secondary_file;
+							return (
+								<VideoImportFileRow
+									key={track}
 									label={label}
-									value={subtitle?.input.path ?? ""}
-									onEdit={() => picker.cancel(track)}
-									onApply={(path) => {
-										picker.cancel(track);
-										selectSubtitle(track, { path });
-									}}
-								/>
-								{subtitle && (
-									<>
-										<small title={subtitle.input.path}>
-											{subtitle.input.path ?? subtitle.name}
-										</small>
-										<label className="video-encoding">
-											{label}编码
-											<NativeSelect
-												value={encoding[track]}
-												onChange={(e) =>
-													setEncoding({
-														...encoding,
-														[track]: e.target.value as Encoding,
-													})
-												}
-											>
-												<option value="auto">自动识别</option>
-												<option value="utf-8">UTF-8</option>
-												<option value="utf-16">UTF-16</option>
-												<option value="cp932">CP932</option>
-											</NativeSelect>
-										</label>
-									</>
-								)}
-							</section>
-						);
-					})}
-					<section className="video-input-group" aria-label="本机视频">
-						<strong>本机视频（可选）</strong>
-						<div className="video-input-controls">
-							<button
-								type="button"
-								className="button secondary"
-								disabled={picker.pending}
-								onClick={() =>
-									void picker.pick("video", {
-										mode: "file",
-										title: "选择本机视频",
-										initial_path: mediaPath,
-										extensions: videoExtensions,
-									})
-								}
-							>
-								{mediaPath ? "更换视频文件" : "选择视频文件"}
-							</button>
-							{mediaPath && (
-								<button
-									type="button"
-									className="import-text-button"
-									onClick={() => {
-										picker.cancel("video");
-										setMediaPath("");
-									}}
-								>
-									移除视频文件
-								</button>
-							)}
-						</div>
-						{pickerError("video")}
-						<ManualPath
-							label="视频"
-							value={mediaPath}
-							onEdit={() => picker.cancel("video")}
-							onApply={(path) => {
-								picker.cancel("video");
-								setMediaPath(path);
-							}}
-						/>
-						{mediaPath && <small>{mediaPath}</small>}
-						{matches?.map((match) => (
-							<button
-								type="button"
-								key={match.path}
-								className="import-text-button"
-								onClick={() => {
-									if (pairingVideo) {
-										picker.cancel("video");
-										setMediaPath(match.path);
-									} else {
-										picker.cancel("primary");
-										selectSubtitle("primary", { path: match.path });
+									name={subtitle?.name}
+									path={subtitle?.input.path}
+									summary={
+										file
+											? `${file.encoding.toUpperCase()} · ${file.cue_count} 条字幕`
+											: undefined
 									}
-								}}
-							>
-								使用同名{pairingVideo ? "视频" : "字幕"} · {match.name}
-							</button>
-						))}
-					</section>
-					<label className="field">
-						视频标题
-						<input
-							value={title}
-							maxLength={300}
-							onChange={(e) => setTitle(e.target.value)}
+									candidates={
+										track === "primary" && !pairingVideo ? matches : undefined
+									}
+									picking={picker.pending}
+									onPick={() =>
+										void picker.pick(track, {
+											mode: "file",
+											title: `选择本机${label}`,
+											initial_path: subtitle?.input.path,
+											extensions: subtitleExtensions,
+										})
+									}
+									onUpload={(file) => applyFile(track, { file })}
+									onEditPath={() => picker.cancel(track)}
+									onApplyPath={(path) => applyFile(track, { path })}
+									onRemove={subtitle ? () => applyFile(track, null) : undefined}
+									onAssociate={(path) => applyFile(track, { path })}
+								>
+									{pickerError(track)}
+									{file?.requires_encoding_confirmation && currentData && (
+										<SubtitleEncodingConfirmation
+											track={track}
+											value={encoding[track]}
+											data={currentData}
+											onEncodingChange={changeEncoding}
+										/>
+									)}
+								</VideoImportFileRow>
+							);
+						})}
+						<VideoImportFileRow
+							label="本机视频"
+							path={mediaPath}
+							name={mediaPath ? filenameFromPath(mediaPath) : undefined}
+							candidates={pairingVideo ? matches : undefined}
+							picking={picker.pending}
+							onPick={() =>
+								void picker.pick("video", {
+									mode: "file",
+									title: "选择本机视频",
+									initial_path: mediaPath || undefined,
+									extensions: videoExtensions,
+								})
+							}
+							onEditPath={() => picker.cancel("video")}
+							onApplyPath={(path) => applyFile("video", { path })}
+							onRemove={mediaPath ? () => applyFile("video", null) : undefined}
+							onAssociate={(path) => applyFile("video", { path })}
+						>
+							{pickerError("video")}
+						</VideoImportFileRow>
+					</div>
+					{primary && (
+						<SubtitleImportSettings
+							key={primary.id}
+							data={data}
+							updating={preview.isFetching}
+							error={preview.error}
+							hasSecondary={Boolean(secondary)}
+							encoding={encoding}
+							roles={roles}
+							lineSplit={lineSplit}
+							onEncodingChange={changeEncoding}
+							onLineSplitChange={(value) => {
+								setLineSplit(value);
+								setRoles({});
+							}}
+							onRoleChange={(name, role) =>
+								setRoles((previous) => ({ ...previous, [name]: role }))
+							}
 						/>
-					</label>
-					{primary && !secondary && (
-						<label className="field">
-							双语行拆分
-							<NativeSelect
-								value={lineSplit}
-								onChange={(e) => {
-									setLineSplit(e.target.value as typeof lineSplit);
-									setRoles({});
-								}}
-							>
-								<option value="none">保留原行</option>
-								<option value="first_primary_second_secondary">
-									首行为主字幕，次行为副字幕
-								</option>
-								<option value="first_secondary_second_primary">
-									首行为副字幕，次行为主字幕
-								</option>
-							</NativeSelect>
-						</label>
 					)}
-					{data &&
-						!secondary &&
-						lineSplit === "none" &&
-						data.primary_file.styles.length > 0 && (
-							<section
-								className="video-input-group"
-								aria-label="ASS Style 分轨"
-							>
-								<strong>ASS Style 分轨</strong>
-								{data.primary_file.styles.map((style) => (
-									<label className="video-style" key={style.name}>
-										<span>
-											{style.name} · {style.cue_count} 条
-											<small>{style.samples.join(" ／ ")}</small>
-										</span>
-										<NativeSelect
-											aria-label={`${style.name} 分轨`}
-											value={
-												Object.hasOwn(roles, style.name)
-													? roles[style.name]
-													: style.default_role
-											}
-											onChange={(e) =>
-												setRoles({
-													...roles,
-													[style.name]: e.target.value as Roles[string],
-												})
-											}
-										>
-											<option value="primary">主字幕</option>
-											<option value="secondary">副字幕</option>
-											<option value="ignore">忽略</option>
-										</NativeSelect>
-									</label>
-								))}
-							</section>
-						)}
 				</fieldset>
-				{primary && (
-					<section className="video-preview" aria-label="字幕预览">
-						<h3>字幕预览</h3>
-						{preview.isFetching && <p role="status">正在解析字幕…</p>}
-						<InlineError error={preview.error} />
-						{data && !preview.isPlaceholderData && (
-							<>
-								<p>
-									主字幕 {data.primary_count} 条 · 副字幕 {data.secondary_count}{" "}
-									条
-								</p>
-								{[...new Set(data.warnings)].map((warning) => (
-									<p className="video-warning" key={warning}>
-										{warning}
-									</p>
-								))}
-								{[data.primary_file, data.secondary_file].some(
-									(file) => file?.requires_encoding_confirmation,
-								) && (
-									<p>
-										识别到 CP932 字幕。请核对文字，并将对应字幕编码切换为 CP932
-										后导入。
-									</p>
-								)}
-								<div className="video-preview-tracks">
-									{(["primary", "secondary"] as const).map((track) => (
-										<div key={track}>
-											<strong>
-												{track === "primary" ? "主字幕" : "副字幕"}
-											</strong>
-											{(track === "primary"
-												? data.primary_cues
-												: data.secondary_cues
-											).map((cue) => (
-												<p key={cue.cue_id}>
-													<small>
-														{videoTime(cue.start_ms)} – {videoTime(cue.end_ms)}
-													</small>
-													<span lang={track === "primary" ? "ja" : undefined}>
-														{cue.text}
-													</span>
-												</p>
-											))}
-										</div>
-									))}
-								</div>
-							</>
-						)}
-					</section>
-				)}
+				<label className="field">
+					视频标题
+					<input
+						value={title}
+						maxLength={300}
+						disabled={imported.isPending}
+						placeholder="选择主字幕后自动填入"
+						onChange={(e) => setTitle(e.target.value)}
+					/>
+				</label>
+				{sourceField}
 				<InlineError error={imported.error} />
 			</div>
 			<div className="actions">

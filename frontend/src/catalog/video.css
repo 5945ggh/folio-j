@@ -1,23 +1,148 @@
-.confirm-card.video-import-dialog {
-	width: min(670px, calc(100vw - 32px));
-}
-.video-input-fields,
-.video-input-group,
-.video-preview {
-	display: grid;
-	min-width: 0;
-	gap: 8px;
-}
 .video-input-fields {
+	min-width: 0;
 	margin: 0;
 	padding: 0;
 	border: 0;
-	gap: 20px;
 }
-.video-input-group strong,
-.video-preview strong {
+.video-input-fields > legend {
+	padding: 0;
+	margin: 0 0 9px;
+	color: var(--color-text);
 	font-size: 13px;
 	font-weight: 600;
+}
+.video-file-group {
+	border: 1px solid var(--color-border-strong);
+	border-radius: 9px;
+	background: var(--color-surface);
+}
+.video-file-row {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	padding: 0 12px 0 4px;
+}
+.video-file-row[data-state="candidate"] {
+	grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.video-file-associate {
+	padding: 8px 6px;
+	border: 0;
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 13px;
+	cursor: pointer;
+}
+.video-file-associate:hover:not(:disabled) {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.video-file-row + .video-file-row {
+	border-top: 1px solid var(--color-border);
+}
+.video-file-main,
+.video-file-more {
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.video-file-main {
+	display: flex;
+	align-items: center;
+	gap: 13px;
+	min-width: 0;
+	min-height: 68px;
+	padding: 12px;
+	border-radius: 7px;
+	text-align: start;
+}
+.video-file-main:enabled:hover,
+.video-file-more:enabled:hover {
+	background: var(--color-surface-hover);
+}
+.video-file-icon {
+	flex: none;
+	width: 21px;
+	height: 21px;
+	color: var(--color-text-muted);
+}
+
+.video-file-copy {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	gap: 3px;
+	line-height: 1.5;
+}
+.video-file-label,
+.video-file-name {
+	color: var(--color-text-strong);
+	font-size: 14px;
+	font-weight: 550;
+}
+.video-file-row:not([data-state="empty"]) .video-file-label,
+.video-file-meta {
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 400;
+}
+.video-file-name,
+.video-file-meta {
+	overflow-wrap: anywhere;
+}
+.video-file-action {
+	flex: none;
+	color: var(--color-accent);
+	font-size: 13px;
+}
+.video-file-more {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 36px;
+	border-radius: 6px;
+	color: var(--color-text-muted);
+	font-size: 18px;
+}
+.video-file-more svg {
+	width: 18px;
+	height: 18px;
+}
+.library-popover.video-file-menu {
+	min-width: 136px;
+	padding: 4px;
+	border-radius: 8px;
+	background: var(--color-surface-raised);
+}
+.video-file-menu:popover-open {
+	display: grid;
+}
+.video-file-menu button {
+	padding: 7px 10px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: 13px;
+	text-align: start;
+	cursor: pointer;
+}
+.video-file-menu button:hover,
+.video-file-menu button:focus-visible {
+	background: var(--color-surface-hover);
+}
+.video-file-extra,
+.video-file-alternatives {
+	grid-column: 1 / -1;
+	min-width: 0;
+	margin: 0 4px 12px 12px;
+}
+.video-file-extra:empty {
+	display: none;
 }
 .video-input-controls,
 .video-encoding,
@@ -27,18 +152,10 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
-.video-input-group small,
-.video-preview small {
-	display: block;
-	font-size: 12px;
-	color: var(--color-text-muted);
-	overflow-wrap: anywhere;
-}
 .video-style {
 	justify-content: space-between;
-	flex-wrap: nowrap;
 }
-.video-style > span {
+.video-style span {
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
@@ -46,24 +163,104 @@
 .video-encoding select {
 	width: auto;
 }
-.video-upload {
+.video-parse-settings {
+	margin-top: 12px;
+}
+.video-warning,
+.video-encoding-confirmation {
+	color: var(--color-warning);
+}
+.video-parse-status,
+.video-parse-settings .video-warning {
+	margin: 8px 0 0;
+	font-size: 13px;
+}
+.video-parse-status {
+	color: var(--color-text-muted);
+}
+.video-parse-toggle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-inline-start: auto;
+	padding: 4px 0 4px 8px;
+	background: transparent;
+	border: 0;
+	color: var(--color-text-secondary);
+	font: inherit;
+	font-size: 13px;
 	cursor: pointer;
 }
-.video-upload:focus-within {
-	outline: 1px solid var(--color-focus);
+.video-parse-toggle:hover {
+	color: var(--color-accent);
 }
+.video-parse-toggle span {
+	font-size: 18px;
+	line-height: 1;
+}
+.video-parse-body:not([hidden]) {
+	display: grid;
+	gap: 14px;
+	margin-top: 12px;
+	padding: 14px;
+	min-width: 0;
+	border: 1px solid var(--color-border);
+	border-radius: 8px;
+}
+.video-parse-body .video-input-group,
+.video-encoding-confirmation,
 .video-preview {
-	border-top: 1px solid var(--color-border);
-	padding-top: 16px;
+	display: grid;
+	gap: 8px;
 }
-.video-preview h3,
-.video-preview p {
+.video-parse-body h3,
+.video-parse-body strong {
+	margin: 0;
+	font-weight: 600;
+	font-size: 13px;
+}
+.video-encoding-confirmation {
+	padding: 10px 12px;
+	border-inline-start: 2px solid var(--color-warning-border);
+	background: var(--color-warning-soft);
+}
+.video-encoding-confirmation p {
+	margin: 0;
+}
+.video-encoding-confirmation p[lang] {
+	color: var(--color-text);
+	white-space: pre-line;
+}
+.video-file-extra .video-input-controls {
+	align-items: end;
+}
+.video-file-extra .field {
+	flex: 1 1 14em;
+}
+.video-file-alternatives {
+	display: grid;
+	justify-items: start;
+	gap: 4px;
+}
+.video-file-alternatives button {
+	max-width: 100%;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+.video-parse-body small,
+.video-preview-tracks small {
+	display: block;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+.video-parse-body p,
+.video-preview-tracks p {
 	margin: 0;
 }
 .video-preview-tracks {
 	display: grid;
-	gap: 16px;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+	gap: 10px;
 }
 .video-preview-tracks > div {
 	padding: 10px;
@@ -71,7 +268,7 @@
 	background: var(--color-surface-subtle);
 }
 .video-preview-tracks p {
-	margin: 8px 0 0;
+	margin-top: 8px;
 	font-size: 13px;
 	white-space: pre-line;
 	overflow-wrap: anywhere;
@@ -99,4 +296,18 @@
 	flex: 1 1 15em;
 	gap: 4px;
 	min-width: 0;
+}
+
+@media (max-height: 760px) {
+	.video-import-dialog .import-dialog-body {
+		gap: 16px;
+		padding-block: 18px;
+	}
+	.video-file-main {
+		min-height: 60px;
+		padding-block: 9px;
+	}
+	.video-import-dialog .actions {
+		padding-block: 14px;
+	}
 }
