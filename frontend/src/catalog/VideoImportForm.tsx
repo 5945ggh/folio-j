@@ -25,27 +25,8 @@ type PreviewInput =
 type Encoding = NonNullable<PreviewInput["primary"]["encoding"]>;
 type Selection = NonNullable<PreviewInput["selection"]>;
 type Roles = NonNullable<Selection["style_roles"]>;
-type FileChoice = { path: string; file?: never } | { file: File; path?: never };
-type Subtitle = { id: string; input: FileChoice; name: string };
+type Subtitle = { id: string; path: string; name: string };
 type Track = "primary" | "secondary";
-
-async function subtitleInput(
-	choice: Subtitle,
-	encoding: Encoding,
-): Promise<PreviewInput["primary"]> {
-	if (choice.input.path !== undefined)
-		return { path: choice.input.path, encoding };
-	const file = choice.input.file;
-	if (file.size > 16 * 1024 * 1024)
-		throw new Error("字幕超过 16 MiB，请选择较小的文件。");
-	const contents = await new Promise<string>((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-		reader.onerror = () => reject(new Error("无法读取字幕，请重新选择。"));
-		reader.readAsDataURL(file);
-	});
-	return { filename: file.name, data_base64: contents, encoding };
-}
 
 export function VideoImportForm({
 	active,
@@ -78,7 +59,7 @@ export function VideoImportForm({
 		active ? sourceId : false,
 		(target, path) => {
 			if (target === "video") setMediaPath(path);
-			else selectSubtitle(target, { path });
+			else selectSubtitle(target, path);
 		},
 	);
 
@@ -91,26 +72,26 @@ export function VideoImportForm({
 		);
 	}
 
-	function selectSubtitle(track: Track, choice: FileChoice | null) {
-		const name = choice?.file?.name ?? filenameFromPath(choice?.path ?? "");
+	function selectSubtitle(track: Track, path: string | null) {
+		const name = filenameFromPath(path ?? "");
 		const setFile = track === "primary" ? setPrimary : setSecondary;
-		setFile(choice ? { id: crypto.randomUUID(), input: choice, name } : null);
+		setFile(path ? { id: crypto.randomUUID(), path, name } : null);
 		setEncoding((prev) => ({ ...prev, [track]: "auto" }));
 		if (track === "primary") {
 			if (!title || title === filenameStem(primary?.name ?? ""))
 				setTitle(filenameStem(name));
 			setRoles({});
-		} else if (choice) {
+		} else if (path) {
 			setLineSplit("none");
 			setRoles({});
 		}
 	}
-	async function input(): Promise<PreviewInput> {
+	function input(): PreviewInput {
 		if (!primary) throw new Error("请选择主字幕。");
 		return {
-			primary: await subtitleInput(primary, encoding.primary),
+			primary: { path: primary.path, encoding: encoding.primary },
 			secondary: secondary
-				? await subtitleInput(secondary, encoding.secondary)
+				? { path: secondary.path, encoding: encoding.secondary }
 				: undefined,
 			selection: { style_roles: roles, line_split: lineSplit },
 		};
@@ -127,7 +108,7 @@ export function VideoImportForm({
 		queryFn: async ({ signal }) => {
 			const { data, error, response } = await api.POST(
 				"/api/videos/subtitle-preview",
-				{ body: await input(), signal },
+				{ body: input(), signal },
 			);
 			return requireData(data, error, response.status);
 		},
@@ -144,7 +125,7 @@ export function VideoImportForm({
 
 	// Pair only actual readable siblings and leave each candidate for explicit selection.
 	const pairAnchor = !mediaPath
-		? primary?.input.path
+		? primary?.path
 		: !primary
 			? mediaPath
 			: undefined;
@@ -187,7 +168,7 @@ export function VideoImportForm({
 				{
 					params: { path: { source_id: sourceId } },
 					body: {
-						...(await input()),
+						...input(),
 						title: title.trim(),
 						media_path: mediaPath || undefined,
 					},
@@ -244,10 +225,10 @@ export function VideoImportForm({
 	function changeEncoding(track: Track, value: Encoding) {
 		setEncoding((previous) => ({ ...previous, [track]: value }));
 	}
-	function applyFile(target: Track | "video", choice: FileChoice | null) {
+	function applyFile(target: Track | "video", path: string | null) {
 		picker.cancel(target);
-		if (target === "video") setMediaPath(choice?.path ?? "");
-		else selectSubtitle(target, choice);
+		if (target === "video") setMediaPath(path ?? "");
+		else selectSubtitle(target, path);
 	}
 	const currentData = preview.isPlaceholderData ? undefined : data;
 	return (
@@ -268,7 +249,7 @@ export function VideoImportForm({
 									key={track}
 									label={label}
 									name={subtitle?.name}
-									path={subtitle?.input.path}
+									path={subtitle?.path}
 									summary={
 										file
 											? `${file.encoding.toUpperCase()} · ${file.cue_count} 条字幕`
@@ -282,15 +263,14 @@ export function VideoImportForm({
 										void picker.pick(track, {
 											mode: "file",
 											title: `选择本机${label}`,
-											initial_path: subtitle?.input.path,
+											initial_path: subtitle?.path,
 											extensions: subtitleExtensions,
 										})
 									}
-									onUpload={(file) => applyFile(track, { file })}
 									onEditPath={() => picker.cancel(track)}
-									onApplyPath={(path) => applyFile(track, { path })}
+									onApplyPath={(path) => applyFile(track, path)}
 									onRemove={subtitle ? () => applyFile(track, null) : undefined}
-									onAssociate={(path) => applyFile(track, { path })}
+									onAssociate={(path) => applyFile(track, path)}
 								>
 									{pickerError(track)}
 									{file?.requires_encoding_confirmation && currentData && (
@@ -319,9 +299,9 @@ export function VideoImportForm({
 								})
 							}
 							onEditPath={() => picker.cancel("video")}
-							onApplyPath={(path) => applyFile("video", { path })}
+							onApplyPath={(path) => applyFile("video", path)}
 							onRemove={mediaPath ? () => applyFile("video", null) : undefined}
-							onAssociate={(path) => applyFile("video", { path })}
+							onAssociate={(path) => applyFile("video", path)}
 						>
 							{pickerError("video")}
 						</VideoImportFileRow>

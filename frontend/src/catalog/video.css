@@ -41,6 +41,15 @@
 .video-file-row + .video-file-row {
 	border-top: 1px solid var(--color-border);
 }
+.video-file-row:first-child {
+	border-radius: 8px 8px 0 0;
+}
+.video-file-row:last-child {
+	border-radius: 0 0 8px 8px;
+}
+.video-input-fields:enabled .video-file-row:hover {
+	background: var(--color-surface-hover);
+}
 .video-file-main,
 .video-file-more {
 	border: 0;
@@ -58,10 +67,6 @@
 	padding: 12px;
 	border-radius: 7px;
 	text-align: start;
-}
-.video-file-main:enabled:hover,
-.video-file-more:enabled:hover {
-	background: var(--color-surface-hover);
 }
 .video-file-icon {
 	flex: none;

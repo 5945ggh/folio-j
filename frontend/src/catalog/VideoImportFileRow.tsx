@@ -18,7 +18,6 @@ export function VideoImportFileRow({
 	candidates = [],
 	picking,
 	onPick,
-	onUpload,
 	onEditPath,
 	onApplyPath,
 	onRemove,
@@ -32,7 +31,6 @@ export function VideoImportFileRow({
 	candidates?: readonly FileCandidate[];
 	picking?: boolean;
 	onPick: () => void;
-	onUpload?: (file: File) => void;
 	onEditPath: () => void;
 	onApplyPath: (path: string) => void;
 	onRemove?: () => void;
@@ -42,7 +40,6 @@ export function VideoImportFileRow({
 	const isVideo = label === "本机视频";
 	const fileLabel = isVideo ? "视频" : label;
 	const menuLabel = `${label}更多操作`;
-	const uploadLabel = `上传${label}`;
 	const pickLabel = isVideo
 		? name
 			? "更换视频文件"
@@ -60,7 +57,6 @@ export function VideoImportFileRow({
 	const main = useRef<HTMLButtonElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const menu = useRef<HTMLDivElement>(null);
-	const upload = useRef<HTMLInputElement>(null);
 	const pathField = useRef<HTMLInputElement>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [manualOpen, setManualOpen] = useState(false);
@@ -140,10 +136,8 @@ export function VideoImportFileRow({
 								: emptyHint[label]}
 					</span>
 				</span>
-				{!singleCandidate && (
-					<span className="video-file-action">
-						{name ? "更换" : label === "主字幕" ? "选择文件" : "添加"}
-					</span>
+				{label === "主字幕" && !visibleName && (
+					<span className="video-file-action">选择文件</span>
 				)}
 			</button>
 			{singleCandidate && (
@@ -187,8 +181,11 @@ export function VideoImportFileRow({
 					const box = trigger.current?.getBoundingClientRect();
 					if (!box) return;
 					const panel = event.currentTarget;
-					const below = box.bottom + 6;
-					const above = box.top - panel.offsetHeight - 6;
+					// Keep the menu close to the dots inside the larger hit target.
+					const dotsY = box.top + box.height / 2;
+					const gap = 8;
+					const below = dotsY + gap;
+					const above = dotsY - gap - panel.offsetHeight;
 					panel.style.top = `${Math.max(12, below + panel.offsetHeight + 12 <= innerHeight ? below : above)}px`;
 					panel.style.right = `${Math.max(12, Math.min(innerWidth - box.right, innerWidth - panel.offsetWidth - 12))}px`;
 					panel
@@ -227,19 +224,6 @@ export function VideoImportFileRow({
 					items[next]?.focus();
 				}}
 			>
-				{onUpload && (
-					<button
-						type="button"
-						role="menuitem"
-						tabIndex={-1}
-						onClick={() => {
-							closeMenu();
-							upload.current?.click();
-						}}
-					>
-						{uploadLabel}
-					</button>
-				)}
 				<button
 					type="button"
 					role="menuitem"
@@ -266,23 +250,6 @@ export function VideoImportFileRow({
 					</button>
 				)}
 			</div>
-			{onUpload && (
-				<input
-					ref={upload}
-					type="file"
-					hidden
-					aria-label={uploadLabel}
-					accept=".ass,.srt"
-					onChange={(event) => {
-						const file = event.currentTarget.files?.[0];
-						if (file) {
-							setManualOpen(false);
-							onUpload(file);
-						}
-						event.currentTarget.value = "";
-					}}
-				/>
-			)}
 			{!name && candidates.length > 1 && (
 				<div className="video-file-alternatives">
 					{candidates.map((candidate) => (

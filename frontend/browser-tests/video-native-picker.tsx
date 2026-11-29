@@ -12,6 +12,8 @@ const mp4 = `${folder}/${stem}.mp4`;
 const mkv = "/参考视频/夏.mkv";
 const srt = "/参考视频/夏.srt";
 const alternateSubtitle = "/参考视频/夏.ass";
+const chosenSecondary = "/本机字幕/参考译文.srt";
+const pastedSecondary = "/本机字幕/替换译文.srt";
 const secondaryPath = "/本机字幕/中文.srt";
 const largeSecondary = "/本机字幕/过大.srt";
 const badPath = "/不存在/坏路径.srt";
@@ -379,12 +381,16 @@ export async function videoNativePicker(h: BrowserHarness) {
 			"The three files should share one group, followed by title and an optional initial source",
 		);
 		check(
-			!visible(button("上传主字幕", primaryRow)) &&
-				!visible(button("粘贴路径", primaryRow)) &&
-				button("导入")?.disabled,
-			"The blank file row must keep alternate acquisition in the more menu",
+			!visible(button("粘贴路径", primaryRow)) && button("导入")?.disabled,
+			"The blank file row must keep manual path entry in the more menu",
 		);
 		await showFileMenu("主字幕");
+		check(
+			visible(button("粘贴路径", primaryRow)) &&
+				!button("上传主字幕", primaryRow) &&
+				!container.querySelector('.video-import-dialog input[type="file"]'),
+			"The primary subtitle menu must offer a path without mounting an upload input",
+		);
 		const menuTrigger = button("主字幕更多操作", primaryRow);
 		const browserKey = (
 			window as Window & { browserKey?: (key: string) => Promise<void> }
@@ -490,45 +496,44 @@ export async function videoNativePicker(h: BrowserHarness) {
 			() => !settingsExpanded(),
 			"Ordinary settings can close after the problem is addressed",
 		);
-		const superseded = await nextPick("选择本机副字幕", subtitles);
-		const secondaryMenu = await showFileMenu("副字幕");
-		check(
-			visible(button("上传副字幕", secondaryMenu)),
-			"The subtitle file menu must offer browser upload",
-		);
-		const upload = input(section("副字幕"), 'input[type="file"]');
-		let uploadPickerOpened = false;
-		// Use the actual menu action without opening the operating system file picker.
-		upload.click = () => {
-			uploadPickerOpened = true;
-		};
-		click("上传副字幕", secondaryMenu);
-		check(
-			uploadPickerOpened,
-			"The upload menu item must invoke the file input",
-		);
-		const transfer = new DataTransfer();
-		transfer.items.add(
-			new File(["1\n00:00:00,000 --> 00:00:01,000\n字幕\n"], "上传.srt"),
-		);
-		upload.files = transfer.files;
-		upload.dispatchEvent(new Event("change", { bubbles: true }));
+		const secondaryPick = await nextPick("选择本机副字幕", subtitles);
+		picker.complete(secondaryPick, chosenSecondary);
 		await until(
 			() =>
-				superseded.signal.aborted &&
-				previews.at(-1)?.secondary != null &&
-				shows("上传.srt"),
-			"Uploading a new subtitle must abort the older picker and use the existing upload preview",
+				hasChosenPath("副字幕", chosenSecondary) &&
+				chooserEnabled("选择本机副字幕"),
+			"Native selection must populate the secondary subtitle",
 		);
+		const secondaryMenu = await showFileMenu("副字幕");
 		check(
-			previews.some(
-				(preview) =>
-					preview.secondary &&
-					"filename" in preview.secondary &&
-					preview.secondary.filename === "上传.srt",
-			),
-			"Subtitle uploads must still send uploaded bytes to preview",
+			visible(button("粘贴路径", secondaryMenu)) &&
+				!button("上传副字幕", secondaryMenu) &&
+				!secondaryMenu.querySelector('input[type="file"]'),
+			"The secondary subtitle menu must offer a path without browser upload",
 		);
+		await browserKey("Escape");
+		await until(
+			() => !visible(secondaryMenu.querySelector('[role="menu"]')),
+			"Closing the more menu must allow a new native selection",
+		);
+		const superseded = await nextPick("选择本机副字幕", subtitles);
+		const manualSubtitle = await editPath("副字幕");
+		inputValue(manualSubtitle.field, pastedSecondary);
+		await until(
+			() =>
+				superseded.signal.aborted && hasChosenPath("副字幕", chosenSecondary),
+			"Editing the path must abort the older picker while keeping the selected subtitle",
+		);
+		click("应用路径", manualSubtitle.row);
+		await until(() => {
+			const secondary = previews.at(-1)?.secondary;
+			return (
+				hasChosenPath("副字幕", pastedSecondary) &&
+				secondary != null &&
+				"path" in secondary &&
+				secondary.path === pastedSecondary
+			);
+		}, "Applying the pasted subtitle must submit its local path for preview");
 		picker.complete(superseded, secondaryPath);
 		const unavailable = await nextPick("选择本机副字幕", subtitles);
 		picker.unavailable(unavailable);
@@ -537,8 +542,9 @@ export async function videoNativePicker(h: BrowserHarness) {
 			"Unavailable chooser must advertise the path fallback",
 		);
 		check(
-			shows("上传.srt") && !shows(secondaryPath),
-			"Late picker results and failure must preserve the uploaded subtitle",
+			hasChosenPath("副字幕", pastedSecondary) &&
+				!hasChosenPath("副字幕", secondaryPath),
+			"Late picker results and failure must preserve the manually applied subtitle",
 		);
 		const secondary = await editPath("副字幕");
 		inputValue(secondary.field, badPath);
