@@ -68,7 +68,12 @@ class TranslationLimits(BaseModel):
     default_max_output_tokens: int = Field(default=4000, ge=1, le=100000)
 
 
+class MediaSettings(BaseModel):
+    proxy_cache_max_bytes: int = Field(default=2 * 1024 * 1024 * 1024, ge=0)
+
+
 class Settings(BaseModel):
+    media: MediaSettings = Field(default_factory=MediaSettings)
     translation: TranslationLimits = Field(default_factory=TranslationLimits)
     server: ServerSettings = Field(default_factory=ServerSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)

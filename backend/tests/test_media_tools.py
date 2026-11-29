@@ -2,6 +2,7 @@
 
 import asyncio
 import errno
+import json
 import os
 import sqlite3
 import subprocess
@@ -19,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from support_api import api_client, assert_utc_timestamp
 
 from app.main import create_app
-from app.media_tools_schemas import MediaToolPaths
+from app.media_tools_schemas import MediaToolPaths, MediaToolSettings
 from app.platform_io import FileLockError, exclusive_file_lock
 from app.services import media_tools
 from app.services.media_tools import (
@@ -39,6 +40,74 @@ def _tool_file(directory: Path, name: str) -> str:
     path.touch()
     path.chmod(0o700)
     return str(path)
+
+
+@pytest.mark.parametrize("uppercase_tags", [False, True])
+def test_inspect_video_extracts_bounded_stream_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, uppercase_tags: bool
+) -> None:
+    ffprobe = _tool_file(tmp_path, "ffprobe")
+    settings = MediaToolSettings(
+        ffmpeg_path=None, ffprobe_path=ffprobe, revision=1, updated_at=None
+    )
+
+    def run(
+        path: str,
+        arguments: tuple[str, ...],
+        _deadline: float,
+        _stopped: Event,
+    ) -> _CommandResult:
+        assert path == ffprobe
+        if arguments == ("-version",):
+            return _CommandResult("available", output="ffprobe version fake")
+        show_entries = arguments[arguments.index("-show_entries") + 1]
+        assert "pix_fmt,profile" in show_entries
+        assert "stream_tags=language,title" in show_entries
+        assert "stream_disposition=default,attached_pic" in show_entries
+        return _CommandResult(
+            "available",
+            output=json.dumps(
+                {
+                    "format": {"format_name": "matroska,webm", "duration": "1.5"},
+                    "streams": [
+                        {
+                            "index": 0,
+                            "codec_type": "video",
+                            "codec_name": "mjpeg",
+                            "disposition": {"default": 0, "attached_pic": 1},
+                        },
+                        {
+                            "index": 2,
+                            "codec_type": "video",
+                            "codec_name": "hevc",
+                            "pix_fmt": " yuv420p10le ",
+                            "profile": "Main 10\0",
+                        },
+                        {
+                            "index": 3,
+                            "codec_type": "audio",
+                            "codec_name": "flac",
+                            "channels": 2,
+                            "tags": {
+                                "LANGUAGE" if uppercase_tags else "language": "  jpn\0\u202e  ",
+                                "TITLE" if uppercase_tags else "title": "日本語\n" * 200,
+                            },
+                            "disposition": {"default": 1, "attached_pic": 0},
+                        },
+                    ],
+                }
+            ),
+        )
+
+    monkeypatch.setattr(media_tools, "_run_command", run)
+    probe = media_tools.inspect_video(settings, tmp_path / "sample.mkv", Event())
+    assert (probe.status, probe.duration_ms) == ("available", 1500)
+    cover, video, audio = probe.streams
+    assert cover.attached_pic and not cover.is_default
+    assert (video.pix_fmt, video.profile) == ("yuv420p10le", "Main 10")
+    assert audio.is_default and not audio.attached_pic
+    assert audio.language == "jpn" and audio.title == ("日本語" * 200)[:256]
+    assert video.title is None and cover.pix_fmt is None
 
 
 @pytest.mark.asyncio

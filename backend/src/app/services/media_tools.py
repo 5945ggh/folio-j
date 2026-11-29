@@ -352,7 +352,9 @@ def inspect_video(settings: MediaToolSettings, path: Path, stopped: Event) -> Vi
         (
             *_INPUT_OPTIONS,
             "-show_entries",
-            "format=format_name,duration:stream=index,codec_type,codec_name,width,height,channels",
+            "format=format_name,duration"
+            ":stream=index,codec_type,codec_name,width,height,channels,pix_fmt,profile"
+            ":stream_tags=language,title:stream_disposition=default,attached_pic",
             "-of",
             "json",
             "-i",

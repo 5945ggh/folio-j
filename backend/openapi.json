@@ -1656,6 +1656,27 @@
         "title": "BookmarksResponse",
         "type": "object"
       },
+      "BrowserPlaybackCapabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "mkv": {
+            "$ref": "#/components/schemas/ContainerPlaybackCapabilities"
+          },
+          "mp4": {
+            "$ref": "#/components/schemas/ContainerPlaybackCapabilities"
+          },
+          "webm": {
+            "$ref": "#/components/schemas/ContainerPlaybackCapabilities"
+          }
+        },
+        "required": [
+          "mp4",
+          "webm",
+          "mkv"
+        ],
+        "title": "BrowserPlaybackCapabilities",
+        "type": "object"
+      },
       "BuiltinCardTemplate": {
         "additionalProperties": false,
         "properties": {
@@ -1839,6 +1860,48 @@
           "part_count"
         ],
         "title": "ChapterSummary",
+        "type": "object"
+      },
+      "ContainerPlaybackCapabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "audio": {
+            "items": {
+              "enum": [
+                "aac",
+                "flac",
+                "opus",
+                "vorbis",
+                "mp3",
+                "ac3",
+                "eac3"
+              ],
+              "type": "string"
+            },
+            "title": "Audio",
+            "type": "array"
+          },
+          "video": {
+            "items": {
+              "enum": [
+                "h264_8bit",
+                "h264_10bit",
+                "hevc_8bit",
+                "hevc_10bit",
+                "vp9",
+                "av1"
+              ],
+              "type": "string"
+            },
+            "title": "Video",
+            "type": "array"
+          }
+        },
+        "required": [
+          "video",
+          "audio"
+        ],
+        "title": "ContainerPlaybackCapabilities",
         "type": "object"
       },
       "ContextCopySettingsResponse": {
@@ -6457,6 +6520,405 @@
         "title": "PickResult",
         "type": "object"
       },
+      "PlaybackAudioStream": {
+        "properties": {
+          "channels": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channels"
+          },
+          "codec_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codec Name"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "index",
+          "codec_name",
+          "channels",
+          "language",
+          "title",
+          "is_default"
+        ],
+        "title": "PlaybackAudioStream",
+        "type": "object"
+      },
+      "PlaybackJobResponse": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "remux_aac",
+              "transcode_h264_aac"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "queued",
+                  "remuxing",
+                  "transcoding",
+                  "finalizing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "enum": [
+              "preparing",
+              "ready",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stream_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stream Url"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "profile",
+          "stage",
+          "progress",
+          "stream_url",
+          "error"
+        ],
+        "title": "PlaybackJobResponse",
+        "type": "object"
+      },
+      "PlaybackPlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/BrowserPlaybackCapabilities"
+          },
+          "force_transcode": {
+            "default": false,
+            "title": "Force Transcode",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "capabilities"
+        ],
+        "title": "PlaybackPlanRequest",
+        "type": "object"
+      },
+      "PlaybackPreparing": {
+        "properties": {
+          "audio_streams": {
+            "items": {
+              "$ref": "#/components/schemas/PlaybackAudioStream"
+            },
+            "title": "Audio Streams",
+            "type": "array"
+          },
+          "binding_revision": {
+            "title": "Binding Revision",
+            "type": "integer"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "remux_aac",
+              "transcode_h264_aac"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "selected_audio_stream": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Audio Stream"
+          },
+          "stage": {
+            "enum": [
+              "queued",
+              "remuxing",
+              "transcoding",
+              "finalizing"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "status": {
+            "const": "preparing",
+            "default": "preparing",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "profile",
+          "stage",
+          "progress",
+          "audio_streams",
+          "selected_audio_stream",
+          "binding_revision"
+        ],
+        "title": "PlaybackPreparing",
+        "type": "object"
+      },
+      "PlaybackReady": {
+        "properties": {
+          "audio_streams": {
+            "items": {
+              "$ref": "#/components/schemas/PlaybackAudioStream"
+            },
+            "title": "Audio Streams",
+            "type": "array"
+          },
+          "binding_revision": {
+            "title": "Binding Revision",
+            "type": "integer"
+          },
+          "can_fallback_transcode": {
+            "title": "Can Fallback Transcode",
+            "type": "boolean"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "direct",
+              "cached_mp4"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "remux_aac",
+                  "transcode_h264_aac"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "selected_audio_stream": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Audio Stream"
+          },
+          "status": {
+            "const": "ready",
+            "default": "ready",
+            "title": "Status",
+            "type": "string"
+          },
+          "stream_url": {
+            "title": "Stream Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "stream_url",
+          "content_type",
+          "profile",
+          "audio_streams",
+          "selected_audio_stream",
+          "binding_revision",
+          "can_fallback_transcode"
+        ],
+        "title": "PlaybackReady",
+        "type": "object"
+      },
+      "PlaybackSubtitleOnly": {
+        "properties": {
+          "audio_streams": {
+            "items": {
+              "$ref": "#/components/schemas/PlaybackAudioStream"
+            },
+            "title": "Audio Streams",
+            "type": "array"
+          },
+          "binding_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding Revision"
+          },
+          "file_exists": {
+            "title": "File Exists",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "unbound",
+              "file_missing",
+              "fingerprint_mismatch",
+              "ffmpeg_unavailable",
+              "transcode_unavailable",
+              "unsupported_media"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "selected_audio_stream": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Audio Stream"
+          },
+          "status": {
+            "const": "subtitle_only",
+            "default": "subtitle_only",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "message",
+          "file_exists",
+          "audio_streams",
+          "selected_audio_stream",
+          "binding_revision"
+        ],
+        "title": "PlaybackSubtitleOnly",
+        "type": "object"
+      },
       "PositionAnchor": {
         "additionalProperties": false,
         "properties": {
@@ -9841,6 +10303,74 @@
         "title": "VideoBindingInput",
         "type": "object"
       },
+      "VideoBindingPreferencesUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_binding_revision": {
+            "minimum": 0.0,
+            "title": "Expected Binding Revision",
+            "type": "integer"
+          },
+          "preferred_audio_stream": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Audio Stream"
+          },
+          "sync_offset_ms": {
+            "default": 0,
+            "maximum": 600000.0,
+            "minimum": -600000.0,
+            "title": "Sync Offset Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_binding_revision"
+        ],
+        "title": "VideoBindingPreferencesUpdate",
+        "type": "object"
+      },
+      "VideoDisplayPreferences": {
+        "additionalProperties": false,
+        "properties": {
+          "pause_on_lookup": {
+            "default": true,
+            "title": "Pause On Lookup",
+            "type": "boolean"
+          },
+          "show_primary": {
+            "default": true,
+            "title": "Show Primary",
+            "type": "boolean"
+          },
+          "show_secondary": {
+            "default": true,
+            "title": "Show Secondary",
+            "type": "boolean"
+          },
+          "show_sidebar": {
+            "default": true,
+            "title": "Show Sidebar",
+            "type": "boolean"
+          },
+          "subtitle_scale": {
+            "default": 1.0,
+            "maximum": 2.0,
+            "minimum": 0.75,
+            "title": "Subtitle Scale",
+            "type": "number"
+          }
+        },
+        "title": "VideoDisplayPreferences",
+        "type": "object"
+      },
       "VideoImportInput": {
         "additionalProperties": false,
         "properties": {
@@ -9922,6 +10452,225 @@
         "title": "VideoImportReceipt",
         "type": "object"
       },
+      "VideoPlaybackPosition": {
+        "properties": {
+          "display_prefs": {
+            "$ref": "#/components/schemas/VideoDisplayPreferences"
+          },
+          "playback_rate": {
+            "maximum": 4.0,
+            "minimum": 0.25,
+            "title": "Playback Rate",
+            "type": "number"
+          },
+          "position_ms": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Position Ms",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "position_ms",
+          "playback_rate",
+          "display_prefs",
+          "revision",
+          "updated_at"
+        ],
+        "title": "VideoPlaybackPosition",
+        "type": "object"
+      },
+      "VideoPlaybackPositionUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "display_prefs": {
+            "$ref": "#/components/schemas/VideoDisplayPreferences"
+          },
+          "expected_revision": {
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "playback_rate": {
+            "maximum": 4.0,
+            "minimum": 0.25,
+            "title": "Playback Rate",
+            "type": "number"
+          },
+          "position_ms": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Position Ms",
+            "type": "integer"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "expected_revision",
+          "position_ms",
+          "playback_rate",
+          "display_prefs"
+        ],
+        "title": "VideoPlaybackPositionUpdate",
+        "type": "object"
+      },
+      "VideoPlayerBinding": {
+        "properties": {
+          "binding_revision": {
+            "title": "Binding Revision",
+            "type": "integer"
+          },
+          "media_fingerprint": {
+            "title": "Media Fingerprint",
+            "type": "string"
+          },
+          "media_path": {
+            "title": "Media Path",
+            "type": "string"
+          },
+          "preferred_audio_stream": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Audio Stream"
+          },
+          "probe": {
+            "$ref": "#/components/schemas/VideoProbeInfo"
+          },
+          "sync_offset_ms": {
+            "title": "Sync Offset Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "media_path",
+          "media_fingerprint",
+          "probe",
+          "binding_revision",
+          "preferred_audio_stream",
+          "sync_offset_ms"
+        ],
+        "title": "VideoPlayerBinding",
+        "type": "object"
+      },
+      "VideoPlayerResponse": {
+        "properties": {
+          "binding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoPlayerBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "playback_position": {
+            "$ref": "#/components/schemas/VideoPlaybackPosition"
+          },
+          "primary_cues": {
+            "items": {
+              "$ref": "#/components/schemas/TimedTextCue"
+            },
+            "title": "Primary Cues",
+            "type": "array"
+          },
+          "readings_generation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readings Generation Id"
+          },
+          "secondary_cues": {
+            "items": {
+              "$ref": "#/components/schemas/TimedTextCue"
+            },
+            "title": "Secondary Cues",
+            "type": "array"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_title": {
+            "title": "Source Title",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/MaterialUsageResponse"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material_id",
+          "title",
+          "source_id",
+          "source_title",
+          "version_id",
+          "duration_ms",
+          "warnings",
+          "usage",
+          "binding",
+          "playback_position",
+          "readings_generation_id",
+          "primary_cues",
+          "secondary_cues"
+        ],
+        "title": "VideoPlayerResponse",
+        "type": "object"
+      },
       "VideoProbeInfo": {
         "properties": {
           "duration_ms": {
@@ -9970,6 +10719,11 @@
       },
       "VideoStreamInfo": {
         "properties": {
+          "attached_pic": {
+            "default": false,
+            "title": "Attached Pic",
+            "type": "boolean"
+          },
           "channels": {
             "anyOf": [
               {
@@ -10011,6 +10765,59 @@
             "minimum": 0.0,
             "title": "Index",
             "type": "integer"
+          },
+          "is_default": {
+            "default": false,
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "pix_fmt": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pix Fmt"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "width": {
             "anyOf": [
@@ -16750,6 +17557,446 @@
           }
         },
         "summary": "Update Binding"
+      }
+    },
+    "/api/videos/{material_id}/binding/preferences": {
+      "patch": {
+        "operationId": "updateVideoBindingPreferences",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoBindingPreferencesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoPlayerBinding"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Preferences"
+      }
+    },
+    "/api/videos/{material_id}/playback-jobs/{job_id}": {
+      "delete": {
+        "operationId": "cancelVideoPlaybackJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Playback Job"
+      },
+      "get": {
+        "operationId": "getVideoPlaybackJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Playback Job"
+      }
+    },
+    "/api/videos/{material_id}/playback-plan": {
+      "post": {
+        "operationId": "createVideoPlaybackPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "preparing": "#/components/schemas/PlaybackPreparing",
+                      "ready": "#/components/schemas/PlaybackReady",
+                      "subtitle_only": "#/components/schemas/PlaybackSubtitleOnly"
+                    },
+                    "propertyName": "status"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaybackReady"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaybackPreparing"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlaybackSubtitleOnly"
+                    }
+                  ],
+                  "title": "Response Createvideoplaybackplan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Playback Plan"
+      }
+    },
+    "/api/videos/{material_id}/playback-position": {
+      "put": {
+        "operationId": "saveVideoPlaybackPosition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoPlaybackPositionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoPlaybackPosition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Position"
+      }
+    },
+    "/api/videos/{material_id}/player": {
+      "get": {
+        "operationId": "getVideoPlayer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoPlayerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Player"
+      }
+    },
+    "/api/videos/{material_id}/readings": {
+      "get": {
+        "operationId": "getVideoReadings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "generation_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Generation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialReadingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Readings"
+      }
+    },
+    "/api/videos/{material_id}/stream": {
+      "get": {
+        "operationId": "streamVideoPlayback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": true,
+            "schema": {
+              "enum": [
+                "direct",
+                "cached_mp4"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "binding_revision",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Binding Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cache_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cache Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Playback"
       }
     }
   }

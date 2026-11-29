@@ -22,7 +22,7 @@ from app.api.media_tools import router as media_tools_router
 from app.api.settings import router as settings_router
 from app.api.sources import router as sources_router
 from app.api.videos import router as videos_router
-from app.config import load_settings
+from app.config import load_settings, resolve_settings
 from app.db import create_engine
 from app.jobs.runtime import recover_chat_jobs, start_chat_worker
 from app.jobs.supervision import BackgroundWorker, workers
@@ -34,6 +34,7 @@ from app.services.anki_connect import AnkiConnectError, connection_error_message
 from app.services.chat import ChatError
 from app.services.dictionary_store import DictionaryStore
 from app.services.native_picker import native_picker
+from app.services.playback_runtime import VideoPlaybackRuntime
 from app.services.reader_views import ReaderViews
 from app.services.settings import interrupt_unfinished
 from app.services.startup import ApplicationStartupError
@@ -97,6 +98,15 @@ def create_app(
             engine = create_engine(path, require_existing=require_existing)
             resources.push_async_callback(engine.dispose)
             application.state.session_factory = async_sessionmaker(engine, expire_on_commit=False)
+            video_playback = VideoPlaybackRuntime(
+                path,
+                max_cache_bytes=resolve_settings(
+                    selected_path=path
+                ).settings.media.proxy_cache_max_bytes,
+            )
+            resources.push_async_callback(video_playback.close)
+            await video_playback.start()
+            application.state.video_playback = video_playback
             reader_views = ReaderViews(application.state.session_factory)
             application.state.reader_views = reader_views
             statistics_runtime = StatisticsRuntime()

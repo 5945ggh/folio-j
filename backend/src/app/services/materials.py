@@ -420,5 +420,6 @@ async def delete_material(
         except BaseException:
             await session.rollback()
             raise
+    await application.state.video_playback.invalidate_material(material_id)
     await notify_content_deleted(application, cancelled, translations_revoked=True)
     return MaterialDeleteResult(material_id=material_id, deleted_segment_ids=deleted_ids)

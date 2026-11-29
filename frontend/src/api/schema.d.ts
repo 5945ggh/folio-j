@@ -1787,6 +1787,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/videos/{material_id}/binding/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Preferences */
+        patch: operations["updateVideoBindingPreferences"];
+        trace?: never;
+    };
+    "/api/videos/{material_id}/playback-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Playback Job */
+        get: operations["getVideoPlaybackJob"];
+        put?: never;
+        post?: never;
+        /** Cancel Playback Job */
+        delete: operations["cancelVideoPlaybackJob"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{material_id}/playback-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Playback Plan */
+        post: operations["createVideoPlaybackPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{material_id}/playback-position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Position */
+        put: operations["saveVideoPlaybackPosition"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{material_id}/player": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Player */
+        get: operations["getVideoPlayer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{material_id}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Readings */
+        get: operations["getVideoReadings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/videos/{material_id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Playback */
+        get: operations["streamVideoPlayback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2354,6 +2474,12 @@ export interface components {
             /** Version Id */
             version_id: string;
         };
+        /** BrowserPlaybackCapabilities */
+        BrowserPlaybackCapabilities: {
+            mkv: components["schemas"]["ContainerPlaybackCapabilities"];
+            mp4: components["schemas"]["ContainerPlaybackCapabilities"];
+            webm: components["schemas"]["ContainerPlaybackCapabilities"];
+        };
         /** BuiltinCardTemplate */
         BuiltinCardTemplate: {
             /** Back */
@@ -2424,6 +2550,13 @@ export interface components {
             part_count: number;
             /** Title */
             title: string;
+        };
+        /** ContainerPlaybackCapabilities */
+        ContainerPlaybackCapabilities: {
+            /** Audio */
+            audio: ("aac" | "flac" | "opus" | "vorbis" | "mp3" | "ac3" | "eac3")[];
+            /** Video */
+            video: ("h264_8bit" | "h264_10bit" | "hevc_8bit" | "hevc_10bit" | "vp9" | "av1")[];
         };
         /** ContextCopySettingsResponse */
         ContextCopySettingsResponse: {
@@ -3932,6 +4065,131 @@ export interface components {
              */
             status: "selected" | "cancelled";
         };
+        /** PlaybackAudioStream */
+        PlaybackAudioStream: {
+            /** Channels */
+            channels: number | null;
+            /** Codec Name */
+            codec_name: string | null;
+            /** Index */
+            index: number;
+            /** Is Default */
+            is_default: boolean;
+            /** Language */
+            language: string | null;
+            /** Title */
+            title: string | null;
+        };
+        /** PlaybackJobResponse */
+        PlaybackJobResponse: {
+            /** Error */
+            error: string | null;
+            /** Job Id */
+            job_id: string;
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "remux_aac" | "transcode_h264_aac";
+            /** Progress */
+            progress: number | null;
+            /** Stage */
+            stage: ("queued" | "remuxing" | "transcoding" | "finalizing") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "preparing" | "ready" | "failed" | "cancelled";
+            /** Stream Url */
+            stream_url: string | null;
+        };
+        /** PlaybackPlanRequest */
+        PlaybackPlanRequest: {
+            capabilities: components["schemas"]["BrowserPlaybackCapabilities"];
+            /**
+             * Force Transcode
+             * @default false
+             */
+            force_transcode: boolean;
+        };
+        /** PlaybackPreparing */
+        PlaybackPreparing: {
+            /** Audio Streams */
+            audio_streams: components["schemas"]["PlaybackAudioStream"][];
+            /** Binding Revision */
+            binding_revision: number;
+            /** Job Id */
+            job_id: string;
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "remux_aac" | "transcode_h264_aac";
+            /** Progress */
+            progress: number | null;
+            /** Selected Audio Stream */
+            selected_audio_stream: number | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "queued" | "remuxing" | "transcoding" | "finalizing";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "preparing";
+        };
+        /** PlaybackReady */
+        PlaybackReady: {
+            /** Audio Streams */
+            audio_streams: components["schemas"]["PlaybackAudioStream"][];
+            /** Binding Revision */
+            binding_revision: number;
+            /** Can Fallback Transcode */
+            can_fallback_transcode: boolean;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "direct" | "cached_mp4";
+            /** Profile */
+            profile: ("remux_aac" | "transcode_h264_aac") | null;
+            /** Selected Audio Stream */
+            selected_audio_stream: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "ready";
+            /** Stream Url */
+            stream_url: string;
+        };
+        /** PlaybackSubtitleOnly */
+        PlaybackSubtitleOnly: {
+            /** Audio Streams */
+            audio_streams: components["schemas"]["PlaybackAudioStream"][];
+            /** Binding Revision */
+            binding_revision: number | null;
+            /** File Exists */
+            file_exists: boolean;
+            /** Message */
+            message: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "unbound" | "file_missing" | "fingerprint_mismatch" | "ffmpeg_unavailable" | "transcode_unavailable" | "unsupported_media";
+            /** Selected Audio Stream */
+            selected_audio_stream: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "subtitle_only";
+        };
         /** PositionAnchor */
         PositionAnchor: {
             /**
@@ -5175,6 +5433,46 @@ export interface components {
             /** Media Path */
             media_path: string | null;
         };
+        /** VideoBindingPreferencesUpdate */
+        VideoBindingPreferencesUpdate: {
+            /** Expected Binding Revision */
+            expected_binding_revision: number;
+            /** Preferred Audio Stream */
+            preferred_audio_stream?: number | null;
+            /**
+             * Sync Offset Ms
+             * @default 0
+             */
+            sync_offset_ms: number;
+        };
+        /** VideoDisplayPreferences */
+        VideoDisplayPreferences: {
+            /**
+             * Pause On Lookup
+             * @default true
+             */
+            pause_on_lookup: boolean;
+            /**
+             * Show Primary
+             * @default true
+             */
+            show_primary: boolean;
+            /**
+             * Show Secondary
+             * @default true
+             */
+            show_secondary: boolean;
+            /**
+             * Show Sidebar
+             * @default true
+             */
+            show_sidebar: boolean;
+            /**
+             * Subtitle Scale
+             * @default 1
+             */
+            subtitle_scale: number;
+        };
         /** VideoImportInput */
         VideoImportInput: {
             /** Media Path */
@@ -5196,6 +5494,70 @@ export interface components {
             /** Version Id */
             version_id: string;
         };
+        /** VideoPlaybackPosition */
+        VideoPlaybackPosition: {
+            display_prefs: components["schemas"]["VideoDisplayPreferences"];
+            /** Playback Rate */
+            playback_rate: number;
+            /** Position Ms */
+            position_ms: number;
+            /** Revision */
+            revision: number;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** VideoPlaybackPositionUpdate */
+        VideoPlaybackPositionUpdate: {
+            display_prefs: components["schemas"]["VideoDisplayPreferences"];
+            /** Expected Revision */
+            expected_revision: number;
+            /** Playback Rate */
+            playback_rate: number;
+            /** Position Ms */
+            position_ms: number;
+            /** Version Id */
+            version_id: string;
+        };
+        /** VideoPlayerBinding */
+        VideoPlayerBinding: {
+            /** Binding Revision */
+            binding_revision: number;
+            /** Media Fingerprint */
+            media_fingerprint: string;
+            /** Media Path */
+            media_path: string;
+            /** Preferred Audio Stream */
+            preferred_audio_stream: number | null;
+            probe: components["schemas"]["VideoProbeInfo"];
+            /** Sync Offset Ms */
+            sync_offset_ms: number;
+        };
+        /** VideoPlayerResponse */
+        VideoPlayerResponse: {
+            binding: components["schemas"]["VideoPlayerBinding"] | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Material Id */
+            material_id: string;
+            playback_position: components["schemas"]["VideoPlaybackPosition"];
+            /** Primary Cues */
+            primary_cues: components["schemas"]["TimedTextCue"][];
+            /** Readings Generation Id */
+            readings_generation_id: string | null;
+            /** Secondary Cues */
+            secondary_cues: components["schemas"]["TimedTextCue"][];
+            /** Source Id */
+            source_id: string;
+            /** Source Title */
+            source_title: string;
+            /** Title */
+            title: string;
+            usage: components["schemas"]["MaterialUsageResponse"];
+            /** Version Id */
+            version_id: string;
+            /** Warnings */
+            warnings: string[];
+        };
         /** VideoProbeInfo */
         VideoProbeInfo: {
             /** Duration Ms */
@@ -5213,6 +5575,11 @@ export interface components {
         };
         /** VideoStreamInfo */
         VideoStreamInfo: {
+            /**
+             * Attached Pic
+             * @default false
+             */
+            attached_pic: boolean;
             /** Channels */
             channels?: number | null;
             /** Codec Name */
@@ -5223,6 +5590,19 @@ export interface components {
             height?: number | null;
             /** Index */
             index: number;
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default: boolean;
+            /** Language */
+            language?: string | null;
+            /** Pix Fmt */
+            pix_fmt?: string | null;
+            /** Profile */
+            profile?: string | null;
+            /** Title */
+            title?: string | null;
             /** Width */
             width?: number | null;
         };
@@ -9765,6 +10145,275 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateVideoBindingPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoBindingPreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPlayerBinding"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getVideoPlaybackJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelVideoPlaybackJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createVideoPlaybackPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackReady"] | components["schemas"]["PlaybackPreparing"] | components["schemas"]["PlaybackSubtitleOnly"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saveVideoPlaybackPosition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoPlaybackPositionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPlaybackPosition"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getVideoPlayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPlayerResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getVideoReadings: {
+        parameters: {
+            query: {
+                version_id: string;
+                generation_id?: string | null;
+            };
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialReadingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    streamVideoPlayback: {
+        parameters: {
+            query: {
+                mode: "direct" | "cached_mp4";
+                binding_revision: number;
+                cache_key?: string | null;
+            };
+            header?: never;
+            path: {
+                material_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

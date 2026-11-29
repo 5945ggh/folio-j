@@ -62,14 +62,48 @@ def subtitle_bytes(path: Path, limit: int) -> bytes:
 def fingerprint(path: Path) -> str:
     try:
         with _open_regular(path) as source:
-            size = os.fstat(source.fileno()).st_size
-            digest = hashlib.sha256(b"folio-j-media-v1\0" + size.to_bytes(8, "big"))
-            digest.update(source.read(_SAMPLE_BYTES))
-            source.seek(max(0, size - _SAMPLE_BYTES))
-            digest.update(source.read(_SAMPLE_BYTES))
-            return digest.hexdigest()
+            return _fingerprint_handle(source)
     except OSError as exc:
         raise HTTPException(422, "无法读取本机视频文件") from exc
+
+
+def _fingerprint_handle(source: BinaryIO) -> str:
+    size = os.fstat(source.fileno()).st_size
+    digest = hashlib.sha256(b"folio-j-media-v1\0" + size.to_bytes(8, "big"))
+    source.seek(0)
+    digest.update(source.read(_SAMPLE_BYTES))
+    source.seek(max(0, size - _SAMPLE_BYTES))
+    digest.update(source.read(_SAMPLE_BYTES))
+    source.seek(0)
+    return digest.hexdigest()
+
+
+def open_bound_video(path: Path, expected_fingerprint: str | None = None) -> BinaryIO:
+    """Open once, verify the descriptor, and return ownership to the streaming caller.
+
+    Nonblocking open rejects a replacement FIFO. Fingerprinting the same descriptor
+    that will be streamed closes the pathname-check/open race.
+    """
+    try:
+        source = _open_regular(path)
+    except OSError as exc:
+        raise HTTPException(404, "本机视频文件不可用，请重新绑定") from exc
+    try:
+        before = os.fstat(source.fileno())
+        if expected_fingerprint is not None and _fingerprint_handle(source) != expected_fingerprint:
+            raise HTTPException(409, "本机视频指纹已变化，请重新绑定")
+        after = os.fstat(source.fileno())
+        current = path.stat()
+        if not os.path.samestat(before, current) or (
+            before.st_size,
+            before.st_mtime_ns,
+            before.st_ctime_ns,
+        ) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+            raise HTTPException(409, "本机视频在读取期间已变化，请重新绑定")
+        return source
+    except BaseException:
+        source.close()
+        raise
 
 
 def _revision(path: Path) -> tuple[int, int, int, int, int]:

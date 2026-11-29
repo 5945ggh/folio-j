@@ -1,6 +1,6 @@
 # 第一轮 MVP 实施基线
 
-> 状态核对：2026-11-29，应用代码基准为本地主线 `c586da95`。已包含视频 V0-A／V0-B／V1、原生路径选择和启动页／视频导入调整；各项验证的实际版本、环境与限制见下表，未完成的真实设备验证不因合入而视为通过。
+> 状态核对：2026-11-29，本轮基于本地主线 `f84e13db` 核对 V2-A 后端交付。已包含视频 V0-A／V0-B／V1、原生路径选择、启动页／视频导入调整和后端播放接口；各项验证的实际版本、环境与限制见下表，未完成的真实设备验证不因合入而视为通过。
 
 产品规则见 [PRD](../PRD.md)与[领域术语](../GLOSSARY.md)，实现机制见[架构](../ARCHITECTURE.md)，具体交互见[阅读与导航](../INFORMATION_ARCHITECTURE.md)。后续安排从 [EPUB 阶段](epub-reading/README.md)和[阅读评测计划](reading-practice/PLAN.md)进入；重要历史设计与验证结论见[主题索引](README.md#archived)，普通执行记录通过 Git 提交说明追溯。
 
@@ -11,8 +11,9 @@ beta.1 至 beta.3 的正式附件与各版实际验收范围统一见[发布记�
 | 能力 | 当前状态与边界 | 规范与验收入口 |
 | --- | --- | --- |
 | Anki 单向导出 | 已实现离线配置、类型与字段核验、附件和单次发送，阅读器接入制卡浮窗、设置与连接探测。词义回忆 v2 分开保存词汇释义与可选例句释义，现存个人配置可继续指定 v1。2026-11-24 后端 v1 与本机插件的 v6 兼容端点已在临时集合中完成实机读写；尚缺从阅读器发送到真实卡面与媒体播放的完整实机验收记录 | [使用步骤](../USAGE.md#在阅读器中制作-anki-卡片)、[后端阶段验收](anki/BACKEND_ACCEPTANCE.md)、[架构契约](../ARCHITECTURE.md#anki-单向导出接口)、[后续验收](anki/READER_EXPORT.md#后续实机验收) |
-| 视频素材 V1 | 已合入本地主线（`a9c8a287` 及后续 6 项审查修复）：双语字幕预览与导入、首代分词、本机绑定、封面重试及素材管理与删除闭环已完成，真实 MKV／ASS 流程已验证。后续导入布局已合入：三种文件放入同一组，按解析结果展开需要处理的事项；播放与媒体切片留待后续 | [V1 验收](video-modality/VALIDATION.md#v1-字幕与素材管理)、[审查修复复验](video-modality/VALIDATION.md#审查中保留的回归边界) |
-| 本机目录与媒体工具 | 启动页与主应用已接入系统选择窗口，保留手动输入和视频双向配对，设置提供 FFmpeg／FFprobe 路径、版本与编码器能力探测；视频导入与绑定见 V1，播放与媒体切片留待后续 | [原生选择验收](video-modality/NATIVE_PICKER_ACCEPTANCE.md)、[V0-B 验收](video-modality/VALIDATION.md#v0-b-媒体工具与故障恢复)、[设置契约](../PRD.md#本机目录与媒体工具) |
+| 视频素材 V1 | 已合入本地主线（`a9c8a287` 及后续 6 项审查修复）：双语字幕预览与导入、首代分词、本机绑定、封面重试及素材管理与删除闭环已完成，真实 MKV／ASS 流程已验证。后续导入布局已合入：三种文件放入同一组，按解析结果展开需要处理的事项；播放器界面与媒体切片留待后续 | [V1 验收](video-modality/VALIDATION.md#v1-字幕与素材管理)、[审查修复复验](video-modality/VALIDATION.md#审查中保留的回归边界) |
+| 视频播放后端 V2-A | 已实现能力决策、原文件 Range、完整 MP4 代理、作业取消与租约 LRU，以及字幕／注音、绑定偏好与播放位置接口；macOS 合成短视频验证通过，V2-B 播放器、真实长片、Safari／Firefox 和 Windows／Linux 实机待验 | [后端契约](../ARCHITECTURE.md#视频播放与代理缓存)、[后续计划](video-modality/PLAN.md) |
+| 本机目录与媒体工具 | 启动页与主应用已接入系统选择窗口，保留手动输入和视频双向配对，设置提供 FFmpeg／FFprobe 路径、版本与编码器能力探测；视频导入与绑定见 V1，播放器界面与媒体切片留待后续 | [原生选择验收](video-modality/NATIVE_PICKER_ACCEPTANCE.md)、[V0-B 验收](video-modality/VALIDATION.md#v0-b-媒体工具与故障恢复)、[设置契约](../PRD.md#本机目录与媒体工具) |
 | 本地运行与发行 | 源码启动、备份恢复及数据位置选择已实现；首次启动预填默认目录并提供「开始使用」，已有学习库从次要入口打开。跨程序更新记住学习库，记忆写入失败不阻断本次使用，损坏或失效位置进入恢复。PyInstaller 目录包仍为实验，不替代正式源码 ZIP；没有自动全盘扫描或搬迁 | [使用指南](../USAGE.md#应用配置)、[升级与备份](../UPGRADING.md)、[源码包验收](RELEASE_VALIDATION.md#beta2-跨版本备份往返)、[目录包试做](archived/ENGINEERING_HISTORY.md#冻结包试做)、[数据位置验收](archived/ENGINEERING_HISTORY.md#数据位置与启动恢复) |
 | Windows 支持 | 实验性支持 PowerShell 源码运行与原生冻结包。已有源码 CI 和特定提交的冻结包构建、原目录及 ZIP 冒烟证据，本地主线已调整 Windows 默认目录、目录权限、首次建库发布及启动阶段反馈，Windows 11 解压 EXE 后的浏览器选库、权限与恢复仍待复验 | [当前清单](WINDOWS_ACCEPTANCE.md)、[源码 CI](archived/ENGINEERING_HISTORY.md#windows-源码与进程生命周期)、[冻结包验收](archived/ENGINEERING_HISTORY.md#windows-冻结包) |
 | 来源、素材库与书籍管理 | Source／Segment 手动录入、语境与编辑；跨来源书籍目录及来源概览、素材、片段、讲解视图；书籍导入反馈、封面与元信息编辑、阅读状态和最近打开已实现。移动书籍和替换 EPUB 尚未开放 | [来源空间验收](archived/sources-s2/ACCEPTANCE.md)、[书籍管理验收](archived/book-management/ACCEPTANCE.md)、[导入反馈](archived/STORAGE_HISTORY.md#导入书卡与发布) |

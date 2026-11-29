@@ -20,6 +20,7 @@ from app.services import media_tools, readings, subtitles, video_files
 from app.services.material_content import require_material
 from app.services.material_text import TimedTextMaterialText
 from app.services.materials import reject_deleted_import
+from app.services.playback_runtime import VideoPlaybackRuntime
 from app.services.sources import begin_write, require_source, utc_now
 from app.video_schemas import (
     LocalSubtitle,
@@ -75,40 +76,59 @@ class _Binding:
     probe: VideoProbeInfo
 
 
-def _inspect_binding(value: str, settings: MediaToolSettings, stopped: Event) -> _Binding:
+def _inspect_binding(
+    value: str, settings: MediaToolSettings, stopped: Event, runtime: VideoPlaybackRuntime
+) -> _Binding:
     file = video_files.local_file(value, video_files.VIDEO_EXTENSIONS)
+    runtime.validate_source(file)
     with video_files.stable_video_file(file) as fingerprint:
         probe = media_tools.inspect_video(settings, file, stopped)
     return _Binding(str(file), fingerprint, probe)
 
 
 async def _prepare_binding(
-    value: str | None, settings: MediaToolSettings, disconnected: Disconnected
+    value: str | None,
+    settings: MediaToolSettings,
+    disconnected: Disconnected,
+    runtime: VideoPlaybackRuntime,
 ) -> _Binding | None:
     if value is None:
         return None
     return await media_tools.media_work(
-        lambda stopped: _inspect_binding(value, settings, stopped), disconnected
+        lambda stopped: _inspect_binding(value, settings, stopped, runtime), disconnected
     )
 
 
-async def _write_binding(session: AsyncSession, material_id: str, data: _Binding | None) -> None:
+async def _write_binding(
+    session: AsyncSession, material_id: str, data: _Binding | None, *, initial: bool = False
+) -> bool:
     binding = await session.get(MediaFileBinding, material_id)
+    changed = data is None or binding is None or binding.media_fingerprint != data.fingerprint
     if data is None:
         if binding is not None:
             await session.delete(binding)
     else:
         if binding is None:
-            binding = MediaFileBinding(material_id=material_id, binding_revision=0)
+            # A recreated binding must not accept a revision from before unbinding.
+            # Revisions are opaque CAS tokens; UTC microseconds fit JS's safe integer.
+            revision = 0 if initial else int(utc_now().timestamp() * 1_000_000)
+            binding = MediaFileBinding(material_id=material_id, binding_revision=revision)
             session.add(binding)
         binding.media_path = data.path
         binding.media_fingerprint = data.fingerprint
-        binding.probe_json = data.probe.model_dump(mode="json")
-        binding.preferred_audio_stream = None
-        binding.sync_offset_ms = 0
+        if changed or data.probe.status == "available":
+            binding.probe_json = data.probe.model_dump(mode="json")
+        current_probe = VideoProbeInfo.model_validate(binding.probe_json)
+        valid_audio = {s.index for s in current_probe.streams if s.codec_type == "audio"}
+        if changed:
+            binding.preferred_audio_stream = None
+            binding.sync_offset_ms = 0
+        elif binding.preferred_audio_stream not in valid_audio:
+            binding.preferred_audio_stream = None
         binding.binding_revision += 1
         binding.updated_at = utc_now()
     await session.execute(delete(MaterialCover).where(MaterialCover.material_id == material_id))
+    return changed
 
 
 async def _find_active(
@@ -133,7 +153,12 @@ def _receipt(material: Material, reused: bool) -> VideoImportReceipt:
 
 
 async def import_video(
-    session: AsyncSession, source_id: str, data: VideoImportInput, disconnected: Disconnected
+    session: AsyncSession,
+    source_id: str,
+    data: VideoImportInput,
+    disconnected: Disconnected,
+    *,
+    video_playback: VideoPlaybackRuntime,
 ) -> VideoImportReceipt:
     started_at = utc_now()
     await require_source(session, source_id)
@@ -152,7 +177,7 @@ async def import_video(
     except subtitles.SubtitleError as exc:
         raise HTTPException(422, str(exc)) from exc
 
-    binding = await _prepare_binding(data.media_path, settings, disconnected)
+    binding = await _prepare_binding(data.media_path, settings, disconnected, video_playback)
     resources = await asyncio.to_thread(
         lambda: TimedTextMaterialText(compiled.bundle).text_resources()
     )
@@ -186,7 +211,7 @@ async def import_video(
                 )
             )
             if binding is not None:
-                await _write_binding(session, material.id, binding)
+                await _write_binding(session, material.id, binding, initial=True)
             await readings.publish(session, material, generated, None)
             result = _receipt(material, False)
         await session.commit()
@@ -203,17 +228,25 @@ async def _require_video(session: AsyncSession, material_id: str) -> None:
 
 
 async def update_binding(
-    session: AsyncSession, material_id: str, path: str | None, disconnected: Disconnected
+    session: AsyncSession,
+    material_id: str,
+    path: str | None,
+    disconnected: Disconnected,
+    *,
+    video_playback: VideoPlaybackRuntime,
 ) -> None:
     await _require_video(session, material_id)
     settings = await media_tools.get_settings(session)
     await session.rollback()
-    binding = await _prepare_binding(path, settings, disconnected)
-    try:
-        await begin_write(session)
-        await _require_video(session, material_id)
-        await _write_binding(session, material_id, binding)
-        await session.commit()
-    except BaseException:
-        await session.rollback()
-        raise
+    binding = await _prepare_binding(path, settings, disconnected, video_playback)
+    async with video_playback.material_lock(material_id):
+        try:
+            await begin_write(session)
+            await _require_video(session, material_id)
+            changed = await _write_binding(session, material_id, binding)
+            await session.commit()
+        except BaseException:
+            await session.rollback()
+            raise
+        if changed:
+            await video_playback.invalidate_material_locked(material_id)

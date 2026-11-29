@@ -361,11 +361,13 @@ async def notify_content_deleted(
 
 async def delete_source(session: AsyncSession, source_id: str, application: FastAPI) -> None:
     async with application.state.chat_dispatch_lock:
-        interrupted = await _delete_source_committed(session, source_id)
+        interrupted, material_ids = await _delete_source_committed(session, source_id)
+    for material_id in material_ids:
+        await application.state.video_playback.invalidate_material(material_id)
     await notify_content_deleted(application, interrupted, translations_revoked=True)
 
 
-async def _delete_source_committed(session: AsyncSession, source_id: str) -> bool:
+async def _delete_source_committed(session: AsyncSession, source_id: str) -> tuple[bool, list[str]]:
     try:
         await begin_write(session)
         source = await require_source(session, source_id)
@@ -385,13 +387,18 @@ async def _delete_source_committed(session: AsyncSession, source_id: str) -> boo
         await revoke_tasks(session, source_id=source_id)
         from app.services.material_cleanup import clear_material_assets
 
+        material_ids = list(
+            (
+                await session.scalars(select(Material.id).where(Material.source_id == source_id))
+            ).all()
+        )
         await clear_material_assets(
             session, select(Material.id).where(Material.source_id == source_id), deleted
         )
         source.deleted_at = deleted
         source.updated_at = deleted
         await session.commit()
-        return cancelled
+        return cancelled, material_ids
     except BaseException:
         await session.rollback()
         raise
