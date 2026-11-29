@@ -1,0 +1,31 @@
+frontend/src/catalog/video.css
+  s_7ab133757d4afd::t_9bc754529387c4 44-52
+frontend/src/catalog/VideoImportFileRow.tsx
+  s_7ab133757d4afd::t_6d36082d6b000c 139-140
+  s_7ab133757d4afd::t_cbe63e46786e8e 184-188
+frontend/browser-tests/video-native-picker.tsx
+  s_7ab133757d4afd::t_f1b108fa6a4f6f 15-16,384-385,388-393,499-501,505-506,509-512,514-517,519-521,525-527,545-547
+  s_7ab133757d4afd::t_32161f5a0a787f 502-504,524,528-536
+docs/INFORMATION_ARCHITECTURE.md
+  s_7ab133757d4afd::t_9dacdbafff0537 45
+docs/USAGE.md
+  s_7ab133757d4afd::t_d96df5ec903f25 146
+frontend/src/catalog/VideoImportForm.tsx
+  s_7ab133757d4afd::t_84741af5b6b354 28,62,75-76,78,84,89,92,94,111,128,171,228,230-231,252,266,271,273,302,304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c586da95ef7726323dc874706fe0a68da2a358ea",
+  "prompts": {},
+  "sessions": {
+    "s_7ab133757d4afd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22693-2eac-7ff1-a955-00f0ad28eca1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
