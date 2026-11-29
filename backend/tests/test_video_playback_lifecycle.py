@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 from typing import BinaryIO, Literal
@@ -19,7 +20,7 @@ from test_backup import database as database
 
 from app.config import database_exists
 from app.media_tools_schemas import MediaToolSettings
-from app.services import media_tools, video_files
+from app.services import media_tools, video_files, videos
 from app.services.playback_decision import decide_playback
 from app.services.playback_runtime import playback_cache_key
 from app.video_player_schemas import VideoPlayerResponse
@@ -174,6 +175,75 @@ async def test_rebind_preserves_preferences_for_identical_media_and_rejects_stal
             )
             assert stale.status_code == 409
         assert (await _player(client, base)).binding == restored
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("available_probe")
+async def test_binding_revision_survives_unbind_restart_and_clock_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "binding-revision.db"
+    media = tmp_path / "original.mkv"
+    media.write_bytes(b"external original video")
+    first_bind_time = datetime(2025, 1, 1, tzinfo=UTC)
+    now = first_bind_time
+    monkeypatch.setattr(videos, "utc_now", lambda: now)
+
+    async with api_client(database) as client:
+        video = await _import(client, await _source(client), media)
+        base = f"/api/videos/{video.material_id}"
+        await _bind(client, base, None)
+        await _bind(client, base, media)
+        previous = (await _player(client, base)).binding
+        assert previous is not None
+        saved = await client.patch(
+            base + "/binding/preferences",
+            json={"expected_binding_revision": previous.binding_revision, "sync_offset_ms": 150},
+            headers=LOCAL,
+        )
+        assert saved.status_code == 200, saved.text
+        last_revision = saved.json()["binding_revision"]
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        await _bind(client, base, None)
+        await _bind(client, base, None)
+        assert (await _player(client, base)).binding is None
+
+    now = first_bind_time
+    async with api_client(database) as client:
+        await _bind(client, base, media)
+        player = await _player(client, base)
+        assert player.version_id == video.version_id
+        binding = player.binding
+        assert binding is not None
+        assert binding.binding_revision > last_revision
+        assert binding.sync_offset_ms == 0
+        stale_save = await client.patch(
+            base + "/binding/preferences",
+            json={"expected_binding_revision": previous.binding_revision, "sync_offset_ms": 500},
+            headers=LOCAL,
+        )
+        assert stale_save.status_code == 409
+        stale_stream = await client.get(
+            base + "/stream",
+            params={"mode": "direct", "stream_token": "0" * 64},
+            headers=LOCAL,
+        )
+        assert stale_stream.status_code == 409
+        await _bind(client, base, None)
+        response = await client.delete(f"/api/materials/{video.material_id}", headers=LOCAL)
+        assert response.status_code == 204, response.text
+
+    with sqlite3.connect(database) as connection:
+        assert connection.execute(
+            "SELECT metadata_revision FROM materials WHERE id = ?", (video.material_id,)
+        ).fetchone() == (0,)
+        assert (
+            connection.execute(
+                "SELECT last_revision FROM media_binding_revisions WHERE material_id = ?",
+                (video.material_id,),
+            ).fetchone()
+            is None
+        )
 
 
 @pytest.mark.asyncio

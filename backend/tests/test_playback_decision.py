@@ -106,7 +106,7 @@ def test_selected_audio_and_main_video_control_remux_maps() -> None:
     later_video = VideoStreamInfo(index=9, codec_type="video", codec_name="av1", is_default=True)
     probe = _probe("matroska,webm", cover, foreign, _video("hevc", "p010le"), japanese, later_video)
     browser = _browser(
-        mp4=_container(["hevc_10bit"]), mkv=_container(["hevc_10bit"], ["flac", "aac"])
+        mp4=_container(["hevc_10bit"], ["aac"]), mkv=_container(["hevc_10bit"], ["flac", "aac"])
     )
     default = decide_playback(probe, ".mkv", 91, browser)
     assert (default.mode, default.selected_audio_stream, default.video_stream_index) == (
@@ -213,6 +213,8 @@ def test_either_high_bit_signal_blocks_an_eight_bit_only_browser(video: VideoStr
         "veryfast",
         "-crf",
         "21",
+        "-vf",
+        "pad=ceil(iw/2)*2:ceil(ih/2)*2",
         "-pix_fmt",
         "yuv420p",
         "-sn",
@@ -222,6 +224,48 @@ def test_either_high_bit_signal_blocks_an_eight_bit_only_browser(video: VideoStr
         "-f",
         "mp4",
     ]
+
+
+@pytest.mark.parametrize(
+    ("video", "ten_bit_tier"),
+    [
+        (_video("hevc", "yuv420p12le", "Rext"), "hevc_10bit"),
+        (_video("h264", "yuv444p14le", "High 4:4:4 Predictive"), "h264_10bit"),
+        (_video("hevc", profile="Main 12"), "hevc_10bit"),
+    ],
+)
+@pytest.mark.parametrize(("suffix", "format_name"), [(".mp4", "mp4"), (".mkv", "matroska,webm")])
+def test_known_depth_above_ten_requires_transcoding(
+    video: VideoStreamInfo, ten_bit_tier: VideoCodecTier, suffix: str, format_name: str
+) -> None:
+    browser = _browser(mp4=_container(["h264_8bit", ten_bit_tier]))
+    decision = decide_playback(
+        _probe(format_name, video), suffix, None, browser, encoders={"libx264"}
+    )
+    assert (decision.mode, decision.profile) == ("proxy", "transcode_h264_aac")
+
+
+@pytest.mark.parametrize(
+    ("video", "mp4"),
+    [
+        (_video("h264", "yuv420p"), _container(["h264_8bit"], ["opus"])),
+        (_video("vp9"), _container(["hevc_10bit"], ["aac"])),
+    ],
+    ids=["mp4-aac-missing", "mp4-h264-missing"],
+)
+def test_automatic_proxy_requires_browser_support_for_its_output(
+    video: VideoStreamInfo, mp4: ContainerPlaybackCapabilities
+) -> None:
+    audio = VideoStreamInfo(index=1, codec_type="audio", codec_name="opus")
+    probe = _probe("matroska,webm", video, audio)
+    browser = _browser(mp4=mp4)
+    encoders = {"libx264", "aac"}
+    decision = decide_playback(probe, ".mkv", None, browser, encoders=encoders)
+    assert (decision.mode, decision.reason) == ("subtitle_only", "unsupported_media")
+    assert decision.selected_audio_stream == 1
+
+    forced = decide_playback(probe, ".mkv", None, browser, force_transcode=True, encoders=encoders)
+    assert (forced.mode, forced.profile) == ("proxy", "transcode_h264_aac")
 
 
 @pytest.mark.parametrize("audio", [False, True])
@@ -248,7 +292,7 @@ def test_playback_reports_specific_unavailable_requirements() -> None:
         _video("vp9"),
         VideoStreamInfo(index=5, codec_type="audio", codec_name="opus"),
     )
-    browser = _browser()
+    browser = _browser(mp4=_container(["h264_8bit"], ["aac"]))
     missing_tool = decide_playback(probe, ".mkv", None, browser, ffmpeg_available=False)
     assert (missing_tool.mode, missing_tool.reason) == ("subtitle_only", "ffmpeg_unavailable")
     for have, need in [("aac", "libx264"), ("libx264", "aac")]:

@@ -96,6 +96,8 @@ async def test_direct_plan_and_complete_range_contract(
             ).status_code == 403
         for header, expected, content, interval in (
             (None, 200, b"0123456789", None),
+            ("bytes=0-0", 206, b"0", "bytes 0-0/10"),
+            ("bytes=0-", 206, b"0123456789", "bytes 0-9/10"),
             ("bytes=2-5", 206, b"2345", "bytes 2-5/10"),
             ("bytes=6-", 206, b"6789", "bytes 6-9/10"),
             ("bytes=-3", 206, b"789", "bytes 7-9/10"),
@@ -119,11 +121,14 @@ async def test_direct_plan_and_complete_range_contract(
             head = await client.head(url, headers=headers)
             assert head.status_code == expected and not head.content
             assert head.headers["content-length"] == str(len(content))
+        token = url.split("stream_token=")[1].split("&")[0]
+        wrong_token = ("0" if token[0] != "0" else "1") + token[1:]
+        assert (await client.get(url.replace(token, wrong_token), headers=LOCAL)).status_code == 409
         assert (
-            await client.get(url.replace("binding_revision=1", "binding_revision=0"), headers=LOCAL)
-        ).status_code == 409
+            await client.get(base + "/stream?mode=direct&stream_token=invalid", headers=LOCAL)
+        ).status_code == 422
         assert (
-            await client.get(base + "/stream?mode=cached_mp4&binding_revision=1", headers=LOCAL)
+            await client.get(base + f"/stream?mode=cached_mp4&stream_token={token}", headers=LOCAL)
         ).status_code == 422
         for key in ("../secret", "A" * 64, "a" * 63, "a" * 64 + "/"):
             assert (
@@ -132,7 +137,7 @@ async def test_direct_plan_and_complete_range_contract(
                     headers=LOCAL,
                     params={
                         "mode": "cached_mp4",
-                        "binding_revision": 1,
+                        "stream_token": token,
                         "cache_key": key,
                     },
                 )
@@ -150,6 +155,21 @@ async def test_direct_plan_and_complete_range_contract(
         )
         assert missing.json()["reason"] == "file_missing"
         assert not missing.json()["file_exists"]
+
+        contract = app.openapi()["paths"][base.replace(material, "{material_id}") + "/stream"]
+        for status in ("200", "206"):
+            assert set(contract["get"]["responses"][status]["content"]) == {
+                "video/mp4",
+                "video/x-matroska",
+                "video/webm",
+            }
+            assert "content" not in contract["head"]["responses"][status]
+        for method in ("get", "head"):
+            assert "Content-Range" in contract[method]["responses"]["416"]["headers"]
+            assert any(
+                parameter["name"] == "Range" and parameter["in"] == "header"
+                for parameter in contract[method]["parameters"]
+            )
 
 
 @pytest.mark.asyncio
@@ -221,10 +241,13 @@ async def test_direct_open_rechecks_binding_after_worker_returns(
     async with chat_client(tmp_path / "app.db") as (client, _app):
         _, material = await imported(client, movie)
         base = f"/api/videos/{material}"
-        monkeypatch.setattr(video_streaming, "open_bound_video", open_paused)
-        task = asyncio.create_task(
-            client.get(base + "/stream?mode=direct&binding_revision=1", headers=LOCAL)
+        plan = await client.post(
+            base + "/playback-plan", headers=LOCAL, json={"capabilities": CAPABILITIES}
         )
+        assert plan.status_code == 200, plan.text
+        stream_url = plan.json()["stream_url"]
+        monkeypatch.setattr(video_streaming, "open_bound_video", open_paused)
+        task = asyncio.create_task(client.get(stream_url, headers=LOCAL))
         try:
             assert await asyncio.to_thread(entered.wait, 5)
             response = await client.put(base + "/binding", headers=LOCAL, json={"media_path": None})
@@ -363,6 +386,14 @@ async def test_proxy_http_end_to_end_with_local_ffmpeg(
         content = await client.get(job["stream_url"], headers=LOCAL)
         assert content.status_code == 200 and b"ftyp" in content.content[:32]
         assert content.headers["content-type"] == "video/mp4"
+        nudged = await client.patch(
+            base + "/binding/preferences",
+            headers=LOCAL,
+            json={"expected_binding_revision": plan["binding_revision"], "sync_offset_ms": -200},
+        )
+        assert nudged.status_code == 200, nudged.text
+        after_nudge = await client.get(job["stream_url"], headers={**LOCAL, "range": "bytes=0-15"})
+        assert after_nudge.status_code == 206
         assert (await client.delete(job_url, headers=LOCAL)).json()["status"] == "ready"
         again = await client.post(
             base + "/playback-plan", headers=LOCAL, json={"capabilities": CAPABILITIES}
@@ -404,6 +435,67 @@ async def test_managed_proxy_cannot_be_bound_as_original(
             assert rejected.status_code == 422, rejected.text
         assert cache.read_bytes() == b"derived proxy"
         assert movie.read_bytes() == b"original"
+
+
+@pytest.mark.asyncio
+async def test_sync_offset_update_preserves_active_stream_while_audio_and_rebind_invalidate(
+    tmp_path: Path,
+    fake_probe: None,
+) -> None:
+    movie = tmp_path / "movie.mkv"
+    other = tmp_path / "other.mkv"
+    movie.write_bytes(b"0123456789")
+    other.write_bytes(b"abcdefghij")
+    async with chat_client(tmp_path / "app.db") as (client, _app):
+        _, material = await imported(client, movie)
+        base = f"/api/videos/{material}"
+        plan = await client.post(
+            base + "/playback-plan", headers=LOCAL, json={"capabilities": CAPABILITIES}
+        )
+        assert plan.status_code == 200, plan.text
+        stream_url = plan.json()["stream_url"]
+        initial_rev = plan.json()["binding_revision"]
+
+        # Nudging sync_offset_ms bumps binding_revision for CAS but must not break active Ranges.
+        nudged = await client.patch(
+            base + "/binding/preferences",
+            headers=LOCAL,
+            json={"expected_binding_revision": initial_rev, "sync_offset_ms": 250},
+        )
+        assert nudged.status_code == 200, nudged.text
+        assert nudged.json()["binding_revision"] == initial_rev + 1
+        partial = await client.get(stream_url, headers={**LOCAL, "Range": "bytes=2-5"})
+        assert partial.status_code == 206 and partial.content == b"2345"
+
+        # Switching audio track must invalidate the old direct stream URL.
+        switched = await client.patch(
+            base + "/binding/preferences",
+            headers=LOCAL,
+            json={
+                "expected_binding_revision": initial_rev + 1,
+                "preferred_audio_stream": 2,
+            },
+        )
+        assert switched.status_code == 200, switched.text
+        assert (await client.get(stream_url, headers=LOCAL)).status_code == 409
+
+        # Reset audio back, get a fresh stream URL, then verify rebinding invalidates it.
+        reset = await client.patch(
+            base + "/binding/preferences",
+            headers=LOCAL,
+            json={"expected_binding_revision": initial_rev + 2, "preferred_audio_stream": None},
+        )
+        assert reset.status_code == 200, reset.text
+        refreshed = await client.post(
+            base + "/playback-plan", headers=LOCAL, json={"capabilities": CAPABILITIES}
+        )
+        assert refreshed.status_code == 200, refreshed.text
+        refreshed_url = refreshed.json()["stream_url"]
+        rebound = await client.put(
+            base + "/binding", headers=LOCAL, json={"media_path": str(other)}
+        )
+        assert rebound.status_code == 204
+        assert (await client.get(refreshed_url, headers=LOCAL)).status_code == 409
 
 
 @pytest.mark.asyncio

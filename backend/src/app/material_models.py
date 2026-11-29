@@ -87,6 +87,14 @@ class MediaFileBinding(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class MediaBindingRevision(Base):
+    """Most recent binding revision for a material that has been unbound."""
+
+    __tablename__ = "media_binding_revisions"
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), primary_key=True)
+    last_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class MediaPlaybackPosition(Base):
     """Mutable playback progress and display preferences for timed media."""
 

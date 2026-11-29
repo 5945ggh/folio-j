@@ -1,6 +1,10 @@
 """Resolve registered media, plan playback, and enforce visibility at each publication seam."""
 
 import asyncio
+import hashlib
+import hmac
+import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -29,6 +33,7 @@ from app.video_schemas import (
     PlaybackPlanRequest,
     PlaybackPlanResponse,
     PlaybackPreparing,
+    PlaybackProfile,
     PlaybackReady,
     PlaybackSubtitleOnly,
     SubtitleOnlyReason,
@@ -98,9 +103,15 @@ def _reprobe(binding: _Binding, settings: MediaToolSettings, stopped: Event) -> 
 
 
 async def _refresh_probe(
-    session: AsyncSession, material_id: str, binding: _Binding, settings: MediaToolSettings
+    session: AsyncSession,
+    material_id: str,
+    binding: _Binding,
+    settings: MediaToolSettings,
+    disconnected: Callable[[], Awaitable[bool]],
 ) -> _Binding:
-    probe = await media_tools.media_work(lambda stopped: _reprobe(binding, settings, stopped))
+    probe = await media_tools.media_work(
+        lambda stopped: _reprobe(binding, settings, stopped), disconnected
+    )
     # A missing tool must not destroy usable stored facts. A successful probe is
     # written under CAS without changing sync preferences, revision, or material version.
     if probe.status != "available":
@@ -108,10 +119,9 @@ async def _refresh_probe(
     try:
         await begin_write(session)
         current = await _binding(session, material_id)
-        if current is None or (current.path, current.fingerprint, current.revision) != (
+        if current is None or (current.path, current.fingerprint) != (
             binding.path,
             binding.fingerprint,
-            binding.revision,
         ):
             raise HTTPException(409, "视频绑定已变化，请重新准备播放")
         row = await session.get(MediaFileBinding, material_id)
@@ -122,9 +132,9 @@ async def _refresh_probe(
         }:
             row.preferred_audio_stream = None
         result = _Binding(
-            binding.path,
-            binding.fingerprint,
-            binding.revision,
+            current.path,
+            current.fingerprint,
+            current.revision,
             row.preferred_audio_stream,
             probe,
             False,
@@ -148,10 +158,35 @@ def _decision(binding: _Binding, data: PlaybackPlanRequest) -> PlaybackDecision:
     )
 
 
+def _same_stream_target(first: _Binding, second: _Binding) -> bool:
+    return (first.path, first.fingerprint, first.preferred_audio_stream) == (
+        second.path,
+        second.fingerprint,
+        second.preferred_audio_stream,
+    )
+
+
+def _stream_token(material_id: str, binding: _Binding) -> str:
+    # Scope the stream URL to the bound file and audio track so sync_offset_ms
+    # edits never interrupt active Range buffering or seeking.
+    payload = json.dumps(
+        [
+            "folio-j-stream-v1",
+            material_id,
+            str(binding.path),
+            binding.fingerprint,
+            binding.preferred_audio_stream,
+        ],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
 def _url(material_id: str, binding: _Binding, cache_key: str | None = None) -> str:
-    query: dict[str, str | int] = {
+    query: dict[str, str] = {
         "mode": "cached_mp4" if cache_key else "direct",
-        "binding_revision": binding.revision,
+        "stream_token": _stream_token(material_id, binding),
     }
     if cache_key:
         query["cache_key"] = cache_key
@@ -203,7 +238,9 @@ async def create_plan(
     material_id: str,
     data: PlaybackPlanRequest,
     runtime: VideoPlaybackRuntime,
+    disconnected: Callable[[], Awaitable[bool]],
 ) -> PlaybackPlanResponse:
+    await _require_connected(disconnected)
     binding = await _binding(session, material_id)
     settings = await media_tools.get_settings(session)
     await session.rollback()
@@ -211,11 +248,14 @@ async def create_plan(
         return _subtitle(None, "unbound")
     decision = _decision(binding, data)
     problem = await asyncio.to_thread(_inspect_file, binding)
+    await _require_connected(disconnected)
     if binding.needs_probe and problem is None:
         try:
-            binding = await _refresh_probe(session, material_id, binding, settings)
+            binding = await _refresh_probe(session, material_id, binding, settings, disconnected)
             decision = _decision(binding, data)
-        except HTTPException:
+        except HTTPException as exc:
+            if exc.status_code == 499:
+                raise
             problem = await asyncio.to_thread(_inspect_file, binding)
             if problem is None:
                 raise
@@ -228,7 +268,7 @@ async def create_plan(
         and decision.mode == "proxy"
         and runtime.cached(material_id, binding.fingerprint, decision) is None
     ):
-        tools = await media_tools.probe_settings(session, None, _connected)
+        tools = await media_tools.probe_settings(session, None, disconnected)
         decision = decide_playback(
             binding.probe,
             binding.path.suffix,
@@ -242,36 +282,43 @@ async def create_plan(
     async with runtime.material_lock(material_id):
         await session.rollback()
         current = await _binding(session, material_id)
-        if current is None or current != binding:
+        if (
+            current is None
+            or not _same_stream_target(current, binding)
+            or current.probe != binding.probe
+        ):
             raise HTTPException(409, "视频绑定已变化，请重新准备播放")
         await session.rollback()
+        # A disconnected request must not admit a new full-file job. Existing
+        # shared jobs keep their independent lifetime and remain cancellable by ID.
+        await _require_connected(disconnected)
         if problem:
-            return _subtitle(binding, problem, decision=decision)
+            return _subtitle(current, problem, decision=decision)
         if decision.mode == "direct":
-            return _ready(material_id, binding, decision)
+            return _ready(material_id, current, decision)
         if decision.mode == "subtitle_only":
             return _subtitle(
-                binding,
+                current,
                 decision.reason or "unsupported_media",
                 decision=decision,
                 message=decision.message,
             )
-        cached = runtime.cached(material_id, binding.fingerprint, decision)
+        cached = runtime.cached(material_id, current.fingerprint, decision)
         if cached is not None:
-            return _ready(material_id, binding, decision, cached.cache_key)
+            return _ready(material_id, current, decision, cached.cache_key)
         if ffmpeg_path is None:
             # A previous cache hit can be evicted while awaiting the DB recheck.
             raise HTTPException(409, "播放缓存已回收，请重新准备播放")
         job = await runtime.prepare(
             material_id,
-            binding.path,
-            binding.fingerprint,
+            current.path,
+            current.fingerprint,
             decision,
             ffmpeg_path,
-            binding.probe.duration_ms,
+            current.probe.duration_ms,
         )
         if job.status == "ready":
-            return _ready(material_id, binding, decision, job.cache_key)
+            return _ready(material_id, current, decision, job.cache_key)
         if job.status == "failed":
             raise HTTPException(503, "无法创建播放缓存，请检查数据目录权限和可用空间")
         assert decision.profile is not None
@@ -282,12 +329,13 @@ async def create_plan(
             progress=job.progress,
             audio_streams=decision.audio_streams,
             selected_audio_stream=decision.selected_audio_stream,
-            binding_revision=binding.revision,
+            binding_revision=current.revision,
         )
 
 
-async def _connected() -> bool:
-    return False
+async def _require_connected(disconnected: Callable[[], Awaitable[bool]]) -> None:
+    if await disconnected():
+        raise HTTPException(499, "请求已断开")
 
 
 def _valid_keys(material_id: str, binding: _Binding) -> set[str]:
@@ -307,9 +355,12 @@ def _valid_keys(material_id: str, binding: _Binding) -> set[str]:
         return set()
     from dataclasses import replace
 
+    profiles: list[PlaybackProfile] = ["transcode_h264_aac"]
+    if decision.video_tier is not None:
+        profiles.append("remux_aac")
     return {
         playback_cache_key(material_id, binding.fingerprint, replace(decision, profile=profile))
-        for profile in ("remux_aac", "transcode_h264_aac")
+        for profile in profiles
     }
 
 
@@ -351,7 +402,9 @@ async def playback_job(
     if cancel:
         job = await runtime.cancel(material_id, job_id)
         assert job is not None
-    elif job.cache_key not in _valid_keys(material_id, binding):
+    if (not cancel or job.status == "ready") and job.cache_key not in _valid_keys(
+        material_id, binding
+    ):
         raise HTTPException(409, "视频绑定或音轨已变化，请重新准备播放")
     return _job_response(material_id, binding, job)
 
@@ -360,7 +413,7 @@ async def stream(
     session: AsyncSession,
     material_id: str,
     mode: Literal["direct", "cached_mp4"],
-    binding_revision: int,
+    stream_token: str,
     cache_key: str | None,
     runtime: VideoPlaybackRuntime,
     *,
@@ -370,8 +423,8 @@ async def stream(
     binding = await _binding(session, material_id)
     if binding is None:
         raise HTTPException(404, "视频未绑定")
-    if binding.revision != binding_revision:
-        raise HTTPException(409, "视频绑定已更新，请重新准备播放")
+    if not hmac.compare_digest(_stream_token(material_id, binding), stream_token):
+        raise HTTPException(409, "视频绑定或音轨已更新，请重新准备播放")
     await session.rollback()
 
     async def validate() -> None:
@@ -379,8 +432,8 @@ async def stream(
         current = await _binding(session, material_id)
         if current is None:
             raise HTTPException(404, "视频未绑定")
-        if current != binding:
-            raise HTTPException(409, "视频绑定已更新，请重新准备播放")
+        if not _same_stream_target(current, binding):
+            raise HTTPException(409, "视频绑定或音轨已更新，请重新准备播放")
         await session.rollback()
 
     if mode == "direct":

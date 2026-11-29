@@ -3,7 +3,7 @@
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import Message
@@ -155,7 +155,7 @@ async def create_playback_plan(
     request: Request,
 ) -> PlaybackPlanResponse:
     return await video_playback.create_plan(
-        session, material_id, data, request.app.state.video_playback
+        session, material_id, data, request.app.state.video_playback, request.is_disconnected
     )
 
 
@@ -198,31 +198,62 @@ async def cancel_playback_job(
     )
 
 
+_VIDEO_CONTENT = {
+    kind: {"schema": {"type": "string", "format": "binary"}}
+    for kind in ("video/mp4", "video/x-matroska", "video/webm")
+}
+_STREAM_HEADERS = {
+    "Accept-Ranges": {"schema": {"type": "string", "enum": ["bytes"]}},
+    "Content-Length": {"schema": {"type": "integer", "minimum": 0}},
+    "Content-Range": {"schema": {"type": "string"}},
+}
+
+
 @router.head(
     "/videos/{material_id}/stream",
-    include_in_schema=False,
+    operation_id="headVideoPlayback",
+    response_class=Response,
+    responses={
+        200: {"description": "Video headers without a body", "headers": _STREAM_HEADERS},
+        206: {
+            "description": "Single byte range headers without a body",
+            "headers": _STREAM_HEADERS,
+        },
+        416: {"description": "Invalid or unsatisfiable range", "headers": _STREAM_HEADERS},
+    },
     dependencies=[Depends(require_local_request)],
 )
 @router.get(
     "/videos/{material_id}/stream",
     operation_id="streamVideoPlayback",
+    response_class=Response,
+    responses={
+        200: {"description": "Video bytes", "content": _VIDEO_CONTENT, "headers": _STREAM_HEADERS},
+        206: {
+            "description": "Single byte range",
+            "content": _VIDEO_CONTENT,
+            "headers": _STREAM_HEADERS,
+        },
+        416: {"description": "Invalid or unsatisfiable range", "headers": _STREAM_HEADERS},
+    },
     dependencies=[Depends(require_local_request)],
 )
 async def stream_playback(
     material_id: str,
     mode: Literal["direct", "cached_mp4"],
-    binding_revision: Annotated[int, Query(ge=0)],
+    stream_token: Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")],
     session: Session,
     request: Request,
     cache_key: Annotated[str | None, Query(pattern=r"^[a-f0-9]{64}$")] = None,
+    range_header: Annotated[str | None, Header(alias="Range")] = None,
 ) -> Response:
     return await video_playback.stream(
         session,
         material_id,
         mode,
-        binding_revision,
+        stream_token,
         cache_key,
         request.app.state.video_playback,
-        range_header=",".join(request.headers.getlist("range")) or None,
+        range_header=",".join(request.headers.getlist("range")) or range_header,
         head=request.method == "HEAD",
     )

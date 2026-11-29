@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app import timed_text_storage
 from app.config import load_settings
 from app.epub_storage import decode as decode_epub
+from app.media_cache import media_cache_directory
 from app.platform_io import (
     FileLockError,
     chmod_posix,
@@ -481,6 +482,22 @@ def _new_destination(destination: Path, sources: list[Path]) -> None:
         raise BackupError("请在一个已有目录下指定新目录")
 
 
+def _check_media_cache_destination(destination: Path, cache_directory: Path) -> None:
+    # Reserve the cache name before it exists, including on case-insensitive volumes.
+    reserved_name = cache_directory.name.casefold()
+    for candidate in (destination, *destination.parents):
+        if candidate.name.casefold() != reserved_name:
+            continue
+        try:
+            same_parent = candidate.parent == cache_directory.parent or candidate.parent.samefile(
+                cache_directory.parent
+            )
+        except OSError:
+            continue
+        if same_parent:
+            raise BackupError("请选择新位置，避免与播放缓存目录重叠")
+
+
 def _sync_tree(directory: Path) -> None:
     files, directories = _tree(directory)
     for name in files:
@@ -529,6 +546,7 @@ def create_backup(destination: Path, database_path: Path | None = None) -> Path:
     companions = {
         key: _safe_path(Path(str(database) + suffix)) for key, (_, suffix) in COMPONENTS.items()
     }
+    _check_media_cache_destination(destination, media_cache_directory(database))
     _new_destination(destination, [database, *companions.values()])
     with _offline(database), _publish(destination) as staging:
         target = staging / "app.db"

@@ -25,8 +25,8 @@ _PROBE_FORMATS = {
     ".webm": {"webm"},
     ".mkv": {"matroska"},
 }
-_HIGH_BIT_PIX_FMT = re.compile(r"(?:p[024]?|y2)(9|10|12|14|16)(?:le|be)$")
-_HIGH_BIT_PROFILE = re.compile(r"(?:^|\D)(9|10|12|14|16)(?:\D|$)")
+_HIGH_BIT_PIX_FMT = re.compile(r"(9|10|12|14|16)(?:le|be)$")
+_HIGH_BIT_PROFILE = re.compile(r"(?<!\d)(9|10|12|14|16)(?!\d)")
 _EIGHT_BIT_PIX_FMTS = {"yuv420p", "yuvj420p", "nv12", "nv21"}
 _H264_EIGHT_BIT_PROFILES = {"baseline", "constrained baseline", "main", "extended", "high"}
 
@@ -54,12 +54,13 @@ def _video_tier(stream: VideoStreamInfo) -> VideoCodecTier | None:
 
     pix_fmt = (stream.pix_fmt or "").lower()
     profile = (stream.profile or "").lower()
-    has_high_bit_depth = (
-        "10" in pix_fmt
-        or "12" in pix_fmt
-        or _HIGH_BIT_PIX_FMT.search(pix_fmt) is not None
-        or _HIGH_BIT_PROFILE.search(profile) is not None
-    )
+    pix_depth = _HIGH_BIT_PIX_FMT.search(pix_fmt)
+    high_depths = _HIGH_BIT_PROFILE.findall(profile)
+    if pix_depth is not None:
+        high_depths.append(pix_depth.group(1))
+    if any(int(depth) > 10 for depth in high_depths):
+        return None
+    has_high_bit_depth = bool(high_depths)
     if stream.codec_name == "h264":
         if not has_high_bit_depth and (
             pix_fmt in _EIGHT_BIT_PIX_FMTS or profile in _H264_EIGHT_BIT_PROFILES
@@ -146,6 +147,19 @@ def decide_playback(
             video_tier=video_tier,
         )
 
+    copy_video = not force_transcode and video_tier in capabilities.mp4.video
+    if not force_transcode and (
+        (not copy_video and "h264_8bit" not in capabilities.mp4.video)
+        or (selected_audio is not None and "aac" not in capabilities.mp4.audio)
+    ):
+        return PlaybackDecision(
+            mode="subtitle_only",
+            audio_streams=audio_streams,
+            selected_audio_stream=selected_index,
+            reason="unsupported_media",
+            message="当前浏览器不支持此视频所需的 MP4 代理格式。",
+        )
+
     if not ffmpeg_available:
         return PlaybackDecision(
             mode="subtitle_only",
@@ -155,11 +169,7 @@ def decide_playback(
             message="此视频需要 FFmpeg，请在媒体工具设置中配置可用的 FFmpeg。",
         )
 
-    profile: PlaybackProfile = (
-        "remux_aac"
-        if not force_transcode and video_tier in capabilities.mp4.video
-        else "transcode_h264_aac"
-    )
+    profile: PlaybackProfile = "remux_aac" if copy_video else "transcode_h264_aac"
     required: list[str] = []
     if profile == "transcode_h264_aac":
         required.append("libx264")
@@ -218,6 +228,8 @@ def build_playback_arguments(decision: PlaybackDecision) -> list[str]:
             "veryfast",
             "-crf",
             "21",
+            "-vf",
+            "pad=ceil(iw/2)*2:ceil(ih/2)*2",
             "-pix_fmt",
             "yuv420p",
         ]

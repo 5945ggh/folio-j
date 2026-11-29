@@ -58,7 +58,8 @@ BOOKMARKS = "0003_material_bookmarks"
 TRANSLATION_REMOVAL = "0004_translation_reader_removal"
 ANKI_SETTINGS = "0005_anki_settings"
 MULTIMODAL = "0006_multimodal_materials"
-HEAD = "0007_media_tool_settings"
+MEDIA_TOOLS = "0007_media_tool_settings"
+HEAD = "0008_media_binding_revisions"
 SCRIPTS = Path(__file__).resolve().parents[1] / "alembic"
 EPUB = Path(__file__).with_name("fixtures") / "epub" / "synthetic-reading.epub"
 
@@ -155,6 +156,7 @@ def test_empty_database_rebuilds_current_schema(
     revisions = list(scripts.walk_revisions())
     assert [revision.revision for revision in revisions] == [
         HEAD,
+        MEDIA_TOOLS,
         MULTIMODAL,
         ANKI_SETTINGS,
         TRANSLATION_REMOVAL,
@@ -163,6 +165,7 @@ def test_empty_database_rebuilds_current_schema(
         BASELINE,
     ]
     assert [revision.down_revision for revision in revisions] == [
+        MEDIA_TOOLS,
         MULTIMODAL,
         ANKI_SETTINGS,
         TRANSLATION_REMOVAL,
@@ -606,10 +609,10 @@ def test_media_tool_settings_migration_preserves_existing_rows(
     command.upgrade(config, MULTIMODAL)
     before, schema = _rows(database), _schema(database)
 
-    command.upgrade(config, HEAD)
+    command.upgrade(config, MEDIA_TOOLS)
     after = _rows(database)
     assert after.pop("media_tool_settings") == []
-    assert after == {**before, "alembic_version": [(HEAD,)]}
+    assert after == {**before, "alembic_version": [(MEDIA_TOOLS,)]}
     assert [entry for entry in _schema(database) if entry[1] != "media_tool_settings"] == schema
     with sqlite3.connect(database) as connection:
         insert = "INSERT INTO media_tool_settings VALUES (?,NULL,NULL,?,'2026-01-04')"
@@ -619,9 +622,43 @@ def test_media_tool_settings_migration_preserves_existing_rows(
             connection.execute(insert, (1, 0))
         connection.execute(insert, (1, 1))
     after = _rows(database)
-    command.upgrade(config, HEAD)
+    command.upgrade(config, MEDIA_TOOLS)
     assert _rows(database) == after
 
     command.downgrade(config, MULTIMODAL)
+    assert _rows(database) == before
+    assert _schema(database) == schema
+
+
+def test_binding_revision_migration_preserves_an_existing_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "binding-revision-upgrade.db"
+    config = _config(database, monkeypatch)
+    command.upgrade(config, MEDIA_TOOLS)
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO sources (id,title,description,note,created_at,updated_at) "
+            "VALUES ('source','動画','','','2026-01-01','2026-01-01')"
+        )
+        connection.execute(
+            "INSERT INTO materials (id,source_id,material_type,title,source_sha256,version_id,"
+            "product_sha256,contract_version,created_at,metadata_revision) "
+            "VALUES ('video','source','video','動画','digest','version','product',"
+            "'timed-text-v1','2026-01-01',8)"
+        )
+        connection.execute(
+            "INSERT INTO media_file_bindings (material_id,media_path,media_fingerprint,probe_json,"
+            "preferred_audio_stream,sync_offset_ms,binding_revision,updated_at) "
+            "VALUES ('video','/video.mkv','fingerprint','{}',2,150,1700000000000001,'2026-01-01')"
+        )
+    before, schema = _rows(database), _schema(database)
+
+    command.upgrade(config, HEAD)
+    after = _rows(database)
+    assert after.pop("media_binding_revisions") == []
+    assert after == {**before, "alembic_version": [(HEAD,)]}
+
+    command.downgrade(config, MEDIA_TOOLS)
     assert _rows(database) == before
     assert _schema(database) == schema

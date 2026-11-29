@@ -34,8 +34,11 @@ from app.backup import (
     restore_backup,
 )
 from app.epub_storage import encode
+from app.media_cache import media_cache_directory
 from app.services.dictionary_store import DictionaryStore
 from app.services.epub import compile_epub_bytes
+from app.services.playback_decision import PlaybackDecision
+from app.services.playback_runtime import VideoPlaybackRuntime
 from app.services.settings import read_credential
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -352,7 +355,7 @@ def test_cli_restores_old_package_with_epub_before_migrating(
     command.upgrade(config, "head")
     after = _rows(restored_database)
     assert after["epub_materials"] == [("legacy-book", raw, compiled, json.dumps(book.warnings))]
-    assert after["alembic_version"] == [("0007_media_tool_settings",)]
+    assert after["alembic_version"] == [("0008_media_binding_revisions",)]
     assert after["media_tool_settings"] == []
     assert _rows(database) == before
 
@@ -486,6 +489,64 @@ def test_cli_database_only_backup_has_optional_components_absent(
     )
     restored = tmp_path / "restored"
     _success(backup_cli("restore", backup, restored))
+    assert _rows(restored / "app.db") == _rows(database)
+
+
+@pytest.mark.parametrize("different_case", [False, True])
+def test_cli_rejects_playback_cache_as_backup_destination(
+    database: Path, backup_cli: Cli, different_case: bool
+) -> None:
+    directory = media_cache_directory(database)
+    if different_case:
+        directory = directory.with_name(directory.name.upper())
+    result = backup_cli("create", directory)
+    _failure(result)
+    assert "重叠" in result.stderr
+    assert not directory.exists()
+
+    directory.mkdir()
+    nested = directory / "backup"
+    result = backup_cli("create", nested)
+    _failure(result)
+    assert "重叠" in result.stderr
+    assert not nested.exists()
+
+
+def test_cli_accepts_cache_basename_in_another_directory(
+    tmp_path: Path, database: Path, backup_cli: Cli
+) -> None:
+    target = tmp_path / media_cache_directory(database).name.upper()
+    _success(backup_cli("create", target))
+    assert (target / "manifest.json").is_file()
+
+
+@pytest.mark.asyncio
+async def test_existing_backup_at_cache_path_remains_restorable(
+    tmp_path: Path, database: Path, backup_cli: Cli
+) -> None:
+    backup = tmp_path / "backup"
+    _success(backup_cli("create", backup))
+    occupied = media_cache_directory(database)
+    # Simulate a valid package already present at the cache path before this check existed.
+    backup.rename(occupied)
+    runtime = VideoPlaybackRuntime(database)
+    await runtime.start()
+    decision = PlaybackDecision(
+        mode="proxy",
+        profile="transcode_h264_aac",
+        video_stream_index=0,
+        selected_audio_stream=None,
+        audio_streams=[],
+    )
+    try:
+        result = await runtime.prepare(
+            "0" * 26, tmp_path / "video.mkv", "fingerprint", decision, "unused", None
+        )
+        assert (result.status, result.reason) == ("failed", "cache_failed")
+    finally:
+        await runtime.close()
+    restored = tmp_path / "restored"
+    _success(backup_cli("restore", occupied, restored))
     assert _rows(restored / "app.db") == _rows(database)
 
 
@@ -797,8 +858,8 @@ async def test_cli_does_not_revive_committed_dictionary_deletion_with_retained_c
 def test_cli_backup_protocol_survives_a_normal_forward_schema_migration(
     tmp_path: Path, database: Path, backup_cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    baseline = "0007_media_tool_settings"
-    successor = "0008_test_backup_upgrade"
+    baseline = "0008_media_binding_revisions"
+    successor = "0009_test_backup_upgrade"
     installation = tmp_path / "new-installation"
     migrations = installation / "backend/alembic"
     shutil.copytree(

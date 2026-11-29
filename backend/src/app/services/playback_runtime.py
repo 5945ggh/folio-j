@@ -24,7 +24,12 @@ from weakref import WeakValueDictionary
 from fastapi import HTTPException
 
 from app.ids import ALPHABET, new_ulid
-from app.platform_io import chmod_posix, is_link_or_reparse, make_private_directory
+from app.media_cache import (
+    MEDIA_CACHE_FILE,
+    MEDIA_CACHE_TEMPORARY_FILE,
+    initialize_media_cache_directory,
+    media_cache_directory,
+)
 from app.process_tree import output_descriptor, process_tree, read_available
 from app.services.media_tools import _INPUT_OPTIONS  # pyright: ignore[reportPrivateUsage]
 from app.services.playback_decision import PlaybackDecision, build_playback_arguments
@@ -33,11 +38,11 @@ from app.video_schemas import PlaybackProfile, PlaybackStage
 
 _LOGGER = logging.getLogger(__name__)
 _MATERIAL_ID = rf"[{ALPHABET}]{{26}}"
-_CACHE_STEM = rf"(?P<material_id>{_MATERIAL_ID})__(?P<digest>[0-9a-f]{{64}})"
-_CACHE_FILE = re.compile(rf"{_CACHE_STEM}\.mp4")
-_TEMP_FILE = re.compile(rf"{_CACHE_STEM}\.part\.{_MATERIAL_ID}\.mp4")
 _MAX_SETTLED_JOBS = 128
 _MAX_PROGRESS_LINE = 4096
+_CACHE_RETENTION_SECONDS = 30.0
+_REMOVAL_RETRY_SECONDS = 1.0
+_MAX_REMOVAL_ATTEMPTS = 3
 DEFAULT_PLAYBACK_CACHE_BYTES = 2 * 1024**3
 
 PlaybackJobStatus = Literal["preparing", "ready", "failed", "cancelled"]
@@ -88,6 +93,9 @@ class _CacheEntry:
     job_id: str | None = None
     leases: int = 0
     invalidated: bool = False
+    retained_until: float = 0.0
+    removal_failures: int = 0
+    removal_retry_at: float = 0.0
     released: asyncio.Event = field(default_factory=asyncio.Event)
     removing: asyncio.Task[bool] | None = None
 
@@ -134,7 +142,7 @@ class VideoPlaybackRuntime:
             not math.isfinite(timeout) or timeout <= 0 for timeout in (idle_timeout, total_timeout)
         ):
             raise ValueError("视频播放缓存容量不能为负数，超时必须为正数")
-        self._directory = database_path.with_name(database_path.name + ".media-cache")
+        self._directory = media_cache_directory(database_path)
         self._max_cache_bytes = max_cache_bytes
         self._idle_timeout = idle_timeout
         self._total_timeout = total_timeout
@@ -148,6 +156,7 @@ class VideoPlaybackRuntime:
         self._startup: asyncio.Task[None] | None = None
         self._available = False
         self._closed = False
+        self._expiry: asyncio.TimerHandle | None = None
 
     async def start(self) -> None:
         """Recover complete entries and remove interrupted preparations."""
@@ -203,6 +212,7 @@ class VideoPlaybackRuntime:
         entry = self._find(key)
         if entry is None:
             return None
+        self._retain(entry)
         self._cache.move_to_end(key)
         if entry.job_id is None:
             entry.job_id = new_ulid()
@@ -261,11 +271,11 @@ class VideoPlaybackRuntime:
         snapshot = self._jobs.get(job_id)
         if snapshot is None or snapshot.material_id != material_id:
             return None
-        if (
-            snapshot.status == "ready"
-            and self._find(_CacheKey(material_id, snapshot.cache_key)) is None
-        ):
-            return replace(snapshot, status="failed", progress=None, reason="cache_failed")
+        if snapshot.status == "ready":
+            entry = self._find(_CacheKey(material_id, snapshot.cache_key))
+            if entry is None:
+                return replace(snapshot, status="failed", progress=None, reason="cache_failed")
+            self._retain(entry)
         return snapshot
 
     async def cancel(self, material_id: str, job_id: str) -> PlaybackJobSnapshot | None:
@@ -294,9 +304,12 @@ class VideoPlaybackRuntime:
             entry.leases -= 1
             if entry.leases == 0:
                 entry.released.set()
-                # A later range request may follow immediately after this response.
                 if entry.invalidated:
                     self._schedule_removal(key, entry)
+                elif not self._closed:
+                    # Keep the URL usable while a browser schedules the next range.
+                    self._retain(entry)
+                    self._maintain()
 
         return PlaybackLease(self._directory / key.name, entry.identity, entry.size, release)
 
@@ -319,6 +332,9 @@ class VideoPlaybackRuntime:
 
     async def close(self) -> None:
         self._closed = True
+        if self._expiry is not None:
+            self._expiry.cancel()
+            self._expiry = None
         pending = [self._stop(key, job) for key, job in tuple(self._pending.items())]
         if self._startup is not None:
             pending.append(self._startup)
@@ -378,10 +394,19 @@ class VideoPlaybackRuntime:
             )
             self._remember(job.snapshot)
 
-    def _maintain(self, *, protect: _CacheKey | None = None) -> list[asyncio.Task[bool]]:
+    @staticmethod
+    def _retain(entry: _CacheEntry) -> None:
+        entry.retained_until = monotonic() + _CACHE_RETENTION_SECONDS
+
+    def _maintain(self) -> list[asyncio.Task[bool]]:
         # Publish unavailability before handing filesystem removal to a worker.
+        if self._expiry is not None:
+            self._expiry.cancel()
+            self._expiry = None
         remaining = self._cache_bytes
         tasks: list[asyncio.Task[bool]] = []
+        now = monotonic()
+        deadlines: list[float] = []
 
         def remove(key: _CacheKey, entry: _CacheEntry) -> None:
             nonlocal remaining
@@ -391,12 +416,28 @@ class VideoPlaybackRuntime:
 
         for key, entry in self._cache.items():
             if entry.invalidated and not entry.leases:
-                remove(key, entry)
+                if entry.removal_failures >= _MAX_REMOVAL_ATTEMPTS:
+                    continue
+                if entry.removal_retry_at > now:
+                    remaining -= entry.size
+                    deadlines.append(entry.removal_retry_at)
+                else:
+                    remove(key, entry)
         for key, entry in self._cache.items():
             if remaining <= self._max_cache_bytes:
                 break
-            if not entry.invalidated and not entry.leases and key != protect:
+            if not entry.invalidated and not entry.leases and entry.retained_until <= now:
                 remove(key, entry)
+        if remaining > self._max_cache_bytes and not self._closed:
+            deadlines.extend(
+                entry.retained_until
+                for entry in self._cache.values()
+                if not entry.invalidated and not entry.leases and entry.retained_until > now
+            )
+        if deadlines and not self._closed:
+            self._expiry = asyncio.get_running_loop().call_later(
+                min(deadlines) - now, self._maintain
+            )
         return tasks
 
     def _schedule_removal(self, key: _CacheKey, entry: _CacheEntry) -> asyncio.Task[bool]:
@@ -414,6 +455,8 @@ class VideoPlaybackRuntime:
             await asyncio.to_thread(path.unlink, missing_ok=True)
         except OSError:
             _LOGGER.warning("无法清理视频播放缓存文件")
+            entry.removal_failures += 1
+            entry.removal_retry_at = monotonic() + _REMOVAL_RETRY_SECONDS
             return False
         else:
             self._cache.pop(key)
@@ -421,6 +464,8 @@ class VideoPlaybackRuntime:
             return True
         finally:
             entry.removing = None
+            if entry.removal_failures and not self._closed:
+                self._maintain()
 
     @staticmethod
     async def _wait(tasks: Iterable[Awaitable[object]]) -> None:
@@ -449,8 +494,12 @@ class VideoPlaybackRuntime:
             if old is not None:
                 if old.leases:
                     await old.released.wait()
-                self._maintain()
-                if old.removing is not None and not await asyncio.shield(old.removing):
+                # An explicit retry starts a fresh cleanup attempt; ordinary LRU
+                # maintenance must still honor the entry's backoff and attempt limit.
+                old.removal_failures = 0
+                old.removal_retry_at = 0
+                removal = self._schedule_removal(key, old)
+                if not await asyncio.shield(removal):
                     raise _PreparationFailed("cache_failed")
             async with self._semaphore:
                 stage = "remuxing" if job.snapshot.profile == "remux_aac" else "transcoding"
@@ -464,7 +513,8 @@ class VideoPlaybackRuntime:
                     raise _PreparationFailed("cancelled")
                 self._cache[key] = entry
                 self._cache_bytes += entry.size
-                self._maintain(protect=key)
+                self._retain(entry)
+                self._maintain()
                 self._settle(key, job, "ready")
         except _PreparationFailed as exc:
             reason: PlaybackFailureReason = "cancelled" if job.stopped.is_set() else exc.reason
@@ -528,24 +578,19 @@ class VideoPlaybackRuntime:
 
 
 def _scan_cache(directory: Path) -> list[tuple[_CacheKey, _CacheEntry]]:
-    if is_link_or_reparse(directory):
-        raise OSError("cache directory is not a regular directory")
-    make_private_directory(directory, exist_ok=True)
-    if not stat.S_ISDIR(directory.lstat().st_mode):
-        raise OSError("cache directory is not a regular directory")
-    chmod_posix(directory, 0o700)
+    initialize_media_cache_directory(directory)
     recovered: list[tuple[int, _CacheKey, _CacheEntry]] = []
     for path in directory.iterdir():
         try:
             info = path.lstat()
-            if _TEMP_FILE.fullmatch(path.name) and (
+            if MEDIA_CACHE_TEMPORARY_FILE.fullmatch(path.name) and (
                 stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)
             ):
                 path.unlink(missing_ok=True)
                 continue
         except OSError:
             continue
-        match = _CACHE_FILE.fullmatch(path.name)
+        match = MEDIA_CACHE_FILE.fullmatch(path.name)
         if match is not None and stat.S_ISREG(info.st_mode) and info.st_size > 0:
             key = _CacheKey(match["material_id"], match["digest"])
             entry = _CacheEntry(info.st_size, (info.st_dev, info.st_ino))

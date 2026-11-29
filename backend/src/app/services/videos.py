@@ -14,7 +14,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ids import new_ulid
-from app.material_models import Material, MaterialCover, MediaFileBinding, TimedTextMaterial
+from app.material_models import (
+    Material,
+    MaterialCover,
+    MediaBindingRevision,
+    MediaFileBinding,
+    TimedTextMaterial,
+)
 from app.media_tools_schemas import MediaToolSettings
 from app.services import media_tools, readings, subtitles, video_files
 from app.services.material_content import require_material
@@ -99,20 +105,26 @@ async def _prepare_binding(
     )
 
 
-async def _write_binding(
-    session: AsyncSession, material_id: str, data: _Binding | None, *, initial: bool = False
-) -> bool:
+async def _write_binding(session: AsyncSession, material_id: str, data: _Binding | None) -> bool:
     binding = await session.get(MediaFileBinding, material_id)
     changed = data is None or binding is None or binding.media_fingerprint != data.fingerprint
     if data is None:
         if binding is not None:
+            session.add(
+                MediaBindingRevision(
+                    material_id=material_id, last_revision=binding.binding_revision
+                )
+            )
             await session.delete(binding)
     else:
         if binding is None:
-            # A recreated binding must not accept a revision from before unbinding.
-            # Revisions are opaque CAS tokens; UTC microseconds fit JS's safe integer.
-            revision = 0 if initial else int(utc_now().timestamp() * 1_000_000)
-            binding = MediaFileBinding(material_id=material_id, binding_revision=revision)
+            previous = await session.get(MediaBindingRevision, material_id)
+            binding = MediaFileBinding(
+                material_id=material_id,
+                binding_revision=previous.last_revision if previous is not None else 0,
+            )
+            if previous is not None:
+                await session.delete(previous)
             session.add(binding)
         binding.media_path = data.path
         binding.media_fingerprint = data.fingerprint
@@ -211,7 +223,7 @@ async def import_video(
                 )
             )
             if binding is not None:
-                await _write_binding(session, material.id, binding, initial=True)
+                await _write_binding(session, material.id, binding)
             await readings.publish(session, material, generated, None)
             result = _receipt(material, False)
         await session.commit()

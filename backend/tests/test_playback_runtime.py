@@ -414,10 +414,11 @@ async def test_startup_recovers_entries_and_lru_and_invalidation_respect_leases(
 
 
 @pytest.mark.asyncio
-async def test_oversized_proxy_remains_available_between_responses_until_new_publication(
+async def test_oversized_proxy_survives_publication_then_expires_without_more_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _install_ffmpeg(monkeypatch, _WRITE_PROXY)
+    monkeypatch.setattr(playback_runtime, "_CACHE_RETENTION_SECONDS", 0.5)
     source = tmp_path / "source.mkv"
     source.write_bytes(b"source")
     runtime = VideoPlaybackRuntime(tmp_path / "data.db", max_cache_bytes=0)
@@ -437,7 +438,94 @@ async def test_oversized_proxy_remains_available_between_responses_until_new_pub
 
         next_job = await _prepare(runtime, source)
         await _snapshot(runtime, next_job, lambda current: current.status == "ready")
+        # A new publication cannot revoke a URL handed to the player moments ago.
+        assert second.path.exists()
         await _until(lambda: not second.path.exists())
         assert runtime.cached(job.material_id, fingerprint(source), _PROXY) is None
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_retention_expiry_cannot_remove_active_stream_and_release_renews_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install_ffmpeg(monkeypatch, _WRITE_PROXY)
+    monkeypatch.setattr(playback_runtime, "_CACHE_RETENTION_SECONDS", 0.05)
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source")
+    runtime = VideoPlaybackRuntime(tmp_path / "data.db", max_cache_bytes=0)
+    await runtime.start()
+    try:
+        job = await _prepare(runtime, source)
+        await _snapshot(runtime, job, lambda current: current.status == "ready")
+        first = runtime.acquire(job.material_id, job.cache_key)
+        assert first is not None
+        # Deliberately cross the scheduled expiry while a response owns the file.
+        await asyncio.sleep(0.1)
+        assert first.path.exists()
+        first.release()
+        next_range = runtime.acquire(job.material_id, job.cache_key)
+        assert next_range is not None
+        next_range.release()
+        await _until(lambda: not first.path.exists())
+    finally:
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failures", [1, 3])
+async def test_idle_cleanup_backoff_survives_other_ranges_and_explicit_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failures: int
+) -> None:
+    _install_ffmpeg(monkeypatch, _WRITE_PROXY)
+    monkeypatch.setattr(playback_runtime, "_CACHE_RETENTION_SECONDS", 0.15)
+    monkeypatch.setattr(playback_runtime, "_REMOVAL_RETRY_SECONDS", 0.05)
+    source = tmp_path / "source.mkv"
+    source.write_bytes(b"source")
+    runtime = VideoPlaybackRuntime(tmp_path / "data.db", max_cache_bytes=4)
+    await runtime.start()
+    try:
+        job = await _prepare(runtime, source)
+        await _snapshot(runtime, job, lambda current: current.status == "ready")
+        lease = runtime.acquire(job.material_id, job.cache_key)
+        assert lease is not None
+        target = lease.path
+        lease.release()
+        another = await _prepare(runtime, source)
+        await _snapshot(runtime, another, lambda current: current.status == "ready")
+        active = runtime.acquire(another.material_id, another.cache_key)
+        assert active is not None
+        attempts: list[float] = []
+        unlink = Path.unlink
+
+        def transient_unlink(path: Path, *, missing_ok: bool = False) -> None:
+            if path == target:
+                attempts.append(monotonic())
+                if len(attempts) <= failures:
+                    raise PermissionError("temporary sharing violation")
+            unlink(path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", transient_unlink)
+        await _until(lambda: len(attempts) == 1)
+        active.release()
+        for _ in range(2):
+            next_range = runtime.acquire(another.material_id, another.cache_key)
+            assert next_range is not None
+            next_range.release()
+        if failures == 1:
+            await _until(lambda: not target.exists())
+            assert len(attempts) == 2
+        else:
+            await _until(lambda: len(attempts) == 3)
+            await asyncio.sleep(0.1)
+            assert target.exists() and len(attempts) == 3
+            retried = await runtime.prepare(
+                job.material_id, source, fingerprint(source), _PROXY, sys.executable, 1000
+            )
+            ready = await _snapshot(runtime, retried, lambda current: current.status != "preparing")
+            assert ready.status == "ready"
+            assert len(attempts) == 4
+        assert attempts[1] - attempts[0] >= 0.05
     finally:
         await runtime.close()
