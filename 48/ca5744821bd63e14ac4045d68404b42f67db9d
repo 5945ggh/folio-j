@@ -1,0 +1,45 @@
+backend/static/startup/index.html
+  s_7ab133757d4afd::t_76ed8b7141e79a 8-14,16,18-19,24,26-38,40,43-51,55-64,66-67,87-93,98,101-102,117,130-132,155-156,158,161-166,170-179,181-183,185-187,189-193,222,338-346
+  s_7ab133757d4afd::t_33d37d176e2145 15,17,20-23,25,39,41-42,79,94,97,99-100,103-105,118,157,159-160,167-169,180,184,188,223-225
+scripts/frozen/README.md
+  s_7ab133757d4afd::t_0d5f11a08b4cc7 21,57
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_7ab133757d4afd::t_0d5f11a08b4cc7 20,38
+frontend/browser-tests/startup-page.ts
+  s_7ab133757d4afd::t_5372a1eaecff0f 7,16-17,26,37-38,40,68-75,112-121,127-129,131-140,142-145,147-149,152-153,159,162-165,168,171,176,178,181,185,188-201,205-207,209-214,216,225,228,232-237,245-251,253-265,269,271,273-276,280-282,293,296,301,308,311-338,345,348,356-357,359
+  s_7ab133757d4afd::t_88731a5c5133b6 39,141,146,175,202-204,229,252,279,298,355
+docs/INFORMATION_ARCHITECTURE.md
+  s_7ab133757d4afd::t_b7cb6bc33ed1d9 115-119
+docs/USAGE.md
+  s_7ab133757d4afd::t_b7cb6bc33ed1d9 122,124-126
+docs/PRD.md
+  s_7ab133757d4afd::t_b7cb6bc33ed1d9 398-400,404
+docs/handovers/WINDOWS_ACCEPTANCE.md
+  s_7ab133757d4afd::t_ca17d7ef42cf7d 73-74
+backend/tests/test_startup.py
+  s_7ab133757d4afd::t_5372a1eaecff0f 171,187,193-194,197
+docs/UPGRADING.md
+  s_7ab133757d4afd::t_0d5f11a08b4cc7 16,88
+README.md
+  s_7ab133757d4afd::t_0d5f11a08b4cc7 43
+docs/GLOSSARY.md
+  s_7ab133757d4afd::t_0d5f11a08b4cc7 19
+scripts/release/README.md
+  s_7ab133757d4afd::t_0d5f11a08b4cc7 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "48ca5744821bd63e14ac4045d68404b42f67db9d",
+  "prompts": {},
+  "sessions": {
+    "s_7ab133757d4afd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22693-2eac-7ff1-a955-00f0ad28eca1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
