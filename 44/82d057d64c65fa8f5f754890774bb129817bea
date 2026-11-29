@@ -1,0 +1,168 @@
+frontend/src/local-fs/ManualPath.tsx
+  s_7ab133757d4afd::t_c34e89dc8e5652 1-48
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_7ab133757d4afd::t_838105cb5475bf 19
+scripts/package_frozen.py
+  s_7ab133757d4afd::t_9119ae3e64f09d 170
+frontend/src/catalog/ImportDialog.tsx
+  s_7ab133757d4afd::t_274fed80d74a48 184
+backend/tests/test_native_picker.py
+  s_7ab133757d4afd::t_b36af5eca511f4 278-282
+  s_7ab133757d4afd::t_88dda4c73d4287 18,20-24,224-251,263-266,269,271-272
+  s_7ab133757d4afd::t_2227aeb4b878ea 1-9,11-17,19,25-196,198-223,252-262,267-268,270,273-277,283-304,308-310,312-366
+  s_7ab133757d4afd::t_a086bad6d98745 10,197,305-307,311
+frontend/src/local-fs/native-picker.ts
+  s_7ab133757d4afd::t_1cfb43ccf69ad9 44-50,63-66,103-105,113-114,125-126
+  s_7ab133757d4afd::t_c34e89dc8e5652 1-43,51-62,67-102,106-112,115-124,127-128
+scripts/release/manifest.json
+  s_7ab133757d4afd::t_333fdea4fcd2cc 19
+  s_7ab133757d4afd::t_9119ae3e64f09d 27
+backend/src/app/windows_process.py
+  s_7ab133757d4afd::t_a2f09570098724 1,11,55,64-75,97-106,148-164,222-226
+docs/PRD.md
+  s_7ab133757d4afd::t_838105cb5475bf 398,418
+backend/src/app/services/native_picker.py
+  s_7ab133757d4afd::t_300fda1b7005fa 1-231,233-273
+  s_7ab133757d4afd::t_22cb39196733ba 232
+frontend/src/api/schema.d.ts
+  s_7ab133757d4afd::t_d5e35fd9dd1268 7,16-17,485-501,3911-3934,5271,5280,5290-5303,5305,5316-5336,6314-6335,6338-6340,6342,6345-6347,6349,6352-6355,6357-6358,6361-6363,6365,6368-6370,6372,6375-6377,6379-6381
+  s_7ab133757d4afd::t_b724d6dfb2b199 6336-6337,6341,6343-6344,6348,6350-6351,6356,6359-6360,6364,6366-6367,6371,6373-6374,6378
+backend/openapi.json
+  s_7ab133757d4afd::t_d5e35fd9dd1268 6382-6459,10153,10155,10160,10171,10177-10182,10192-10200,10203,11496-11546
+  s_7ab133757d4afd::t_077fd5612c0783 11547-11548
+frontend/browser-tests/main.tsx
+  s_7ab133757d4afd::t_2984da09d5e791 60
+  s_7ab133757d4afd::t_2c0c22b084bed7 460
+backend/src/app/api/local_fs.py
+  s_7ab133757d4afd::t_333fdea4fcd2cc 5,10,24-25,39-45
+  s_7ab133757d4afd::t_ac4459cd62e02b 36-38
+  s_7ab133757d4afd::t_480c0e862dd772 1,3,26-35
+scripts/dev_reload.py
+  s_7ab133757d4afd::t_ac4459cd62e02b 81-83
+  s_7ab133757d4afd::t_333fdea4fcd2cc 1-80,84-87
+scripts/run.py
+  s_7ab133757d4afd::t_333fdea4fcd2cc 121
+frontend/browser-tests/startup-page.ts
+  s_7ab133757d4afd::t_243df090ba3e76 183
+  s_7ab133757d4afd::t_830fdd79edb664 6,14-15,35-38,47-50,52,55,57-59,114-124,127-134,136,138-151,154-155,157-158,160-161,163-181,184,232
+docs/handovers/video-modality/PLAN.md
+  s_7ab133757d4afd::t_838105cb5475bf 3,17,87,90,104
+scripts/smoke_frozen.py
+  s_7ab133757d4afd::t_9119ae3e64f09d 54
+backend/tests/test_startup.py
+  s_7ab133757d4afd::t_ac4459cd62e02b 4,15-16,18,214-236,239,244-253,258-273,275-308,311,313,315-317
+frontend/browser-tests/media-tools.tsx
+  s_7ab133757d4afd::t_971143c6b9b4ea 4,9,61,72-73,141-146,148-154,156-158,160-162,188,199,201,204,206-207,250-252,255-256,258-259,261-264,266-269,272-274,276,279,281-285,287-288,290-291,307,423-427,429-435,437-438,440,446
+  s_7ab133757d4afd::t_4ea80129d610a3 196-197,304-306
+  s_7ab133757d4afd::t_89ca2fd06a0277 297
+  s_7ab133757d4afd::t_49d011c09177d9 147,155,159,202,253,260,265,270,277,280,286,292,421-422,428,436
+frontend/src/catalog/VideoImportForm.tsx
+  s_7ab133757d4afd::t_1cfb43ccf69ad9 10,76-82,265-272,349-356
+  s_7ab133757d4afd::t_274fed80d74a48 7-9,50,56,83-94,264,284-287,296-299,305-314,348,364-367,373-382,389-397,528
+frontend/src/catalog/VideoDetailFields.tsx
+  s_7ab133757d4afd::t_971143c6b9b4ea 47
+  s_7ab133757d4afd::t_9fd2df9eef15b9 48
+  s_7ab133757d4afd::t_274fed80d74a48 4-6,16,46,53,91,108-111,117-132
+  s_7ab133757d4afd::t_1cfb43ccf69ad9 49-52,92-99
+backend/src/app/services/media_tools.py
+  s_7ab133757d4afd::t_426b3d3d9dc071 12-13,38,147,161,183,185
+backend/src/app/api/local_access.py
+  s_7ab133757d4afd::t_ac4459cd62e02b 49-53
+backend/src/app/process_tree.py
+  s_7ab133757d4afd::t_426b3d3d9dc071 1-10,13-51,162-173,175-212,214-235
+  s_7ab133757d4afd::t_edcc87f0fabe5b 58,75,81-83,86,91,93-95,102-103,105,109,113-115
+  s_7ab133757d4afd::t_4851c47c2e152c 130,133-136
+  s_7ab133757d4afd::t_16a7bc3e884297 11-12,52-57,59-74,76-80,84-85,87-90,92,96-101,104,106-108,110-112,116-129,131-132,137-140,160-161,174
+  s_7ab133757d4afd::t_63ff9393872e0a 141-159
+  s_7ab133757d4afd::t_300fda1b7005fa 213
+backend/src/app/services/native_picker_platforms.py
+  s_7ab133757d4afd::t_eb824709287b26 51-53,61-65,186-188
+  s_7ab133757d4afd::t_bb997bd76d0471 1-50,54-60,66-99,104-185,189-199
+  s_7ab133757d4afd::t_98a940f8880d97 100-103
+docs/ARCHITECTURE.md
+  s_7ab133757d4afd::t_838105cb5475bf 76-78
+  s_7ab133757d4afd::t_333fdea4fcd2cc 90
+backend/src/app/main.py
+  s_7ab133757d4afd::t_333fdea4fcd2cc 36,139,165
+docs/TECH_STACK.md
+  s_7ab133757d4afd::t_838105cb5475bf 98
+backend/native_picker/macos.js
+  s_7ab133757d4afd::t_7e96893b56ad30 8-12,14
+  s_7ab133757d4afd::t_26cb70dd257093 1-7,13,15-63
+backend/native_picker/windows.ps1
+  s_7ab133757d4afd::t_26cb70dd257093 1,3-4,6-21
+  s_7ab133757d4afd::t_9119ae3e64f09d 2
+  s_7ab133757d4afd::t_89be7f4a888afc 5
+backend/tests/test_run_script.py
+  s_7ab133757d4afd::t_333fdea4fcd2cc 108
+backend/tests/test_smoke_frozen.py
+  s_7ab133757d4afd::t_9119ae3e64f09d 27-29,45-47
+backend/native_picker/windows.cs
+  s_7ab133757d4afd::t_9119ae3e64f09d 41,97-98,116-122
+  s_7ab133757d4afd::t_89be7f4a888afc 90-91
+  s_7ab133757d4afd::t_26cb70dd257093 1-40,42-89,92-96,99-115,123-131
+docs/INFORMATION_ARCHITECTURE.md
+  s_7ab133757d4afd::t_838105cb5475bf 45,111,115
+  s_7ab133757d4afd::t_5f2171747b5afd 109
+frontend/browser-tests/native-picker-stub.ts
+  s_7ab133757d4afd::t_971143c6b9b4ea 1-26,28-32,34-37
+  s_7ab133757d4afd::t_66e4dd76967c45 27,33
+frontend/browser-tests/video-native-picker.tsx
+  s_7ab133757d4afd::t_89ca2fd06a0277 415-416,418-422,427-428,430,435-436
+  s_7ab133757d4afd::t_2984da09d5e791 75,79-87,99-102,105-109,116-118,121-131,139-142,144-148,150-153,179-182,184-187,192-200,205-206,208-212,222-225,227-236,252-254,262-271,282-285,287-289,293-305,307-313,317-320,322-325,328-334,338-340,343-358,362-369,373-376,379-382,385-391,394-399,401-404,408-413,439-447,449-452,454-457,459-467,470-473,477-484,487-490,494-497,500-503,506-509,511-514,518-527,529-532,534-541,543-544,547-552,554-561
+  s_7ab133757d4afd::t_dfd4662c68ab69 17,88-90,417,429
+  s_7ab133757d4afd::t_4ea80129d610a3 76-78,423-426,431-434
+  s_7ab133757d4afd::t_2c0c22b084bed7 1-16,18-74,91-98,103-104,110-115,119-120,132-138,143,149,154-178,183,188-191,201-204,207,213-221,226,237-251,255-261,272-281,286,290-292,306,314-316,321,326-327,335-337,341-342,359-361,370-372,377-378,383-384,392-393,400,405-407,414,437-438,448,453,458,468-469,474-476,485-486,491-493,498-499,504-505,510,515-517,528,533,542,545-546,553,562-569
+frontend/scripts/test-browser.mjs
+  s_7ab133757d4afd::t_2c0c22b084bed7 39-40
+frontend/src/local-fs/PickerFeedback.tsx
+  s_7ab133757d4afd::t_c34e89dc8e5652 3-35
+  s_7ab133757d4afd::t_af802eca6ca573 1-2
+backend/src/app/launcher.py
+  s_7ab133757d4afd::t_333fdea4fcd2cc 36,129-133
+  s_7ab133757d4afd::t_e86ad797d2564f 134
+backend/tests/test_windows_reload.py
+  s_7ab133757d4afd::t_333fdea4fcd2cc 37
+docs/USAGE.md
+  s_7ab133757d4afd::t_838105cb5475bf 122,138,144,146
+backend/static/startup/index.html
+  s_7ab133757d4afd::t_56148eb9535cf8 9,36-38,40-41,62-63,68,71,98,179-184,186-187,189-190,192-195,197,199-200,203-212,214-216,218-222,225-229
+frontend/src/settings/MediaToolsSettings.tsx
+  s_7ab133757d4afd::t_274fed80d74a48 4-5,183,189,204,263-266,271-272,281,289-292,298-303
+  s_7ab133757d4afd::t_1cfb43ccf69ad9 127-130,273-279
+backend/tests/test_native_picker_platforms.py
+  s_7ab133757d4afd::t_eb824709287b26 13-14,118-122,136-139
+  s_7ab133757d4afd::t_ad794c3936e95b 1-5,7-10,12,15-72,74,76,79-104,110-117,123-135,140-146,148-177,179-180
+  s_7ab133757d4afd::t_98a940f8880d97 6,11,73,75,77-78,105-109,147,178
+docs/handovers/video-modality/NATIVE_PICKER_ACCEPTANCE.md
+  s_7ab133757d4afd::t_e8773b38038201 36
+  s_7ab133757d4afd::t_a031615bc62100 1-35,37-41
+docs/handovers/video-modality/V0B_ACCEPTANCE.md
+  s_7ab133757d4afd::t_e8773b38038201 19
+backend/src/app/startup.py
+  s_7ab133757d4afd::t_ac4459cd62e02b 34-36,61-63,116-120
+  s_7ab133757d4afd::t_333fdea4fcd2cc 19,56-57,65,101,115
+  s_7ab133757d4afd::t_cd942ead4f6997 17,58
+frontend/src/local-fs/paths.ts
+  s_7ab133757d4afd::t_c34e89dc8e5652 1-17
+frontend/src/catalog/video.css
+  s_7ab133757d4afd::t_768a875161f04b 85-102
+frontend/src/local-fs/picker-feedback.css
+  s_7ab133757d4afd::t_4e7bdc37621470 1,5-6,8-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4482d057d64c65fa8f5f754890774bb129817bea",
+  "prompts": {},
+  "sessions": {
+    "s_7ab133757d4afd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22693-2eac-7ff1-a955-00f0ad28eca1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
