@@ -1,0 +1,266 @@
+backend/src/app/timed_text_storage.py
+  s_9b54cdc182202a::t_7efab988b01d11 1,9,12,19-25,28-32,52-58,62-102,106-127,143
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 59-61,103-105
+  s_9b54cdc182202a::t_5c0756a6bf492b 26
+  s_9b54cdc182202a::t_194f7e6a07b99c 27
+backend/tests/test_timed_text_material.py
+  s_9b54cdc182202a::t_8f4e6dacf28ccf 1-33
+backend/src/app/api/videos.py
+  s_9b54cdc182202a::t_14c06673670109 1-2,5-27,29-85
+  s_9b54cdc182202a::t_b2f871a8c498bf 3-4,28
+frontend/src/SourcePages.tsx
+  s_9b54cdc182202a::t_ed60ad8175e57f 257,327
+frontend/src/catalog/BookDeleteDialog.tsx
+  s_9b54cdc182202a::t_6cd8539df7f742 13,18,21-22,91-93,115-117,142-144
+  s_9b54cdc182202a::t_5f173fcb8f3020 20
+  s_9b54cdc182202a::t_09d067af3d6b22 36,47,111,140,160,188
+docs/handovers/video-modality/PLAN.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 3
+backend/src/app/services/material_content.py
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 9,15,106-108
+  s_9b54cdc182202a::t_9a863b41a39d30 18,20,55,80-94,96-97,99-100,102-103,109-128,131-149
+backend/src/app/material_schemas.py
+  s_9b54cdc182202a::t_9a863b41a39d30 53-55,57
+frontend/src/catalog/VideoImportForm.tsx
+  s_9b54cdc182202a::t_ea3975f55a005f 83-85,341,346-349,361-377,383-397,410-411
+  s_9b54cdc182202a::t_a05ce665545885 119,378-382,417-422
+  s_9b54cdc182202a::t_6cd8539df7f742 11-18,21-22,27,30-35,37-38,45,48-57,66-69,71-72,77-78,80-81,92-95,99-112,118,123-127,133-144,146-147,149-159,162-173,176-180,184-211,213-340,342-345,350-360,398-409,412-416,423-499
+  s_9b54cdc182202a::t_967ae7446aa973 1-10,19-20,23-26,28-29,36,39-44,46-47,58-65,70,73-76,79,82,86-91,96-98,113-117,120-122,128-132,145,148,160-161,174-175,181-183,212,500
+backend/src/app/services/reader_queries.py
+  s_9b54cdc182202a::t_9a863b41a39d30 25,137,270,283
+frontend/src/catalog/Controls.tsx
+  s_9b54cdc182202a::t_ea3975f55a005f 98,108,117-119,220-222,230-232
+  s_9b54cdc182202a::t_92560c93b6b386 18,22
+  s_9b54cdc182202a::t_6cd8539df7f742 19-21
+frontend/src/catalog/BookEditDialog.tsx
+  s_9b54cdc182202a::t_6cd8539df7f742 135-138,261,369-371,407-409
+  s_9b54cdc182202a::t_5f173fcb8f3020 134
+  s_9b54cdc182202a::t_09d067af3d6b22 74,78,235,343,346,354
+backend/src/app/services/material_text.py
+  s_9b54cdc182202a::t_9a863b41a39d30 3,9,44-71
+frontend/browser-tests/source-deletion.tsx
+  s_9b54cdc182202a::t_6cd8539df7f742 399
+  s_9b54cdc182202a::t_5f173fcb8f3020 405-406
+  s_9b54cdc182202a::t_ea3975f55a005f 114-120
+frontend/src/catalog/video-files.ts
+  s_9b54cdc182202a::t_967ae7446aa973 1-13,18-23,25
+  s_9b54cdc182202a::t_6cd8539df7f742 14-17,24
+backend/tests/test_video_import.py
+  s_9b54cdc182202a::t_c47b4f5465e78a 1-111,114-245,247-263,265-290,292-297
+  s_9b54cdc182202a::t_611d75b71e4c1e 246,264,291
+  s_9b54cdc182202a::t_0f0a6390cb2b57 112-113
+docs/USAGE.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 140-146
+backend/src/app/video_schemas.py
+  s_9b54cdc182202a::t_8526b39e365262 1-8,10-67
+  s_9b54cdc182202a::t_3d5381e08dcc28 9,68
+backend/src/app/services/materials.py
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 136-141,149,155,254-261
+  s_9b54cdc182202a::t_289347c33661ad 19,30,43,68,82,262,269,347
+backend/src/app/services/material_provenance.py
+  s_9b54cdc182202a::t_9a863b41a39d30 32,308
+frontend/src/catalog/SourceViews.tsx
+  s_9b54cdc182202a::t_6cd8539df7f742 43,49,68-72,103-107,192-198,202-245,257-259,274-278,624-626,668,670-674
+  s_9b54cdc182202a::t_ed60ad8175e57f 48,51,134,179-180,187,270,669
+frontend/browser-tests/material-import.tsx
+  s_9b54cdc182202a::t_ea3975f55a005f 77-83
+  s_9b54cdc182202a::t_9caa221586b4f4 18
+frontend/src/materials/MaterialReader.tsx
+  s_9b54cdc182202a::t_6cd8539df7f742 3597,3599-3600
+  s_9b54cdc182202a::t_a05ce665545885 3591-3595,3601-3607
+  s_9b54cdc182202a::t_ea3975f55a005f 18,3519,3598,3699-3706
+  s_9b54cdc182202a::t_7d548e7457fb27 3532
+  s_9b54cdc182202a::t_1a9a560c53d801 3596
+backend/src/app/api/catalog.py
+  s_9b54cdc182202a::t_faa237202f0020 5,130-131
+  s_9b54cdc182202a::t_9a863b41a39d30 31
+backend/tests/test_backup.py
+  s_9b54cdc182202a::t_2e334030100d30 365,395-402
+  s_9b54cdc182202a::t_8f4e6dacf28ccf 3,20,135-168
+  s_9b54cdc182202a::t_b92963e2362129 169-170
+frontend/src/catalog/MaterialsPage.tsx
+  s_9b54cdc182202a::t_6cd8539df7f742 43-53
+  s_9b54cdc182202a::t_92560c93b6b386 12,20,25,30,40-41,55
+frontend/browser-tests/catalog-overview.tsx
+  s_9b54cdc182202a::t_ea3975f55a005f 59-65
+  s_9b54cdc182202a::t_b8e70a7f0acdbc 22
+frontend/src/catalog/Books.tsx
+  s_9b54cdc182202a::t_5f173fcb8f3020 113
+  s_9b54cdc182202a::t_6cd8539df7f742 31-35,114-116,253,361-362,369,439,467-468,533-540,549-551
+  s_9b54cdc182202a::t_ea3975f55a005f 482
+  s_9b54cdc182202a::t_92560c93b6b386 125,176,228,240,255,287,308,368,385,399,402,438,465,502,508,526,548
+  s_9b54cdc182202a::t_4181e527e8b53b 30
+backend/src/app/services/media_tools.py
+  s_9b54cdc182202a::t_cc9d1b4d18096d 6,21,24,29,42,82-85,87-90,109-110,112-122,126-127,148,244,250,263,266,271-272,278,291,299,430-433,446-462,477-481,485,492-501,532
+  s_9b54cdc182202a::t_39f9721cda2e43 25-26,86
+  s_9b54cdc182202a::t_14c06673670109 434-445,463-476,482-484,486-491,502-531
+backend/src/app/services/subtitles.py
+  s_9b54cdc182202a::t_f7fc3b7b371d62 24,38-39,298,301-304,317,320,359-362
+  s_9b54cdc182202a::t_fbeffe55a5f028 1-23,25-33,37,40-210,212-228,232-238,240-246,257-274,277-296,299-300,305-309,312,315-316,318-319,321-323,325-328,330-331,333-358,363-416,418-424,426-440,444,446-462,464-571
+  s_9b54cdc182202a::t_70b3b2f172928e 211,441-443
+  s_9b54cdc182202a::t_4295e1fafc6d57 34-36,275-276,297,310-311,313-314,324,329,332,417,425
+  s_9b54cdc182202a::t_7741d68f569daa 229-231
+  s_9b54cdc182202a::t_d82f1f6c1d9612 239,247-256
+  s_9b54cdc182202a::t_198c1ef2efc51b 445,463
+docs/INFORMATION_ARCHITECTURE.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 12-14,35,43-46,49,67
+  s_9b54cdc182202a::t_2e334030100d30 21,77
+frontend/src/catalog/book-metadata.ts
+  s_9b54cdc182202a::t_09d067af3d6b22 10,12-13
+backend/src/app/catalog_schemas.py
+  s_9b54cdc182202a::t_9a863b41a39d30 9,42
+frontend/src/catalog/BookDetailsPage.tsx
+  s_9b54cdc182202a::t_5f173fcb8f3020 31
+  s_9b54cdc182202a::t_09d067af3d6b22 3,9,22,45,48,51,63,118,188
+  s_9b54cdc182202a::t_6cd8539df7f742 13,32-37,93-95,98-112,120-129,133-138,151-158,168-184,191-199
+  s_9b54cdc182202a::t_6d8537b88e1f7d 200
+frontend/src/catalog/api.ts
+  s_9b54cdc182202a::t_6cd8539df7f742 84-88,131
+  s_9b54cdc182202a::t_ed60ad8175e57f 82
+frontend/src/api/schema.d.ts
+  s_9b54cdc182202a::t_3a9a4e3559af8d 1602-1618,1739-1772,2934-2944,2994-2999,3018,3020,3148-3152,3165-3166,3171-3176,3180-3182,3185-3186,3203,3205,3440-3445,3530-3535,4712-4779,4854-4877,5143-5208,6262,9294-9328,9591-9656
+backend/src/app/services/covers.py
+  s_9b54cdc182202a::t_faa237202f0020 1,7,9-10,24-25,42,44-45,47,50,323-345,348-350,356-371,380-384
+  s_9b54cdc182202a::t_14c06673670109 17-23,346-347
+frontend/browser-tests/source-directory.tsx
+  s_9b54cdc182202a::t_ea3975f55a005f 103-109
+frontend/browser-tests/app-theme.tsx
+  s_9b54cdc182202a::t_a05ce665545885 137-140
+  s_9b54cdc182202a::t_969c2ea416d2d5 26
+backend/pyproject.toml
+  s_9b54cdc182202a::t_8fa2b7420562fa 21
+frontend/src/catalog/ImportDialog.tsx
+  s_9b54cdc182202a::t_6cd8539df7f742 18,23,40,96-161,174-178,182-230,232-234,237-239,241,243-245
+  s_9b54cdc182202a::t_963e2f70b47658 14,27,39,42,86,164,170,173,256
+backend/src/app/services/material_segments.py
+  s_9b54cdc182202a::t_9a863b41a39d30 15,29
+docs/PRD.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 89-91,422
+  s_9b54cdc182202a::t_dbfa90a571f3ad 544
+frontend/src/catalog/state.ts
+  s_9b54cdc182202a::t_6cd8539df7f742 151-153,178-184,202-203
+  s_9b54cdc182202a::t_ed60ad8175e57f 191
+frontend/browser-tests/catalog-toolbar.tsx
+  s_9b54cdc182202a::t_ea3975f55a005f 54-55,57-61,163-193
+  s_9b54cdc182202a::t_d96d2eb14f7c95 29-35,37,56,64-78,156,345-365
+  s_9b54cdc182202a::t_3790027d48b109 12
+docs/handovers/README.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 14
+docs/TECH_STACK.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 48
+backend/src/app/main.py
+  s_9b54cdc182202a::t_14c06673670109 24,212
+backend/src/app/services/videos.py
+  s_9b54cdc182202a::t_14c06673670109 1-218
+frontend/browser-tests/catalog-reuse.tsx
+  s_9b54cdc182202a::t_ea3975f55a005f 81-87,368-374
+  s_9b54cdc182202a::t_a7b46116a24f54 19
+backend/tests/test_subtitles.py
+  s_9b54cdc182202a::t_e4c0b149ea66c6 119-122
+  s_9b54cdc182202a::t_656106c741d4ec 1-43,45-56,58-107,109,111,113-117,124,127-131,139-142,145-146,148-151,165-315,323-344
+  s_9b54cdc182202a::t_755aed519fb0a7 108,110,112,118,123,125-126,143,152-157
+  s_9b54cdc182202a::t_b4c8c97ba3336a 316-322,345-354
+  s_9b54cdc182202a::t_c04fe3c37603e6 44,57,144,147,158-164
+  s_9b54cdc182202a::t_d82f1f6c1d9612 132-138
+README.md
+  s_9b54cdc182202a::t_284c4bbf49bf18 87
+docs/ARCHITECTURE.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 106,156-158,176,206,333,335
+  s_9b54cdc182202a::t_dbfa90a571f3ad 864
+backend/src/app/services/catalog.py
+  s_9b54cdc182202a::t_9a863b41a39d30 27,29,52,56,60,69,72-73,118,123
+  s_9b54cdc182202a::t_d6ab5e856373f1 26,127
+docs/GLOSSARY.md
+  s_9b54cdc182202a::t_dbfa90a571f3ad 39,49
+frontend/src/catalog/LibraryTools.tsx
+  s_9b54cdc182202a::t_92560c93b6b386 127,137,156,158,169-170,185-186,194,218,286-287,316
+  s_9b54cdc182202a::t_6cd8539df7f742 3-4,117-118,128,138-139,159-161,210
+backend/src/app/services/video_files.py
+  s_9b54cdc182202a::t_8526b39e365262 1-39,43-70
+  s_9b54cdc182202a::t_14c06673670109 40-42
+frontend/src/catalog/video.css
+  s_9b54cdc182202a::t_6cd8539df7f742 1-84
+frontend/src/catalog/VideoDetailFields.tsx
+  s_9b54cdc182202a::t_09d067af3d6b22 1-7,14-17,19-21,26-27,30,34-36,42,44-46,152
+  s_9b54cdc182202a::t_6cd8539df7f742 8-13,18,22-25,28-29,31-33,37-41,43,47-151
+backend/src/app/services/reader_views.py
+  s_9b54cdc182202a::t_9a863b41a39d30 30,344
+docs/UPGRADING.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 63,101
+backend/src/app/services/material_metadata.py
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 6,13-24,26-31,34-59,65,69,76-81,83-84,89,97-109,136,138-139,144,146,161
+backend/tests/test_catalog.py
+  s_9b54cdc182202a::t_704933550698ef 244
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 309-313
+docs/handovers/video-modality/V1_ACCEPTANCE.md
+  s_9b54cdc182202a::t_06692e9722c0b5 16,34-35,38
+  s_9b54cdc182202a::t_086f9f8d847b74 25,29-31,43
+  s_9b54cdc182202a::t_242811742b054e 1-15,17-24,32
+  s_9b54cdc182202a::t_ac23872d337303 26-28
+  s_9b54cdc182202a::t_dbfa90a571f3ad 33,36-37,39-42,44-48
+frontend/src/catalog/SourceOverview.tsx
+  s_9b54cdc182202a::t_ed60ad8175e57f 39,135,153,163,186,203
+  s_9b54cdc182202a::t_6cd8539df7f742 48-49,81-84,99-100,130-132,150-152,155-157,167-173,207-213,341-345
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_9b54cdc182202a::t_3a5c71bf9f1d52 5,18-19,22
+backend/openapi.json
+  s_9b54cdc182202a::t_6b3c983aa9870e 3574-3600,3722-3730,3762-3765,4128-4137,4139,4167-4177,4194-4202,4208-4227,4233-4243,4271-4274,4953-4961,5198-5206,8571-8780,8983-9044,9600-9904,9906,9909,9915,9917-9922,9924-9925,9927-9940,9949,9951,9954,9960,9962-9963,9966,9969,9975,9977-9982,9985,9991,9995-9996,9998,11458-11461,16132-16180,16573-16652
+backend/src/app/backup.py
+  s_9b54cdc182202a::t_e375c4bb419075 201-204
+backend/src/app/metadata_schemas.py
+  s_9b54cdc182202a::t_ae133cead6cba5 6,10-17,21-26,47
+backend/uv.lock
+  s_9b54cdc182202a::t_c4145fc7f3f61e 138,169,922-930
+frontend/browser-tests/chapter-records.tsx
+  s_9b54cdc182202a::t_bba87e2621263b 363
+frontend/browser-tests/main.tsx
+  s_9b54cdc182202a::t_74bc13dfcb1b17 164
+frontend/browser-tests/material-vocabulary.tsx
+  s_9b54cdc182202a::t_7c9641a1aa0499 56
+frontend/browser-tests/position-bookmarks.tsx
+  s_9b54cdc182202a::t_00e324945a033e 197
+frontend/browser-tests/reader-bookmarks.tsx
+  s_9b54cdc182202a::t_8fd6b9c352df4f 135
+frontend/browser-tests/reader-context-copy.tsx
+  s_9b54cdc182202a::t_662af2e9abbb4a 73
+frontend/browser-tests/reader-dictionary.tsx
+  s_9b54cdc182202a::t_cf766131044486 79
+frontend/browser-tests/reader-images.tsx
+  s_9b54cdc182202a::t_52bc5a3ce906d8 64
+frontend/browser-tests/reader-layout-switch.tsx
+  s_9b54cdc182202a::t_dbbdc6d6da6b05 54
+frontend/browser-tests/reader-scrollbar.tsx
+  s_9b54cdc182202a::t_c244149e5fbfb0 162
+frontend/browser-tests/reader-session-fixture.ts
+  s_9b54cdc182202a::t_a579e99d904c79 74
+frontend/browser-tests/reader-settings.tsx
+  s_9b54cdc182202a::t_5a3b33d5ff34ae 157
+frontend/browser-tests/record-saving.tsx
+  s_9b54cdc182202a::t_b8335f21881f25 106
+frontend/browser-tests/route-motion.tsx
+  s_9b54cdc182202a::t_4ee75b990dfc58 11
+frontend/browser-tests/source-edit-delete.tsx
+  s_9b54cdc182202a::t_c157ccffc72951 294
+frontend/browser-tests/source-overview-fixture.ts
+  s_9b54cdc182202a::t_d383a664f5b31b 40
+frontend/browser-tests/theme.tsx
+  s_9b54cdc182202a::t_82c58b9c8e5e3b 585
+frontend/src/catalog/import-state.test.ts
+  s_9b54cdc182202a::t_f4dab558f5ece5 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9c8a28708b90a4c196c16afe3fbdfbda17dc948",
+  "prompts": {},
+  "sessions": {
+    "s_9b54cdc182202a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a225df-9b73-7832-b66e-c0e856c6f745",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
