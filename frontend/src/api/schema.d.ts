@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/_startup/fs/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Startup List Local Files */
+        post: operations["listStartupLocalFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/_startup/retry": {
         parameters: {
             query?: never;
@@ -442,6 +459,23 @@ export interface paths {
         put?: never;
         /** Stop Job */
         post: operations["stopChatJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/local-fs/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Local Files */
+        get: operations["listLocalFiles"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1295,6 +1329,41 @@ export interface paths {
         /** Put Defaults */
         put: operations["putDefaults"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/media-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["getMediaToolSettings"];
+        /** Save Settings */
+        put: operations["saveMediaToolSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/media-tools/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Probe */
+        post: operations["probeMediaTools"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2759,6 +2828,58 @@ export interface components {
             /** Thresholds */
             thresholds: components["schemas"]["CoverageThreshold"][];
         };
+        /** LocalFsEntry */
+        LocalFsEntry: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "directory" | "file";
+            /** Modified At */
+            modified_at: string | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Readable */
+            readable: boolean;
+            /** Size Bytes */
+            size_bytes: number | null;
+        };
+        /** LocalFsListRequest */
+        LocalFsListRequest: {
+            /**
+             * Extensions
+             * @description 扩展名过滤，忽略大小写，可用末尾 * 匹配单个扩展名的前缀。
+             */
+            extensions?: string[];
+            /**
+             * Include Hidden
+             * @default false
+             */
+            include_hidden: boolean;
+            /**
+             * Mode
+             * @default any
+             * @enum {string}
+             */
+            mode: "directory" | "file" | "any";
+            /** Path */
+            path?: string | null;
+        };
+        /** LocalFsListing */
+        LocalFsListing: {
+            /** Current Path */
+            current_path: string;
+            /** Entries */
+            entries: components["schemas"]["LocalFsEntry"][];
+            /** Parent Path */
+            parent_path: string | null;
+            /** Roots */
+            roots: string[];
+            /** Truncated */
+            truncated: boolean;
+        };
         /** ManualAnalysisCreate */
         ManualAnalysisCreate: {
             /** Expected Text Sha256 */
@@ -3474,6 +3595,74 @@ export interface components {
             total: number;
             /** Version Id */
             version_id: string;
+        };
+        /** MediaToolPaths */
+        MediaToolPaths: {
+            /** Ffmpeg Path */
+            ffmpeg_path: string | null;
+            /** Ffprobe Path */
+            ffprobe_path: string | null;
+        };
+        /** MediaToolProbeResult */
+        MediaToolProbeResult: {
+            /** Audio Clip Ready */
+            audio_clip_ready: boolean;
+            /** Encoder Message */
+            encoder_message: string | null;
+            /**
+             * Encoder Status
+             * @enum {string}
+             */
+            encoder_status: "available" | "failed" | "timed_out" | "unavailable";
+            /** Encoders */
+            encoders: string[] | null;
+            ffmpeg: components["schemas"]["MediaToolStatus"];
+            ffprobe: components["schemas"]["MediaToolStatus"];
+            /** Frame Capture Ready */
+            frame_capture_ready: boolean;
+            /** Mkv Remux Ready */
+            mkv_remux_ready: boolean;
+            /** Video Transcode Ready */
+            video_transcode_ready: boolean;
+        };
+        /** MediaToolSettings */
+        MediaToolSettings: {
+            /** Ffmpeg Path */
+            ffmpeg_path: string | null;
+            /** Ffprobe Path */
+            ffprobe_path: string | null;
+            /** Revision */
+            revision: number;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** MediaToolSettingsUpdate */
+        MediaToolSettingsUpdate: {
+            /** Ffmpeg Path */
+            ffmpeg_path: string | null;
+            /** Ffprobe Path */
+            ffprobe_path: string | null;
+            /** Revision */
+            revision: number;
+        };
+        /** MediaToolStatus */
+        MediaToolStatus: {
+            /** Message */
+            message: string | null;
+            /** Path */
+            path: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "path" | "custom" | "sibling";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "missing" | "not_executable" | "failed" | "timed_out";
+            /** Version */
+            version: string | null;
         };
         /** MessageJobSummary */
         MessageJobSummary: {
@@ -4805,6 +4994,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listStartupLocalFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalFsListRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalFsListing"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     startup_retry__startup_retry_post: {
         parameters: {
             query?: never;
@@ -5732,6 +5954,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listLocalFiles: {
+        parameters: {
+            query?: {
+                path?: string | null;
+                mode?: "directory" | "file" | "any";
+                /** @description 扩展名过滤，忽略大小写，可用末尾 * 匹配单个扩展名的前缀。 */
+                extensions?: string[];
+                include_hidden?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalFsListing"];
                 };
             };
             /** @description Validation Error */
@@ -8007,6 +8264,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DefaultsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getMediaToolSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaToolSettings"];
+                };
+            };
+        };
+    };
+    saveMediaToolSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaToolSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaToolSettings"];
+                };
+            };
+            /** @description 媒体工具设置已更新 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probeMediaTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MediaToolPaths"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaToolProbeResult"];
                 };
             };
             /** @description Validation Error */

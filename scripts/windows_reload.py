@@ -66,6 +66,7 @@ def main() -> None:
     settings = load_settings()
     config = Config(
         "app.main:app",
+        proxy_headers=False,
         host=settings.server.host,
         port=settings.server.port,
         reload=True,

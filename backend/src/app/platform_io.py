@@ -28,6 +28,14 @@ class FileLockError(OSError):
     """The lock file is unsafe or another process holds its exclusive lock."""
 
 
+def is_local_windows_drive(anchor: str) -> bool:
+    """Accept drive-letter roots on Windows and exclude mapped network drives."""
+    if sys.platform != "win32" or len(anchor) != 3 or anchor[1:] != ":\\":
+        return False
+    drive_type = cast(Callable[[str], int], ctypes.windll.kernel32.GetDriveTypeW)
+    return drive_type(anchor) in (2, 3, 5, 6)  # Removable, fixed, CD-ROM, RAM disk.
+
+
 def is_link_or_reparse(path: Path) -> bool:
     """Detect symbolic links and Windows reparse points that redirect a path."""
     try:

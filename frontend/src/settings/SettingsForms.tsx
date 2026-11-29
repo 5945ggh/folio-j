@@ -48,6 +48,7 @@ export function useSettingsFields<T>(initial: T, preserveInput = false) {
 	}, [initial, preserveInput]);
 	return {
 		fields: state.value,
+		baseline: state.baseline,
 		dirty: draftDirty(state),
 		saved: state.saved,
 		change: (value: T, preserveValue = false) =>

@@ -10,6 +10,7 @@ import { getProviders, getSettings, settingsKeys } from "./api";
 import { DataLocationSettings } from "./DataLocationSettings";
 import { DictionarySettings } from "./DictionarySettings";
 import { LearningSettings } from "./LearningSettings";
+import { MediaToolsSettings } from "./MediaToolsSettings";
 import { ModelDefaults } from "./ModelDefaults";
 import { PermissionSettings } from "./PermissionSettings";
 import { ProviderSettings } from "./ProviderSettings";
@@ -32,6 +33,7 @@ export function SettingsPage() {
 	const appearance = section === "appearance";
 	const dictionary = section === "dictionary";
 	const dataLocation = section === "data-location";
+	const mediaTools = section === "media-tools";
 	const anki = section === "anki";
 	const learning =
 		!models &&
@@ -41,6 +43,7 @@ export function SettingsPage() {
 		!appearance &&
 		!dictionary &&
 		!dataLocation &&
+		!mediaTools &&
 		!anki;
 	const services = section === "providers";
 	const needsSettings = learning || permissions || section === "models";
@@ -121,6 +124,12 @@ export function SettingsPage() {
 						数据目录
 					</Link>
 					<Link
+						to="/settings?section=media-tools"
+						aria-current={mediaTools ? "page" : undefined}
+					>
+						媒体工具
+					</Link>
+					<Link
 						to="/settings?section=anki"
 						aria-current={anki ? "page" : undefined}
 					>
@@ -130,6 +139,8 @@ export function SettingsPage() {
 				<div className="settings-content">
 					{anki ? (
 						<AnkiSettings />
+					) : mediaTools ? (
+						<MediaToolsSettings />
 					) : dataLocation ? (
 						<DataLocationSettings />
 					) : dictionary ? (

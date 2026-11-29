@@ -178,6 +178,7 @@ def _serve(application: ASGIApplication, settings: Settings, *, no_browser: bool
         http="h11",
         ws="none",
         lifespan="on",
+        proxy_headers=False,
         # A Windows console can be a TTY without interpreting ANSI sequences.
         use_colors=False if sys.platform == "win32" else None,
     )

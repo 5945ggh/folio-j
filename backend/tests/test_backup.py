@@ -203,6 +203,14 @@ async def test_cli_roundtrip_preserves_epub_bookmark_dictionary_credentials_and_
             "/api/settings/anki/configurations", json={"name": "离线制卡", "fields": []}
         )
         assert preset.status_code == 201, preset.text
+        media_tools_url = "/api/settings/media-tools"
+        missing_tool = tmp_path / "missing-ffmpeg.exe"
+        media_settings = await client.put(
+            media_tools_url,
+            headers={"host": "127.0.0.1"},
+            json={"ffmpeg_path": str(missing_tool), "ffprobe_path": None, "revision": 0},
+        )
+        assert media_settings.status_code == 200, media_settings.text
         job = await accept(client, seed)
     media = tmp_path / "missing-original.mp4"
     video_id = seed_video_material(database, seed["source"]["id"], media)
@@ -231,6 +239,7 @@ async def test_cli_roundtrip_preserves_epub_bookmark_dictionary_credentials_and_
     }
     assert "app.db" in manifest["files"]
     assert media.name not in (backup / "manifest.json").read_text(encoding="utf-8")
+    assert missing_tool.name not in (backup / "manifest.json").read_text(encoding="utf-8")
     for name, expected in manifest["files"].items():
         raw = (backup / name).read_bytes()
         assert len(raw) == expected["size"]
@@ -248,6 +257,8 @@ async def test_cli_roundtrip_preserves_epub_bookmark_dictionary_credentials_and_
     assert read_credential(restored, anki_ref[0]) == "fictional-anki-secret"
     async with chat_client(restored) as (client, _):
         assert (await client.get("/api/settings/anki/configurations")).json() == [preset.json()]
+        settings = await client.get(media_tools_url, headers={"host": "127.0.0.1"})
+        assert settings.json() == media_settings.json()
         assert (await client.get(url)).json() == material
         assert (await client.get(url + "/chapters/" + chapter["id"])).json() == chapter
         item = await client.get(url + "/bookmarks/" + bookmark.json()["id"])
@@ -259,8 +270,9 @@ async def test_cli_roundtrip_preserves_epub_bookmark_dictionary_credentials_and_
     assert _rows(restored)["runs"] == []
 
 
-def test_cli_restores_0005_package_with_legacy_epub_before_migrating(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backup_cli: Cli
+@pytest.mark.parametrize("revision", ["0005_anki_settings", "0006_multimodal_materials"])
+def test_cli_restores_old_package_with_epub_before_migrating(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backup_cli: Cli, revision: str
 ) -> None:
     database = tmp_path / "legacy.db"
     monkeypatch.setenv("FOLIO_J_DATABASE_PATH", str(database))
@@ -289,20 +301,22 @@ def test_cli_restores_0005_package_with_legacy_epub_before_migrating(
                 compiled,
             ),
         )
+    command.upgrade(config, revision)
     before = _rows(database)
     backup = tmp_path / "legacy-backup"
     restored = tmp_path / "legacy-restored"
     _success(backup_cli("create", backup))
     _success(backup_cli("restore", backup, restored))
     restored_database = restored / "app.db"
-    assert before["alembic_version"] == [("0005_anki_settings",)]
+    assert before["alembic_version"] == [(revision,)]
     assert _rows(restored_database) == before
 
     monkeypatch.setenv("FOLIO_J_DATABASE_PATH", str(restored_database))
     command.upgrade(config, "head")
     after = _rows(restored_database)
     assert after["epub_materials"] == [("legacy-book", raw, compiled, json.dumps(book.warnings))]
-    assert after["alembic_version"] == [("0006_multimodal_materials",)]
+    assert after["alembic_version"] == [("0007_media_tool_settings",)]
+    assert after["media_tool_settings"] == []
     assert _rows(database) == before
 
 
@@ -737,8 +751,8 @@ async def test_cli_does_not_revive_committed_dictionary_deletion_with_retained_c
 def test_cli_backup_protocol_survives_a_normal_forward_schema_migration(
     tmp_path: Path, database: Path, backup_cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    baseline = "0006_multimodal_materials"
-    successor = "0007_test_backup_upgrade"
+    baseline = "0007_media_tool_settings"
+    successor = "0008_test_backup_upgrade"
     installation = tmp_path / "new-installation"
     migrations = installation / "backend/alembic"
     shutil.copytree(

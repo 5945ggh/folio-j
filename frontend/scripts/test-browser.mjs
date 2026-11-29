@@ -34,6 +34,8 @@ const scenarios = selectBrowserScenarios(
 		[320, 900, "?suite=data-location"],
 		[1280, 900, "?suite=data-location&theme=dark"],
 		[320, 900, "?suite=data-location&theme=dark"],
+		[1280, 900, "?suite=media-tools"],
+		[320, 900, "?suite=media-tools&theme=dark"],
 		[1280, 900, "?suite=startup-page"],
 		[320, 900, "?suite=startup-page"],
 		[1280, 900, "?suite=model-setup"],

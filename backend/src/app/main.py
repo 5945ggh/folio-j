@@ -16,7 +16,9 @@ from app.api.anki_settings import router as anki_settings_router
 from app.api.bookmarks import router as bookmarks_router
 from app.api.dictionary import router as dictionary_router
 from app.api.health import router as health_router
+from app.api.local_fs import router as local_fs_router
 from app.api.materials import router as materials_router
+from app.api.media_tools import router as media_tools_router
 from app.api.settings import router as settings_router
 from app.api.sources import router as sources_router
 from app.config import load_settings
@@ -199,6 +201,8 @@ def create_app(
     application.include_router(anki_settings_router)
     application.include_router(anki_router)
     application.include_router(health_router)
+    application.include_router(local_fs_router)
+    application.include_router(media_tools_router)
     application.include_router(dictionary_router)
     from app.api.catalog import router as catalog_router
 

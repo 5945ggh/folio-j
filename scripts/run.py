@@ -123,6 +123,7 @@ def main() -> int:
         "-m",
         "uvicorn",
         "app.main:app",
+        "--no-proxy-headers",
         "--host",
         settings.server.host,
         "--port",

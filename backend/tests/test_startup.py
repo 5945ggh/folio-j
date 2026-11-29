@@ -207,6 +207,64 @@ async def test_first_visit_is_read_only_and_selection_starts_same_server(
     assert events == ["migrate", "start", "remember", "close"]
 
 
+@pytest.mark.asyncio
+async def test_startup_browses_without_opening_database_and_checks_nonce(tmp_path: Path) -> None:
+    directory = tmp_path / "資料 📚"
+    directory.mkdir()
+    database = directory / "app.sqlite3"
+    database.write_text("private database bytes", encoding="utf-8")
+    (directory / "another.sqlite2").touch()
+    (directory / "ignored.txt").touch()
+
+    def unexpected_migration(_path: Path, _require_existing: bool) -> None:
+        pytest.fail("Listing a directory must not start a database migration")
+
+    service = StartupService(initial_status(tmp_path), unexpected_migration, lambda path: FastAPI())
+    await service.initialize()
+    app = StartupApplication(service)
+    payload = {"path": str(directory), "mode": "any", "extensions": ["db", "sqlite*"]}
+    headers = {"Origin": "http://127.0.0.1:8010", "X-Folio-Startup-Token": service.token}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8010"
+    ) as client:
+        assert (await client.get("/api/local-fs/list")).status_code == 503
+        page = await client.get("/")
+        csp = page.headers["Content-Security-Policy"]
+        assert f"script-src 'nonce-{service.token}'" in csp
+        assert f"style-src 'nonce-{service.token}'" in csp
+        assert "unsafe-inline" not in csp
+        assert (await client.post("/_startup/fs/list", json=payload)).status_code == 403
+        missing_origin = await client.post(
+            "/_startup/fs/list", json=payload, headers={"X-Folio-Startup-Token": service.token}
+        )
+        assert missing_origin.status_code == 403
+        cross_origin = await client.post(
+            "/_startup/fs/list", json=payload, headers={**headers, "Origin": "http://evil.example"}
+        )
+        assert cross_origin.status_code == 403
+
+        result = await client.post("/_startup/fs/list", json=payload, headers=headers)
+        assert result.status_code == 200
+        assert result.headers["Cache-Control"] == "no-store"
+        assert result.json()["current_path"] == str(directory.resolve())
+        assert [entry["name"] for entry in result.json()["entries"]] == [
+            "another.sqlite2",
+            "app.sqlite3",
+        ]
+        assert "private database bytes" not in result.text
+        assert not service.state().ready
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, client=("192.0.2.10", 50000)),
+        base_url="http://127.0.0.1:8010",
+    ) as client:
+        spoofed = await client.post(
+            "/_startup/fs/list", json=payload, headers={**headers, "X-Forwarded-For": "127.0.0.1"}
+        )
+        assert spoofed.status_code == 403
+    await service.close()
+
+
 @pytest.mark.parametrize("failure", ["migration", "lifespan", "remember"])
 @pytest.mark.asyncio
 async def test_failure_keeps_page_recoverable_and_closes_application(

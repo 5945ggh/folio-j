@@ -12,6 +12,7 @@ from app import anki_settings_models as _anki_settings_models
 from app import chat_models as _chat_models
 from app import context_copy_models as _context_copy_models
 from app import material_models as _material_models
+from app import media_tools_models as _media_tools_models
 from app import models as _models
 from app import segment_context_models as _segment_context_models
 from app import settings_models as _settings_models
@@ -26,6 +27,7 @@ _ = (
     _chat_models,
     _settings_models,
     _material_models,
+    _media_tools_models,
     _segment_context_models,
     _context_copy_models,
 )

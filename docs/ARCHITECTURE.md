@@ -67,9 +67,19 @@ flowchart LR
 
 Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在同一写事务中标记来源、所属材料及学习内容，并清理全部下属材料的托管副本与派生阅读数据，具体范围见第 3.1 节。独立材料删除保留 Material 身份墓碑并清理其托管副本及派生阅读数据，默认保留学习积累。显式选择一并删除时，同事务处理精确关联片段及其讲解、讨论和任务，具体规则见第 3.1 节。独立翻译任务按第 4.8 节撤销。接受问答、成功保存持久讲解或建立精确材料出处时，在对应短写事务中首次设置 `text_locked_at`；共同保护函数不提交事务、不递增片段记录 revision，也不重写已有锁定时间。原文编辑、来源／片段删除共用事务校验边界。
 
-数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，当前 head 共 36 张业务表。空库顺序执行六份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
+数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，`0007_media_tool_settings` 新增媒体工具路径设置单例，当前 head 共 37 张业务表。空库顺序执行七份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
 
 迁移与应用读取同一配置的数据库路径，连接始终启用外键。迁移使用显式 `BEGIN IMMEDIATE` 与事务性 DDL，提交前执行全库 `foreign_key_check`；执行或校验失败会回滚 DDL、数据及版本记录。初始基线支持显式完整降级到 base，该操作删除全部应用表，包含自引用历史的降级回归已通过。`just dev`／`just start` 先执行迁移，不自动删库或修改版本标签。需保留日常数据或发布第一版后继续维护增量升级路径；旧开发库边界见[升级与备份](UPGRADING.md#当前迁移基线)，等价性及本机对齐证据见[迁移基线验收](handovers/archived/DATABASE_MIGRATION_ACCEPTANCE.md)。
+
+### 本机目录与媒体工具服务
+
+`services/local_fs.py` 的异步目录查询隐藏路径规范化、根目录枚举、权限处理、扩展名筛选、排序与截断，通过 `asyncio.to_thread` 执行磁盘操作，无数据库依赖。`POST /_startup/fs/list` 和 `GET /api/local-fs/list` 共用该 interface；前者附加启动页 Origin 与 token 校验。结果只含元信息，目录始终保留用于下钻，单目录最多返回 2000 项，不提供下载或文件字节读取接口。
+
+两类本机路由共用回环访问校验，检查真实 ASGI peer 和请求来源，不信任转发头；官方启动器和开发服务禁用 Uvicorn proxy headers。测试显式指定回环 ASGI client，不在生产代码放行测试主机名。
+
+`media_tool_settings` 以 `id = 1` 保存可空的 `ffmpeg_path`／`ffprobe_path`、`revision` 和 `updated_at`。`GET/PUT /api/settings/media-tools` 读取与 CAS 保存整组路径，空值恢复自动查找；`POST /api/settings/media-tools/probe` 无 body 时检测当前配置，有 body 时检测临时路径而不写库。探测结果不持久化，配置随主数据库备份，不备份工具可执行文件。
+
+`services/media_tools.py` 集中解析自定义路径、PATH 与同目录 FFprobe，执行固定版本及编码器命令并汇总能力。工作线程使用参数数组调用 `subprocess.Popen`，禁止 shell，有界捕获输出；超时或取消主动终止并回收进程，不使用 asyncio 子进程 API。编码器按实际 `ffmpeg -hide_banner -encoders` 输出识别，不由工具存在推定可用。四项能力为 MKV 代理准备、H.264/AAC 视频转码、MP3 音频切片与 JPEG 截帧；仅表示所需工具与编码器已探测，不代表已验证媒体输入或播放器支持。
 
 ### 3.1 实体
 

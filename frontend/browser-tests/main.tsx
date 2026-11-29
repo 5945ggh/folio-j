@@ -23,6 +23,7 @@ import { focusedNavigation } from "./focused-navigation";
 import { type BrowserHarness, runBrowserSuite } from "./harness";
 import { materialImport } from "./material-import";
 import { materialVocabulary } from "./material-vocabulary";
+import { mediaTools } from "./media-tools";
 import { modelSetup } from "./model-setup";
 import { nativeSelectRegression } from "./native-select";
 import { navigationFeedback } from "./navigation-feedback";
@@ -453,6 +454,7 @@ try {
 		["workbench-activity", () => workbenchActivityRegression(harness)],
 		["dictionary-settings", () => dictionarySettings(harness)],
 		["data-location", () => dataLocation(harness, preview)],
+		["media-tools", () => mediaTools(harness, preview)],
 		["startup-page", () => startupPageRegression(harness)],
 		["app-theme", () => appTheme(harness, preview)],
 		["reader-images", () => readerImages(harness)],

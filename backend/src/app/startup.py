@@ -7,13 +7,16 @@ from pathlib import Path
 from secrets import compare_digest
 from typing import cast
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Receive, Scope, Send
 
+from app.api.local_access import require_local_request
+from app.local_fs_schemas import LocalFsListing, LocalFsListRequest
 from app.resources import RESOURCE_ROOT
+from app.services.local_fs import LocalFsError, list_directory
 from app.services.startup import StartupSelection, StartupService, StartupState
 
 router = APIRouter(prefix="/_startup", tags=["startup"])
@@ -45,6 +48,22 @@ async def startup_select(request: Request, selection: StartupSelection) -> Start
         return await service.select(selection)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post(
+    "/fs/list",
+    operation_id="listStartupLocalFiles",
+    dependencies=[Depends(require_local_request)],
+)
+async def startup_list_local_files(
+    request: Request, criteria: LocalFsListRequest, response: Response
+) -> LocalFsListing:
+    _authorize(request, _service(request))
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await list_directory(criteria)
+    except LocalFsError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 @router.post("/retry", response_model=StartupState)
@@ -91,8 +110,10 @@ class StartupApplication:
 
         @application.exception_handler(RequestValidationError)
         async def safe_validation_error(
-            _request: Request, _exc: RequestValidationError
+            request: Request, _exc: RequestValidationError
         ) -> JSONResponse:
+            if request.url.path == "/_startup/fs/list":
+                return JSONResponse(status_code=422, content={"detail": "目录浏览参数无效。"})
             return JSONResponse(
                 status_code=422,
                 content={"detail": "请填写数据目录或数据库文件的完整路径，并选择打开方式。"},

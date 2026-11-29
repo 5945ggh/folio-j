@@ -1,0 +1,142 @@
+.confirm-card.local-file-picker {
+	width: min(620px, calc(100% - 24px));
+	padding: clamp(14px, 4vw, 24px);
+}
+.local-file-picker h2 {
+	margin-top: 0;
+}
+.local-file-picker-location,
+.local-file-picker-paths,
+.local-file-picker-error {
+	display: grid;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+.local-file-picker-location label {
+	font-size: 13px;
+	font-weight: 500;
+}
+.local-file-picker-location > div,
+.local-file-picker-actions,
+.local-file-picker-ancestry {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: 8px;
+}
+.local-file-picker-actions {
+	flex-wrap: wrap;
+}
+.local-file-picker-roots {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.local-file-picker-location input,
+.local-file-picker button {
+	min-height: 34px;
+	padding: 6px 10px;
+	border: 1px solid var(--color-border);
+	border-radius: 7px;
+	background: var(--color-surface);
+	color: inherit;
+	font: inherit;
+	font-size: 13px;
+}
+.local-file-picker-location input {
+	flex: 1;
+	min-width: 0;
+}
+.local-file-picker button {
+	cursor: pointer;
+	white-space: nowrap;
+}
+.local-file-picker :is(button, input):focus-visible {
+	outline: 1px solid var(--color-focus);
+	outline-offset: 2px;
+}
+.local-file-picker button:hover:not(:disabled) {
+	background: var(--color-surface-hover);
+}
+.local-file-picker button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.local-file-picker-ancestry ol {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: 4px;
+	overflow: auto;
+	padding: 4px;
+	margin: 0;
+	list-style: none;
+	font-size: 13px;
+}
+.local-file-picker-ancestry li {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+.local-file-picker-ancestry li + li::before {
+	content: "›";
+	color: var(--color-text-secondary);
+}
+.local-file-picker-entries {
+	max-height: min(40dvh, 320px);
+	overflow: auto;
+	margin: 0;
+	padding: 4px;
+	list-style: none;
+	border: 1px solid var(--color-border);
+	border-radius: 8px;
+}
+.local-file-picker-entries button {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	gap: 8px;
+	text-align: left;
+	border-color: transparent;
+}
+.local-file-picker-ancestry li button {
+	padding-inline: 6px;
+	min-height: 28px;
+	border-color: transparent;
+}
+.local-file-picker-entries button[aria-pressed="true"] {
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+}
+.local-file-picker-entries button span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.local-file-picker-entries button small,
+.local-file-picker-note {
+	font-size: 12px;
+	color: var(--color-text-secondary);
+}
+.local-file-picker-note {
+	margin-bottom: 8px;
+}
+.local-file-picker-error .inline-error {
+	max-height: 6lh;
+	overflow: auto;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.local-file-picker-footer {
+	justify-content: flex-end;
+	margin-top: 14px;
+}
+.local-file-picker button.local-file-picker-primary {
+	border-color: transparent;
+	color: var(--color-text-on-accent);
+	background: var(--color-accent-solid);
+}
+.local-file-picker button.local-file-picker-primary:hover:not(:disabled) {
+	background: var(--color-accent-hover);
+}

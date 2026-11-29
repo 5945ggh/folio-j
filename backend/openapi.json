@@ -3423,6 +3423,154 @@
         "title": "LexicalStatistics",
         "type": "object"
       },
+      "LocalFsEntry": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "directory",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "readable": {
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "kind",
+          "size_bytes",
+          "modified_at",
+          "readable"
+        ],
+        "title": "LocalFsEntry",
+        "type": "object"
+      },
+      "LocalFsListRequest": {
+        "properties": {
+          "extensions": {
+            "description": "扩展名过滤，忽略大小写，可用末尾 * 匹配单个扩展名的前缀。",
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^\\.?[^.*/\\\\\\x00]+(?:\\.[^.*/\\\\\\x00]+)*$|^\\.?[^.*/\\\\\\x00]+\\*$",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Extensions",
+            "type": "array"
+          },
+          "include_hidden": {
+            "default": false,
+            "title": "Include Hidden",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "any",
+            "enum": [
+              "directory",
+              "file",
+              "any"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "maxLength": 32767,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "title": "LocalFsListRequest",
+        "type": "object"
+      },
+      "LocalFsListing": {
+        "properties": {
+          "current_path": {
+            "title": "Current Path",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LocalFsEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "parent_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Path"
+          },
+          "roots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roots",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current_path",
+          "parent_path",
+          "roots",
+          "entries",
+          "truncated"
+        ],
+        "title": "LocalFsListing",
+        "type": "object"
+      },
       "ManualAnalysisCreate": {
         "additionalProperties": false,
         "properties": {
@@ -5366,6 +5514,276 @@
           "status"
         ],
         "title": "MaterialVocabularyResponse",
+        "type": "object"
+      },
+      "MediaToolPaths": {
+        "additionalProperties": false,
+        "properties": {
+          "ffmpeg_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ffmpeg Path"
+          },
+          "ffprobe_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ffprobe Path"
+          }
+        },
+        "required": [
+          "ffmpeg_path",
+          "ffprobe_path"
+        ],
+        "title": "MediaToolPaths",
+        "type": "object"
+      },
+      "MediaToolProbeResult": {
+        "properties": {
+          "audio_clip_ready": {
+            "title": "Audio Clip Ready",
+            "type": "boolean"
+          },
+          "encoder_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encoder Message"
+          },
+          "encoder_status": {
+            "enum": [
+              "available",
+              "failed",
+              "timed_out",
+              "unavailable"
+            ],
+            "title": "Encoder Status",
+            "type": "string"
+          },
+          "encoders": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encoders"
+          },
+          "ffmpeg": {
+            "$ref": "#/components/schemas/MediaToolStatus"
+          },
+          "ffprobe": {
+            "$ref": "#/components/schemas/MediaToolStatus"
+          },
+          "frame_capture_ready": {
+            "title": "Frame Capture Ready",
+            "type": "boolean"
+          },
+          "mkv_remux_ready": {
+            "title": "Mkv Remux Ready",
+            "type": "boolean"
+          },
+          "video_transcode_ready": {
+            "title": "Video Transcode Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ffmpeg",
+          "ffprobe",
+          "encoders",
+          "encoder_status",
+          "encoder_message",
+          "mkv_remux_ready",
+          "video_transcode_ready",
+          "audio_clip_ready",
+          "frame_capture_ready"
+        ],
+        "title": "MediaToolProbeResult",
+        "type": "object"
+      },
+      "MediaToolSettings": {
+        "properties": {
+          "ffmpeg_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ffmpeg Path"
+          },
+          "ffprobe_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ffprobe Path"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "ffmpeg_path",
+          "ffprobe_path",
+          "revision",
+          "updated_at"
+        ],
+        "title": "MediaToolSettings",
+        "type": "object"
+      },
+      "MediaToolSettingsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "ffmpeg_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ffmpeg Path"
+          },
+          "ffprobe_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ffprobe Path"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ffmpeg_path",
+          "ffprobe_path",
+          "revision"
+        ],
+        "title": "MediaToolSettingsUpdate",
+        "type": "object"
+      },
+      "MediaToolStatus": {
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "source": {
+            "enum": [
+              "path",
+              "custom",
+              "sibling"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "missing",
+              "not_executable",
+              "failed",
+              "timed_out"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "path",
+          "source",
+          "status",
+          "version",
+          "message"
+        ],
+        "title": "MediaToolStatus",
         "type": "object"
       },
       "MessageJobSummary": {
@@ -9069,6 +9487,47 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/_startup/fs/list": {
+      "post": {
+        "operationId": "listStartupLocalFiles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalFsListRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalFsListing"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Startup List Local Files",
+        "tags": [
+          "startup"
+        ]
+      }
+    },
     "/_startup/retry": {
       "post": {
         "operationId": "startup_retry__startup_retry_post",
@@ -10264,6 +10723,96 @@
           }
         },
         "summary": "Stop Job"
+      }
+    },
+    "/api/local-fs/list": {
+      "get": {
+        "operationId": "listLocalFiles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32767,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Path"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "any",
+              "enum": [
+                "directory",
+                "file",
+                "any"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "description": "扩展名过滤，忽略大小写，可用末尾 * 匹配单个扩展名的前缀。",
+            "in": "query",
+            "name": "extensions",
+            "required": false,
+            "schema": {
+              "description": "扩展名过滤，忽略大小写，可用末尾 * 匹配单个扩展名的前缀。",
+              "items": {
+                "maxLength": 64,
+                "minLength": 1,
+                "pattern": "^\\.?[^.*/\\\\\\x00]+(?:\\.[^.*/\\\\\\x00]+)*$|^\\.?[^.*/\\\\\\x00]+\\*$",
+                "type": "string"
+              },
+              "maxItems": 32,
+              "title": "Extensions",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_hidden",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Hidden",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalFsListing"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Local Files"
       }
     },
     "/api/materials": {
@@ -13898,6 +14447,108 @@
           }
         },
         "summary": "Put Defaults"
+      }
+    },
+    "/api/settings/media-tools": {
+      "get": {
+        "operationId": "getMediaToolSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaToolSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Settings"
+      },
+      "put": {
+        "operationId": "saveMediaToolSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaToolSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaToolSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "媒体工具设置已更新"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Settings"
+      }
+    },
+    "/api/settings/media-tools/probe": {
+      "post": {
+        "operationId": "probeMediaTools",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MediaToolPaths"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaToolProbeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Probe"
       }
     },
     "/api/settings/profile": {

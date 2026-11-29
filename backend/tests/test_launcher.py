@@ -267,6 +267,7 @@ def test_cli_drives_application_lifespan_and_closes_resources(
     def run(server: launcher.BrowserServer) -> None:
         assert events == []
         assert server.config.workers == 1
+        assert server.config.proxy_headers is False
         assert server.browser_url is None
         bootstrap = server.config.app
         assert isinstance(bootstrap, StartupApplication)

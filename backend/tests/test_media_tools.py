@@ -1,0 +1,393 @@
+"""Local tool configuration, diagnostic results and subprocess cleanup."""
+
+import asyncio
+import errno
+import os
+import subprocess
+import sys
+from pathlib import Path
+from threading import Event
+from time import monotonic
+from typing import Any, cast
+
+import pytest
+from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+from support_api import api_client, assert_utc_timestamp
+
+from app.main import create_app
+from app.media_tools_schemas import MediaToolPaths
+from app.services import media_tools
+from app.services.media_tools import (
+    _CommandResult,  # pyright: ignore[reportPrivateUsage]
+    _run_command,  # pyright: ignore[reportPrivateUsage]
+)
+
+SETTINGS = "/api/settings/media-tools"
+PROBE = SETTINGS + "/probe"
+LOCAL = {"host": "127.0.0.1"}
+
+
+def _tool_file(directory: Path, name: str) -> str:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / (name + (".exe" if sys.platform == "win32" else ""))
+    path.touch()
+    path.chmod(0o700)
+    return str(path)
+
+
+@pytest.mark.asyncio
+async def test_media_tool_settings_compare_revision_and_survive_restart(tmp_path: Path) -> None:
+    database = tmp_path / "media-tools.db"
+    async with api_client(database) as client:
+        initial = await client.get(SETTINGS, headers=LOCAL)
+        assert initial.json() == {
+            "ffmpeg_path": None,
+            "ffprobe_path": None,
+            "revision": 0,
+            "updated_at": None,
+        }
+        left, right = await asyncio.gather(
+            *(
+                client.put(
+                    SETTINGS,
+                    headers=LOCAL,
+                    json={"ffmpeg_path": str(tmp_path / name), "ffprobe_path": None, "revision": 0},
+                )
+                for name in ("first.exe", "second.exe")
+            )
+        )
+        assert sorted((left.status_code, right.status_code)) == [200, 409]
+        saved = (left if left.status_code == 200 else right).json()
+        assert saved["revision"] == 1
+        assert_utc_timestamp(saved["updated_at"])
+        invalid = await client.put(
+            SETTINGS,
+            headers=LOCAL,
+            json={"ffmpeg_path": "relative/ffmpeg", "ffprobe_path": None, "revision": 1},
+        )
+        assert invalid.status_code == 422
+
+    async with api_client(database) as client:
+        assert (await client.get(SETTINGS, headers=LOCAL)).json() == saved
+        cleared = await client.put(
+            SETTINGS,
+            headers=LOCAL,
+            json={"ffmpeg_path": None, "ffprobe_path": None, "revision": saved["revision"]},
+        )
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["revision"] == 2
+        assert cleared.json()["ffmpeg_path"] is None
+
+
+@pytest.mark.asyncio
+async def test_probe_resolves_saved_and_temporary_paths_and_detects_live_encoders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = tmp_path / "媒体 工具"
+    automatic = tmp_path / "automatic"
+    ffmpeg = _tool_file(tools, "custom-ffmpeg")
+    ffprobe = _tool_file(tools, "ffprobe")
+    auto_ffmpeg = _tool_file(automatic, "ffmpeg")
+    auto_ffprobe = _tool_file(automatic, "ffprobe")
+    # Working-directory tools must not take precedence over configured PATH entries.
+    cwd = tmp_path / "application"
+    _tool_file(cwd, "ffmpeg")
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("PATH", os.pathsep.join((".", str(automatic))))
+    calls: list[tuple[str, tuple[str, ...]]] = []
+    encoders = "Encoders:\n V....D libx264  H.264\n A..... aac  AAC\n V..... mjpeg  JPEG\n"
+
+    def run(
+        path: str, arguments: tuple[str, ...], _deadline: float, _stop: Event
+    ) -> _CommandResult:
+        calls.append((path, arguments))
+        if arguments == ("-hide_banner", "-encoders"):
+            return _CommandResult("available", output=encoders)
+        tool = "ffprobe" if path in (ffprobe, auto_ffprobe) else "ffmpeg"
+        return _CommandResult("available", output=f"{tool} version test\nconfiguration: test")
+
+    monkeypatch.setattr(media_tools, "_run_command", run)
+
+    async with api_client(tmp_path / "tools.db") as client:
+        saved = await client.put(
+            SETTINGS,
+            headers=LOCAL,
+            json={"ffmpeg_path": ffmpeg, "ffprobe_path": None, "revision": 0},
+        )
+        assert saved.status_code == 200, saved.text
+        assert calls == []
+
+        result = await client.post(PROBE, headers=LOCAL)
+        assert result.status_code == 200, result.text
+        diagnosis = result.json()
+        assert diagnosis["ffmpeg"] == {
+            "path": ffmpeg,
+            "source": "custom",
+            "status": "available",
+            "version": "ffmpeg version test",
+            "message": None,
+        }
+        assert diagnosis["ffprobe"]["path"] == ffprobe
+        assert diagnosis["ffprobe"]["source"] == "sibling"
+        assert diagnosis["encoders"] == ["aac", "libx264", "mjpeg"]
+        assert diagnosis["mkv_remux_ready"] is True
+        assert diagnosis["video_transcode_ready"] is True
+        assert diagnosis["frame_capture_ready"] is True
+        assert diagnosis["audio_clip_ready"] is False
+        assert calls == [
+            (ffmpeg, ("-version",)),
+            (ffprobe, ("-version",)),
+            (ffmpeg, ("-hide_banner", "-encoders")),
+        ]
+
+        encoders = "Encoders:\n A..... libmp3lame  MP3\n"
+        temporary = await client.post(
+            PROBE, headers=LOCAL, json={"ffmpeg_path": None, "ffprobe_path": None}
+        )
+        assert temporary.status_code == 200, temporary.text
+        diagnosis = temporary.json()
+        assert diagnosis["ffmpeg"]["path"] == auto_ffmpeg
+        assert diagnosis["ffmpeg"]["source"] == "path"
+        assert diagnosis["ffprobe"]["path"] == auto_ffprobe
+        assert diagnosis["encoders"] == ["libmp3lame"]
+        assert diagnosis["mkv_remux_ready"] is False
+        assert diagnosis["frame_capture_ready"] is False
+        assert diagnosis["audio_clip_ready"] is True
+        assert (await client.get(SETTINGS, headers=LOCAL)).json() == saved.json()
+
+        encoders = "invalid encoder list"
+        failed = await client.post(
+            PROBE,
+            headers=LOCAL,
+            json={"ffmpeg_path": ffmpeg, "ffprobe_path": str(tmp_path / "missing.exe")},
+        )
+        assert failed.status_code == 200, failed.text
+        assert failed.json()["ffprobe"]["status"] == "missing"
+        assert failed.json()["encoder_status"] == "failed"
+        assert failed.json()["encoders"] is None
+
+        access = os.access
+
+        def access_except_sibling(path: str | os.PathLike[str], mode: int) -> bool:
+            return str(path) != ffprobe and access(path, mode)
+
+        monkeypatch.setattr(os, "access", access_except_sibling)
+        fallback = await client.post(PROBE, headers=LOCAL)
+        assert fallback.status_code == 200, fallback.text
+        assert fallback.json()["ffprobe"]["path"] == auto_ffprobe
+        assert fallback.json()["ffprobe"]["source"] == "path"
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows UNC paths and mapped drive letters")
+async def test_probe_rejects_windows_network_locations_before_executable_lookup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ffmpeg = _tool_file(tmp_path, "ffmpeg")
+    network_drive = "Z:" if tmp_path.drive.upper() != "Z:" else "Y:"
+    network_tool = network_drive + r"\tools\ffmpeg.exe"
+    monkeypatch.setenv("PATH", network_drive + r"\tools" + os.pathsep + str(tmp_path))
+
+    def is_local_drive(anchor: str) -> bool:
+        return anchor == tmp_path.anchor
+
+    monkeypatch.setattr(media_tools, "is_local_windows_drive", is_local_drive)
+
+    def run(
+        path: str, arguments: tuple[str, ...], _deadline: float, _stop: Event
+    ) -> _CommandResult:
+        assert path == ffmpeg
+        if arguments == ("-version",):
+            return _CommandResult("available", output="ffmpeg version test")
+        return _CommandResult("available", output="Encoders:\n A..... aac  AAC\n")
+
+    monkeypatch.setattr(media_tools, "_run_command", run)
+    async with api_client(tmp_path / "network-guard.db") as client:
+        unc = await client.post(
+            PROBE,
+            headers=LOCAL,
+            json={"ffmpeg_path": r"\\server\share\ffmpeg.exe", "ffprobe_path": None},
+        )
+        assert unc.status_code == 422
+        mapped = await client.post(
+            PROBE, headers=LOCAL, json={"ffmpeg_path": network_tool, "ffprobe_path": None}
+        )
+        assert mapped.status_code == 200, mapped.text
+        assert mapped.json()["ffmpeg"]["status"] == "not_executable"
+        assert mapped.json()["ffprobe"]["status"] == "missing"
+        automatic = await client.post(PROBE, headers=LOCAL)
+        assert automatic.status_code == 200, automatic.text
+        assert automatic.json()["ffmpeg"]["path"] == ffmpeg
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failure", "status", "message"),
+    (
+        ("permission", "not_executable", "检查执行权限"),
+        ("format", "failed", "无法启动或读取此工具"),
+        ("version", "failed", "未找到 ffmpeg 版本"),
+        ("exit", "failed", "状态码 7"),
+        ("timeout", "timed_out", "探测超时"),
+    ),
+)
+async def test_probe_reports_unusable_executable(
+    failure: str,
+    status: str,
+    message: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ffmpeg = _tool_file(tmp_path, "ffmpeg")
+    popen = subprocess.Popen
+
+    def start(args: list[str], **kwargs: Any) -> subprocess.Popen[bytes]:
+        assert args == [ffmpeg, "-version"]
+        if failure == "permission":
+            raise PermissionError(errno.EACCES, "synthetic permission failure")
+        if failure == "format":
+            raise OSError(errno.ENOEXEC, "synthetic invalid executable format")
+        scripts = {
+            "version": "print('unexpected version banner')",
+            "exit": "raise SystemExit(7)",
+            "timeout": "import time; time.sleep(15)",
+        }
+        kwargs["executable"] = sys.executable
+        return cast(
+            "subprocess.Popen[bytes]",
+            popen([sys.executable, "-c", scripts[failure]], text=False, **kwargs),
+        )
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(media_tools.subprocess, "Popen", start)
+    if failure == "timeout":
+        monkeypatch.setattr(media_tools, "_IDLE_TIMEOUT", 0.15)
+
+    async with api_client(tmp_path / "unusable-tool.db") as client:
+        response = await client.post(
+            PROBE, headers=LOCAL, json={"ffmpeg_path": ffmpeg, "ffprobe_path": None}
+        )
+    assert response.status_code == 200, response.text
+    diagnosis = response.json()
+    assert diagnosis["ffmpeg"]["status"] == status
+    assert diagnosis["ffmpeg"]["version"] is None
+    assert message in diagnosis["ffmpeg"]["message"]
+    assert diagnosis["encoders"] is None
+    assert diagnosis["encoder_status"] == "unavailable"
+
+
+@pytest.mark.asyncio
+async def test_media_tools_require_loopback_peer_and_app_origin(tmp_path: Path) -> None:
+    application = create_app(database_path=tmp_path / "unused.db")
+    for peer, headers in (
+        ("192.0.2.25", {"x-forwarded-for": "127.0.0.1"}),
+        ("127.0.0.1", {"origin": "http://untrusted.example"}),
+    ):
+        transport = ASGITransport(app=application, client=(peer, 52000))
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+            assert (await client.get(SETTINGS, headers=headers)).status_code == 403
+            payload = {"ffmpeg_path": str(tmp_path / "untrusted.exe"), "ffprobe_path": None}
+            assert (await client.post(PROBE, headers=headers, json=payload)).status_code == 403
+            saved = await client.put(SETTINGS, headers=headers, json={**payload, "revision": 0})
+            assert saved.status_code == 403
+
+
+@pytest.fixture
+def probe_processes(monkeypatch: pytest.MonkeyPatch) -> tuple[list[subprocess.Popen[bytes]], Event]:
+    popen = subprocess.Popen
+    processes: list[subprocess.Popen[bytes]] = []
+    started = Event()
+
+    def start(args: list[str], **kwargs: Any) -> subprocess.Popen[bytes]:
+        child = cast("subprocess.Popen[bytes]", popen(args, text=False, **kwargs))
+        processes.append(child)
+        started.set()
+        return child
+
+    monkeypatch.setattr(media_tools.subprocess, "Popen", start)
+    return processes, started
+
+
+def test_command_collects_output_and_reaps_successful_child(
+    probe_processes: tuple[list[subprocess.Popen[bytes]], Event],
+) -> None:
+    result = _run_command(
+        sys.executable,
+        ("-c", "import sys; print('stdout', flush=True); print('stderr', file=sys.stderr)"),
+        monotonic() + 5,
+        Event(),
+    )
+    assert result.status == "available", result.message
+    assert result.output.splitlines() == ["stdout", "stderr"]
+    (process,) = probe_processes[0]
+    assert process.returncode == 0
+    assert process.stdout is not None and process.stdout.closed
+
+
+@pytest.mark.parametrize(
+    ("script", "idle_timeout", "total_timeout", "status"),
+    (
+        ("import time; time.sleep(15)", 0.15, 2.0, "timed_out"),
+        (
+            "import time\nwhile True:\n print('progress', flush=True)\n time.sleep(0.03)",
+            2.0,
+            0.25,
+            "timed_out",
+        ),
+        ("import time; print('x'*1000000, flush=True); time.sleep(15)", 2.0, 3.0, "failed"),
+    ),
+    ids=["idle", "deadline", "output-limit"],
+)
+def test_command_limits_kill_and_reap_child(
+    script: str,
+    idle_timeout: float,
+    total_timeout: float,
+    status: str,
+    probe_processes: tuple[list[subprocess.Popen[bytes]], Event],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(media_tools, "_IDLE_TIMEOUT", idle_timeout)
+    monkeypatch.setattr(media_tools, "_OUTPUT_LIMIT", 1024)
+    result = _run_command(sys.executable, ("-c", script), monotonic() + total_timeout, Event())
+    assert result.status == status
+    assert result.output == ""
+    (process,) = probe_processes[0]
+    assert process.returncode is not None and process.returncode != 0
+    assert process.stdout is not None and process.stdout.closed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("disconnect", [False, True], ids=["task-cancel", "client-disconnect"])
+async def test_cancelled_probe_kills_and_reaps_child(
+    disconnect: bool,
+    probe_processes: tuple[list[subprocess.Popen[bytes]], Event],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    disconnected = asyncio.Event()
+
+    async def is_disconnected() -> bool:
+        return disconnected.is_set()
+
+    def run(path: str, _arguments: tuple[str, ...], deadline: float, stop: Event) -> _CommandResult:
+        return _run_command(path, ("-c", "import time; time.sleep(15)"), deadline, stop)
+
+    monkeypatch.setattr(media_tools, "_run_command", run)
+    paths = MediaToolPaths(ffmpeg_path=sys.executable, ffprobe_path=None)
+    processes, started = probe_processes
+    async with AsyncSession() as session:
+        probe = asyncio.create_task(media_tools.probe_settings(session, paths, is_disconnected))
+        assert await asyncio.to_thread(started.wait, 5)
+        if disconnect:
+            disconnected.set()
+            with pytest.raises(HTTPException) as error:
+                await probe
+            assert error.value.status_code == 499
+        else:
+            probe.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await probe
+    (process,) = processes
+    assert process.returncode is not None and process.returncode != 0
+    assert process.stdout is not None and process.stdout.closed

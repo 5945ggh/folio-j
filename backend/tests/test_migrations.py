@@ -31,6 +31,7 @@ from app import (
     context_copy_models,
     epub_storage,
     material_models,
+    media_tools_models,
     models,
     segment_context_models,
     settings_models,
@@ -45,6 +46,7 @@ _ = (
     chat_models,
     context_copy_models,
     material_models,
+    media_tools_models,
     models,
     settings_models,
     segment_context_models,
@@ -55,7 +57,8 @@ COPY_SETTINGS = "0002_context_copy_settings"
 BOOKMARKS = "0003_material_bookmarks"
 TRANSLATION_REMOVAL = "0004_translation_reader_removal"
 ANKI_SETTINGS = "0005_anki_settings"
-HEAD = "0006_multimodal_materials"
+MULTIMODAL = "0006_multimodal_materials"
+HEAD = "0007_media_tool_settings"
 SCRIPTS = Path(__file__).resolve().parents[1] / "alembic"
 EPUB = Path(__file__).with_name("fixtures") / "epub" / "synthetic-reading.epub"
 
@@ -152,6 +155,7 @@ def test_empty_database_rebuilds_current_schema(
     revisions = list(scripts.walk_revisions())
     assert [revision.revision for revision in revisions] == [
         HEAD,
+        MULTIMODAL,
         ANKI_SETTINGS,
         TRANSLATION_REMOVAL,
         BOOKMARKS,
@@ -159,6 +163,7 @@ def test_empty_database_rebuilds_current_schema(
         BASELINE,
     ]
     assert [revision.down_revision for revision in revisions] == [
+        MULTIMODAL,
         ANKI_SETTINGS,
         TRANSLATION_REMOVAL,
         BOOKMARKS,
@@ -511,9 +516,9 @@ def test_multimodal_migration_preserves_existing_epub_bytes_and_history(
         legacy_columns = connection.execute("PRAGMA table_info(materials)").fetchall()
     before = _rows(database)
 
-    command.upgrade(config, HEAD)
+    command.upgrade(config, MULTIMODAL)
     after = _rows(database)
-    assert after.pop("alembic_version") == [(HEAD,)]
+    assert after.pop("alembic_version") == [(MULTIMODAL,)]
     assert after.pop("timed_text_materials") == []
     assert after.pop("media_file_bindings") == []
     assert after.pop("media_playback_positions") == []
@@ -548,7 +553,7 @@ def test_multimodal_downgrade_rejects_video_identities_without_changes(
     config = _config(database, monkeypatch)
     command.upgrade(config, ANKI_SETTINGS)
     _seed_history(database)
-    command.upgrade(config, HEAD)
+    command.upgrade(config, MULTIMODAL)
     with sqlite3.connect(database) as connection:
         insert = (
             "INSERT INTO materials (id,source_id,material_type,title,source_sha256,version_id,"
@@ -575,7 +580,7 @@ def test_multimodal_downgrade_rolls_back_parent_swap_on_foreign_key_failure(
 ) -> None:
     database = tmp_path / "orphan-downgrade.db"
     config = _config(database, monkeypatch)
-    command.upgrade(config, HEAD)
+    command.upgrade(config, MULTIMODAL)
     with sqlite3.connect(database) as connection:
         connection.execute("PRAGMA foreign_keys=OFF")
         connection.execute(
@@ -587,5 +592,36 @@ def test_multimodal_downgrade_rolls_back_parent_swap_on_foreign_key_failure(
     with pytest.raises(RuntimeError, match="外键校验失败"):
         command.downgrade(config, ANKI_SETTINGS)
 
+    assert _rows(database) == before
+    assert _schema(database) == schema
+
+
+def test_media_tool_settings_migration_preserves_existing_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "media-settings-upgrade.db"
+    config = _config(database, monkeypatch)
+    command.upgrade(config, ANKI_SETTINGS)
+    _seed_history(database)
+    command.upgrade(config, MULTIMODAL)
+    before, schema = _rows(database), _schema(database)
+
+    command.upgrade(config, HEAD)
+    after = _rows(database)
+    assert after.pop("media_tool_settings") == []
+    assert after == {**before, "alembic_version": [(HEAD,)]}
+    assert [entry for entry in _schema(database) if entry[1] != "media_tool_settings"] == schema
+    with sqlite3.connect(database) as connection:
+        insert = "INSERT INTO media_tool_settings VALUES (?,NULL,NULL,?,'2026-01-04')"
+        with pytest.raises(sqlite3.IntegrityError, match="ck_media_tool_settings_singleton"):
+            connection.execute(insert, (2, 1))
+        with pytest.raises(sqlite3.IntegrityError, match="ck_media_tool_settings_revision"):
+            connection.execute(insert, (1, 0))
+        connection.execute(insert, (1, 1))
+    after = _rows(database)
+    command.upgrade(config, HEAD)
+    assert _rows(database) == after
+
+    command.downgrade(config, MULTIMODAL)
     assert _rows(database) == before
     assert _schema(database) == schema
