@@ -1,0 +1,168 @@
+docs/handovers/archived/epub-reading/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_d31ed39185b668 1-29
+docs/handovers/WINDOWS_ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_c9670559953c56 3
+references/READING_FEATURE_NOTES.md
+  s_efadfc9eacdbd4::t_e297a3d2a0f525 21
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_efadfc9eacdbd4::t_35f04f3e2e99f1 34
+  s_efadfc9eacdbd4::t_972d8e697be0e8 3,5,59
+  s_efadfc9eacdbd4::t_fe324000053f86 19-29,37
+  s_efadfc9eacdbd4::t_c9670559953c56 7,14-18,30,38
+docs/README.md
+  s_efadfc9eacdbd4::t_f1e580c46a23a9 3,14,30
+  s_efadfc9eacdbd4::t_d31ed39185b668 15-16
+  s_efadfc9eacdbd4::t_fe324000053f86 19,21
+docs/handovers/archived/ENGINEERING_HISTORY.md
+  s_efadfc9eacdbd4::t_470c906b60ef20 1-13,15-19,21-23,25,27-29,31,33-37,40-42,44-46
+  s_efadfc9eacdbd4::t_c2cbf250951e18 14,20,24,26,30,32,38-39,43,47
+docs/handovers/reading-practice/DICTIONARY_EVIDENCE.md
+  s_efadfc9eacdbd4::t_d0c884fca80c14 3,7,9,13,15,21,39
+  s_efadfc9eacdbd4::t_1ea93a8efdf23c 1-2,4-6,8,10-12,14,16-20,22-38,40-41
+docs/TECH_STACK.md
+  s_efadfc9eacdbd4::t_dd04a7e32c00ab 50
+  s_efadfc9eacdbd4::t_c9670559953c56 94
+  s_efadfc9eacdbd4::t_e564152b328326 51
+docs/handovers/archived/LOCAL_EVIDENCE.md
+  s_efadfc9eacdbd4::t_bdad90c925b669 1,3,7
+  s_efadfc9eacdbd4::t_c2cbf250951e18 5
+docs/PRD.md
+  s_efadfc9eacdbd4::t_f43d9d8fe0e9f0 237
+  s_efadfc9eacdbd4::t_fe324000053f86 141,193,310
+  s_efadfc9eacdbd4::t_d31ed39185b668 268
+  s_efadfc9eacdbd4::t_f063e01f38fd1c 93,131,163,233,258
+AGENTS.md
+  s_efadfc9eacdbd4::t_bb7f7da142f912 20,57
+  s_efadfc9eacdbd4::t_35f04f3e2e99f1 26
+docs/handovers/README.md
+  s_efadfc9eacdbd4::t_602cb1c3211f38 1,3,9-15,19,21,23-34
+docs/handovers/reading-practice/PLAN.md
+  s_efadfc9eacdbd4::t_fe324000053f86 9,13,17
+  s_efadfc9eacdbd4::t_978a5e15e88919 3
+docs/handovers/archived/STORAGE_HISTORY.md
+  s_efadfc9eacdbd4::t_66a72821b1286c 1-8,10-16,18,20,22-28,30-32,34-36,38-40
+  s_efadfc9eacdbd4::t_c2cbf250951e18 19,21,29,33,37,41
+  s_efadfc9eacdbd4::t_e297a3d2a0f525 9,17
+docs/handovers/video-modality/PLAN.md
+  s_efadfc9eacdbd4::t_dd04a7e32c00ab 94
+  s_efadfc9eacdbd4::t_f1e580c46a23a9 3-4,45,103
+  s_efadfc9eacdbd4::t_602cb1c3211f38 112
+docs/handovers/archived/text-study/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_4fc8e63cdfeb89 1-75
+docs/handovers/archived/READER_STATE_HISTORY.md
+  s_efadfc9eacdbd4::t_c2cbf250951e18 7,11,13,19,23,27,29,35,39,43,45
+  s_efadfc9eacdbd4::t_bdad90c925b669 1-6,8-10,12,14-18,20-22,24-26,28,30-34,36-38,40-42,44,46-49
+docs/handovers/archived/text-study/TRANSLATION_AND_SPEECH_ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_1e820200edabce 9,13
+  s_efadfc9eacdbd4::t_4fc8e63cdfeb89 1,3,5,7,11,15,17,19,21,23,25,27,29,31
+docs/handovers/anki/BACKEND_ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_f7c5ca9a245a8c 1,3,5-10,12,14
+docs/handovers/video-modality/NATIVE_PICKER_ACCEPTANCE.md
+  s_7ab133757d4afd::t_7941d48db8edf5 54-57
+  s_efadfc9eacdbd4::t_c9670559953c56 3
+  s_7ab133757d4afd::t_e7f95c54b259e6 42-53
+docs/DEVELOPMENT.md
+  s_efadfc9eacdbd4::t_972d8e697be0e8 55,77-85
+  s_efadfc9eacdbd4::t_c9670559953c56 187,193,316
+  s_efadfc9eacdbd4::t_602cb1c3211f38 333
+docs/handovers/reading-practice/PROTECTION_EVIDENCE.md
+  s_efadfc9eacdbd4::t_d0c884fca80c14 7,11
+  s_efadfc9eacdbd4::t_1ea93a8efdf23c 1-4,6,8-10,12-13
+  s_efadfc9eacdbd4::t_978a5e15e88919 5
+docs/ARCHITECTURE.md
+  s_efadfc9eacdbd4::t_f43d9d8fe0e9f0 415
+  s_efadfc9eacdbd4::t_dd04a7e32c00ab 164
+  s_efadfc9eacdbd4::t_f063e01f38fd1c 64,128,658,758
+  s_efadfc9eacdbd4::t_c9670559953c56 72,154,331,431,463,788,849,859
+  s_efadfc9eacdbd4::t_fe324000053f86 186,245,355
+docs/USAGE.md
+  s_efadfc9eacdbd4::t_dd04a7e32c00ab 142
+docs/handovers/RELEASE_VALIDATION.md
+  s_efadfc9eacdbd4::t_c60af8ca1a4fea 1-10,12-22,24-39
+  s_efadfc9eacdbd4::t_35f04f3e2e99f1 11,23
+references/anki-connect/README.md
+  s_efadfc9eacdbd4::t_f1e580c46a23a9 3
+docs/handovers/archived/DISCUSSION_HISTORY.md
+  s_efadfc9eacdbd4::t_bdad90c925b669 1-6,8-10,12,14-16,18,20-22,24-32,34,36-38,40-42,46-52
+  s_efadfc9eacdbd4::t_c2cbf250951e18 7,11,13,17,19,23,33,35,39,43-45,53
+docs/INFORMATION_ARCHITECTURE.md
+  s_efadfc9eacdbd4::t_c9670559953c56 324
+  s_efadfc9eacdbd4::t_fe324000053f86 153,196,244,246,255
+.agents/skills/document-maintenance/SKILL.md
+  s_efadfc9eacdbd4::t_edc340ccf9ba06 3,8,14,18-21,23,25,27-31,33,35-41,45,47,49,53-56
+docs/handovers/anki/READER_EXPORT.md
+  s_efadfc9eacdbd4::t_d0c884fca80c14 3
+  s_efadfc9eacdbd4::t_f7c5ca9a245a8c 1,5,9,11,13,15-18,20,22,24,26
+  s_efadfc9eacdbd4::t_6ccf36c9e1ab70 7
+docs/handovers/epub-reading/README.md
+  s_efadfc9eacdbd4::t_d31ed39185b668 7,71
+  s_efadfc9eacdbd4::t_978a5e15e88919 17,21,27,44,54,59,61,63,65
+  s_efadfc9eacdbd4::t_602cb1c3211f38 67
+  s_efadfc9eacdbd4::t_1e820200edabce 82
+docs/handovers/archived/READER_PERFORMANCE_HISTORY.md
+  s_efadfc9eacdbd4::t_c2cbf250951e18 25,27,38,46
+  s_efadfc9eacdbd4::t_66a72821b1286c 1-24,26,28-37,39-45,47-50
+docs/handovers/video-modality/VALIDATION.md
+  s_efadfc9eacdbd4::t_c60af8ca1a4fea 1-13,15-49
+  s_efadfc9eacdbd4::t_35f04f3e2e99f1 14,50
+docs/handovers/text-study/C2_EXACT_CASES.md
+  s_efadfc9eacdbd4::t_fe324000053f86 3,64
+docs/handovers/text-study/TEST_MATRIX.md
+  s_efadfc9eacdbd4::t_fe324000053f86 3,50,90
+  s_efadfc9eacdbd4::t_602cb1c3211f38 46
+  s_efadfc9eacdbd4::t_c9670559953c56 13
+docs/handovers/archived/book-management/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_90c5c49c97e6fe 1,3,5,7,9,11,13,15
+docs/handovers/archived/epub-reading/CHAPTER_RESEARCH.md
+  s_efadfc9eacdbd4::t_c92b5dd895b6f2 5,15
+docs/handovers/archived/epub-reading/DICTIONARY_PLAN.md
+  s_efadfc9eacdbd4::t_346d449523e401 1,3,5,7,9,11,13,15,17,19
+docs/handovers/archived/epub-reading/DIRECTION.md
+  s_efadfc9eacdbd4::t_f9db25ddcb1681 1,3,5,7,9,11,13,15,17,19
+docs/handovers/archived/epub-reading/IMAGE_VIEWER_PERFORMANCE_ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_3d46aaec218a22 32,36,40
+docs/handovers/archived/epub-reading/MATERIAL_BASELINE.md
+  s_efadfc9eacdbd4::t_5a78e71cf5eeab 126
+docs/handovers/archived/frontend-refresh/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_17173cbe1b62a1 1,3,5,7,9,11,13,15
+docs/handovers/archived/full-ruby/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_06269adac356c7 1,3,5,7,11,13-16,18,20,22,24,26
+docs/handovers/archived/library-a1/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_e65429f9ddd94d 1,3,5,7,9,11,15,17
+docs/handovers/archived/reader-r1/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_b98ef74e44f694 1-32,36,38
+docs/handovers/archived/reading-practice/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_a116fcd35def9a 1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,33,35,37,39,41,43,45,47,49,51,53,55,57,59,61,63-75
+docs/handovers/archived/segment-layout/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_9d7e45accbd624 1,3,5,7,9,11,13
+docs/handovers/archived/settings-refresh/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_09812b14418ba5 1,3,5,7,11,13,15,17
+docs/handovers/archived/sources-s2/ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_840f18dd8b5b31 1,3,5,7,9,11,15,17
+docs/handovers/archived/text-study/READER_SESSION_ACCEPTANCE.md
+  s_efadfc9eacdbd4::t_20801c0cbc5171 3,26,28,30,32,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f84e13db453ee7dd35fef1efef210737b5af49ba",
+  "prompts": {},
+  "sessions": {
+    "s_7ab133757d4afd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22693-2eac-7ff1-a955-00f0ad28eca1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_efadfc9eacdbd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a226f4-d7f5-7de0-8c89-1a5dccecbe23",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
