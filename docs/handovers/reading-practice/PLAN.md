@@ -1,20 +1,20 @@
 # 实际阅读评测计划
 
-当前能力与验收入口见 [MVP 实施基线](../MVP_IMPLEMENTATION_BASELINE.md)，阅读摘录、书签与检索的产品规则见 [PRD 4.9](../../PRD.md#49-阅读摘录书签与记录检索)。
+当前能力与验收入口见 [MVP 实施基线](../MVP_IMPLEMENTATION_BASELINE.md)，阅读摘录、书签与检索的产品规则见 [PRD 4.9](../../PRD.md#49-阅读摘录书签与记录检索)。既有验证见[查词证据](DICTIONARY_EVIDENCE.md)与[数据保护验收](PROTECTION_EVIDENCE.md)。
 
 ## 后续评估
 
 按实际使用反馈独立评估复制模板编辑、多预设、精确范围批注、常驻高亮及书签独立归档查看。选定目标后使用独立短期分支，完成对应验证再推进下一项。
 
-本书搜索后续验证关注实体触屏和真实大型书库性能。环境、数据规模和观察结果分别记录，已有覆盖范围见[本书搜索验收](../archived/reading-practice/BOOK_SEARCH_ACCEPTANCE.md#验证边界)。
+本书搜索后续验证关注实体触屏和真实大型书库性能。环境、数据规模和观察结果分别记录，已有覆盖范围见[本书搜索验收](../archived/reading-practice/ACCEPTANCE.md#验证边界)。
 
 ## 编辑与保存保护待评估事项
 
-阅读位置 CAS、其他偏好 CAS、长文本冲突交互与提交恢复协议后置。Segment 原文在编辑期间被后台固定时，需单独验证同为 409 的版本冲突与原文固定如何恢复，并据当前可编辑性更新界面。此前取舍与检查见[保护流程减负验收](../archived/reading-practice/PROTECTION_SIMPLIFICATION_ACCEPTANCE.md)。
+阅读位置 CAS、其他偏好 CAS、长文本冲突交互与提交恢复协议后置。Segment 原文在编辑期间被后台固定时，需单独验证同为 409 的版本冲突与原文固定如何恢复，并据当前可编辑性更新界面。此前取舍与检查见[保护流程减负验收](../archived/reading-practice/ACCEPTANCE.md#范围与提交)。
 
 ## 阅读设置待评估事项
 
-现行分组和保存范围见[阅读设置交互](../../INFORMATION_ARCHITECTURE.md#阅读设置分组与会话)。以下候选来自[结构调查](../archived/reading-practice/READER_SETTINGS_STRUCTURE.md)，按使用反馈决定是否实施。
+现行分组和保存范围见[阅读设置交互](../../INFORMATION_ARCHITECTURE.md#阅读设置分组与会话)。以下候选来自[结构调查](../archived/reading-practice/ACCEPTANCE.md#阅读设置结构与会话)，按使用反馈决定是否实施。
 
 | 事项 | 现有线索与决定前提 |
 | --- | --- |

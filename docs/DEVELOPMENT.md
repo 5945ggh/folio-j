@@ -52,7 +52,7 @@ just check-assets # 验证保留的实验和静态原型
 
 ## 检索实现、规范与历史决定
 
-从[文档导航](README.md)定位负责规范，先查标题与关键词，再读取对应段落。确认现在如何工作时查生产代码、prompt 和测试；追问为什么这样选择时，沿规范或[阶段索引](handovers/README.md#archived)进入原始方案与验收，再按其中的提交号查看 Git 决策记录。
+从[文档导航](README.md)定位负责规范，先查标题与关键词，再读取对应段落。确认现在如何工作时查生产代码、prompt 和测试；追问为什么这样选择时，沿规范或[主题索引](handovers/README.md#archived)进入保留的设计与验证结论，再按其中的提交号查看 Git 决策记录。
 
 ```sh
 rg -n '关键词' backend/src frontend/src backend/prompts  # 定位生产实现
@@ -74,7 +74,15 @@ git log -n 10 --oneline -- docs/PRD.md
 git show --no-patch --format=full 7f8aabc3
 ```
 
-没有命中时改用领域词、旧接口名或文件历史；一次关键词无结果不表示没有决定。源码 ZIP 不含 Git 历史，浅克隆也可能缺少旧提交，此时先使用仓库保留的方案与验收链接。历史结论按当时版本和范围理解，是否仍适用回到现行规范核对。
+没有命中时改用领域词、旧接口名或文件历史；一次关键词无结果不表示没有决定。整理后退出当前目录树的交接、旧 API 快照与附件仍可从 Git 查回。例如，2026-11-29 整理前的原件位于 `c586da95`：
+
+```sh
+git ls-tree -r --name-only c586da95 docs/handovers
+git show c586da95:docs/handovers/archived/frontend-refresh/API.md
+git log --all --oneline -- docs/handovers/archived/frontend-refresh/API.md
+```
+
+源码 ZIP 不含 Git 历史，浅克隆也可能缺少旧提交。保留的主题摘要需自行说明关键设计理由、验证对象与限制；正式发行清单仅包含用户指南等必要文件。历史结论是否仍适用，应回到现行规范核对。文档保留标准见[维护原则](../.agents/skills/document-maintenance/SKILL.md)。
 
 ## 文档与检查基准
 
@@ -176,13 +184,13 @@ uv run --project backend python scripts/measure_reader_backend.py --reader-views
 
 默认覆盖三种确定性合成书和 4 请求并发；`--sizes small` 可缩小范围。`--epub /绝对路径/样书.epub` 额外读取本地样书，报告只含规模、摘要和指标；不会访问用户数据库或模型。`--chapter-selection largest` 改用跨度最长的正文章，默认 `first` 选择首个含正文的章。
 
-耗时不包含 HTTP 序列化、浏览器或 fixture 构造；冷请求指新建读取视图实例，OS／SQLite 页缓存仍可能热。latency 与 tracemalloc 分开测量；冷峰值包含缓存建立，冷后存活值在释放响应并 GC 后记录，暖峰值只计本次新增分配，不能当作总内存。RSS 是整个测量进程的高水位，包含 fixture 构造。比较时顺序运行两组并避免同时构建或测试。结果与取舍见[后端读取性能验收](handovers/archived/READER_READ_PERFORMANCE_ACCEPTANCE.md)。
+耗时不包含 HTTP 序列化、浏览器或 fixture 构造；冷请求指新建读取视图实例，OS／SQLite 页缓存仍可能热。latency 与 tracemalloc 分开测量；冷峰值包含缓存建立，冷后存活值在释放响应并 GC 后记录，暖峰值只计本次新增分配，不能当作总内存。RSS 是整个测量进程的高水位，包含 fixture 构造。比较时顺序运行两组并避免同时构建或测试。结果与取舍见[后端读取性能验收](handovers/archived/READER_PERFORMANCE_HISTORY.md#后端细粒度读取)。
 
 ## 生产页面冷加载测量
 
 `just build` 后运行 `node frontend/scripts/measure-loading.mjs`，在隔离 Chrome 中测量生产素材库与学习偏好页。脚本使用本机静态服务器与离线 API，每次新建浏览器上下文并禁用 HTTP 缓存，默认各跑五次；`LOADING_MEASUREMENT_RUNS` 可设为 1–20。输出实际 JS／CSS 响应体大小、逐文件 gzip 估值、首个内容绘制和目标表单／空库内容出现时间，不访问用户数据库或模型。
 
-可以传入两个已有构建目录：`node frontend/scripts/measure-loading.mjs /path/to/baseline-dist /path/to/current-dist`。脚本交替测量两份产物，不修改构建或源代码；应在相同依赖与运行环境下生成两份构建。比较口径、首次异步页面的等待代价及结果见[路由加载验收](handovers/archived/ROUTE_LOADING_ACCEPTANCE.md)。
+可以传入两个已有构建目录：`node frontend/scripts/measure-loading.mjs /path/to/baseline-dist /path/to/current-dist`。脚本交替测量两份产物，不修改构建或源代码；应在相同依赖与运行环境下生成两份构建。比较口径、首次异步页面的等待代价及结果见[路由加载验收](handovers/archived/READER_PERFORMANCE_HISTORY.md#路由按需加载)。
 
 ## 构建供试用的源码包
 
@@ -305,7 +313,7 @@ Get-FileHash -LiteralPath $frozenArchives[0].FullName -Algorithm SHA256
 
 用户进入完整的 `Folio-J/` 目录后，先运行 `./Folio-J data-path` 核对学习库，再运行 `./Folio-J start`；Windows 使用 `.\Folio-J.exe`。`data-path` 不创建数据库。`start --no-browser` 只启动服务；`Ctrl-C` 停止。`backup <新目录>`、`restore <备份目录> <新恢复目录>` 沿用[数据与凭据保护规则](UPGRADING.md#数据与凭据)，恢复后运行 `start --choose-data`，通过启动选择页打开恢复库。完整操作说明也放在包内首页。
 
-`smoke_frozen.py` 将产物复制并移位到中文空格临时目录，在无 Python／Node PATH、独立 HOME 下验证含 emoji 和罕字的数据／备份／恢复路径、管道 UTF-8 输出、真实 HTTP、分词资源、持久学习内容及备份恢复，并在 Windows 检查 CTRL_BREAK 退出；只访问 loopback，不调用真实模型。该检查覆盖服务与数据流程，阅读排版、浮层和浏览器操作仍按 [Windows 实机清单](handovers/WINDOWS_ACCEPTANCE.md)验证。早期本机尺寸与检查结果见[PyInstaller 验收记录](handovers/archived/PYINSTALLER_ACCEPTANCE.md)，本批状态见[实施基线](handovers/MVP_IMPLEMENTATION_BASELINE.md)。
+`smoke_frozen.py` 将产物复制并移位到中文空格临时目录，在无 Python／Node PATH、独立 HOME 下验证含 emoji 和罕字的数据／备份／恢复路径、管道 UTF-8 输出、真实 HTTP、分词资源、持久学习内容及备份恢复，并在 Windows 检查 CTRL_BREAK 退出；只访问 loopback，不调用真实模型。该检查覆盖服务与数据流程，阅读排版、浮层和浏览器操作仍按 [Windows 实机清单](handovers/WINDOWS_ACCEPTANCE.md)验证。早期本机尺寸与检查结果见[PyInstaller 验收记录](handovers/archived/ENGINEERING_HISTORY.md#冻结包试做)，本批状态见[实施基线](handovers/MVP_IMPLEMENTATION_BASELINE.md)。
 
 ## 仓库快照
 
@@ -322,8 +330,7 @@ Get-FileHash -LiteralPath $frozenArchives[0].FullName -Algorithm SHA256
 ## 相关资料
 
 - [文档导航](README.md)：产品需求、领域术语、架构和技术选型。
-- [阶段性交接](handovers/README.md)：当前实施基线、后续安排与归档任务。
+- [阶段安排与验证依据](handovers/README.md)：当前实施基线、后续安排及历史设计与验证结论。
 - [研究材料](../references/README.md)：可复核的原句、解析示例、提取和阅读实验。
-- [第一阶段：素材与片段管理](handovers/archived/STAGE_1_SOURCE_SEGMENT.md)：该阶段已交付范围、接口和验收记录。
 
 实验和原型保留各自的历史边界，不能据此恢复过时的产品需求。

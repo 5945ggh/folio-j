@@ -1,7 +1,7 @@
 # 视频模态实施计划（Timed-Text 与多模态底座）
 
-> 状态：V0-A 已合入本地 `main`（`3b50ae7f`），验收与限制见 [V0-A 验收](V0A_ACCEPTANCE.md)；V0-B 的实施与验证见 [V0-B 验收](V0B_ACCEPTANCE.md)，V1 字幕导入与素材管理见 [V1 验收](V1_ACCEPTANCE.md)，系统路径选择接替 V0-B 的目录浏览弹窗，见[原生选择验收](NATIVE_PICKER_ACCEPTANCE.md)。下一切片为 V2。实施起点：`main`（`003a849f`）。
-> 产品行为以 [PRD](../../PRD.md) 与 [领域术语](../../GLOSSARY.md) 为准；各切片验收后，将已落地的契约与实现细节回写至 [架构设计](../../ARCHITECTURE.md)、[阅读与导航](../../INFORMATION_ARCHITECTURE.md)、[技术选型](../../TECH_STACK.md) 与 [MVP 实施基线](../MVP_IMPLEMENTATION_BASELINE.md)。
+> 状态：V0-A、V0-B、V1 与后续原生选择和导入界面调整已进入本地主线 `c586da95`。下一切片为 V2；已完成范围与限制见[底座及导入验证](VALIDATION.md)和[原生选择实测](NATIVE_PICKER_ACCEPTANCE.md)。
+> 产品行为以 [PRD](../../PRD.md) 与 [领域术语](../../GLOSSARY.md) 为准；各切片完成后，将已落地的契约回写至 [架构设计](../../ARCHITECTURE.md)、[阅读与导航](../../INFORMATION_ARCHITECTURE.md)、[技术选型](../../TECH_STACK.md) 与 [MVP 实施基线](../MVP_IMPLEMENTATION_BASELINE.md)。
 
 本计划指导 Folio-J 引入本地视频模态，并在底层模型、文本分析、精确出处与播放控制上建立面向多模态（EPUB、视频及后续音频／漫画）的清晰接缝。
 
@@ -42,7 +42,7 @@
 
 ### 2.2 四个核心深模块与 Seam
 
-设计遵循 `.agents/skills/codebase-design/SKILL.md` 的深模块原则，把复杂度收在少量清晰 interface 后方：
+设计将材料装载、文本导航和播放准备的复杂度收在各自接口内部：
 
 1. **材料身份与内容装载（`MaterialIdentity` / `load_material_content`）**
    - 目录、使用状态、删除门禁、翻译可见性等公共流程只读 `MaterialIdentity`（来自轻量 `materials` 表），不再接触 EPUB BLOB 或分散书写 `defer(...)`。
@@ -91,7 +91,7 @@
 
 ### 3.4 备份校验与删除清理
 
-- **[backup.py](../../../backend/src/app/backup.py)**：`_check_database` 按数据库 revision 与 `material_type` 分别校验：`book` 校验 `epub_materials`，`video` 校验 `timed_text_materials` 的产物摘要、协议版本与结构；旧 revision 备份在迁移前仍按原表结构校验。本机视频路径与派生缓存不进入备份清单，外部视频缺失不判定数据库损坏。
+- **[backup.py](../../../backend/src/app/backup.py)**：`_check_database` 按数据库 revision 与 `material_type` 分别校验：`book` 校验 `epub_materials`，`video` 校验 `timed_text_materials` 的产物摘要、协议版本与结构；旧 revision 备份在迁移前仍按原表结构校验。媒体绑定路径随数据库备份，外部视频文件与派生缓存不打包；外部视频缺失不判定数据库损坏。
 - **[material_cleanup.py](../../../backend/src/app/services/material_cleanup.py)**：统一在单事务内标记 `materials.deleted_at`，按模态清理 `epub_materials` 或 `timed_text_materials`、`media_file_bindings`、`media_playback_positions` 以及共享的封面、使用状态与分词资产，保留公共墓碑与历史出处；提交后异步清理对应磁盘播放代理缓存，**绝不删除路径指向的用户原始视频文件**。
 
 ## 4. 分阶段实施切片与验收标准
@@ -100,9 +100,7 @@
 
 | 切片 | 目标范围 | 关键交付与退出标准 |
 | --- | --- | --- |
-| **V0-A** | 多模态材料底座与文本接缝重构 | Alembic 增量迁移（拆出 `epub_materials`，新建 `timed_text_materials`、`media_file_bindings`、`media_playback_positions`，`materials` 加 `material_type`）；抽离 `MaterialIdentity`／`MaterialText` 接缝；适配 `backup.py`（含旧版备份恢复回归）与 `material_cleanup.py`。全部既有 EPUB 行为与测试零回归。 |
-| **V0-B** | 本机路径选择与媒体工具设置 | 系统选择窗口用于启动页与主应用，回环受限目录查询用于配对；设置页新增「媒体工具」分类，实现 `ffmpeg`／`ffprobe` 自动探测、手动路径保存与可用编码器诊断（Windows／macOS 子进程线程化封装）。 |
-| **V1** | 字幕解析引擎、视频导入与素材库接入 | 引入 `pysubs2==1.8.0` 与自建 ASS／SRT 清洗／双语分轨引擎（含单元测试与脏样例回归）；实现字幕分轨预览与视频导入 API（含抽样指纹）；解锁素材库「视频」页签、视频导入弹窗（支持同目录配对）、视频详情与删除清理闭环；同步 `just gen-api`。 |
+| **V0-A／V0-B／V1（已完成）** | 多模态底座、本机工具与字幕导入 | 现行契约见架构；迁移、备份、媒体探测和字幕导入结论见[验证摘要](VALIDATION.md)。V0-B 当时的 Web 目录浏览器已退出，系统选择窗口的验证单独见[实测记录](NATIVE_PICKER_ACCEPTANCE.md)。 |
 | **V2** | 播放器、MKV 代理播放与字幕即时查词 | 实现 `ffprobe` 探测、`PlaybackPlan` 状态机、A／C 播放代理与 LRU 缓存；前端 `/materials/:id` 模态分发与视频播放器（DOM 双语字幕、逐句侧栏、按句跳转、单句复读、盲听显隐、`sync_offset_ms` 微调、播放进度记忆、视频失联降级与路径重绑）；接入现有 `Dictionary` 即时查词浮卡与 Sudachi 词法。 |
 | **V3** | 多态精确出处、Segment 保存与选句翻译 | 落实 `epub_ranges_v1`／`timed_text_v1` 判别联合与兼容边界；支持单句／跨相邻连续字幕保存 Segment、前后句自动语境预装、字幕参考译文可选预填、片段详情返回原视频时间戳；打通视频选句翻译与历史回看。 |
 | **V4** | 视频 Anki 制卡（MP3 + JPEG + 可选短 MP4） | 解耦前端 `AnkiComposer` 对 EPUB 章节的依赖；实现后端按 `material_id` + 字幕区间截取 MP3（可调 padding）、JPEG 截帧（可调时刻）及按需短 MP4 切片；在播放器内打通制卡浮窗预览与 AnkiConnect 发送。 |
@@ -111,4 +109,4 @@
 ## 5. 协作与验收约束
 
 - **不越权修改规范与历史**：每个切片改动后端 Schema 后运行 `just gen-api` 提交生成类型；禁止测试访问真实网络或外部大模型；FFmpeg 单元测试用合成极短媒体或受控 mock，真实 MKV 端到端播放在浏览器实机验证中单独记录。
-- **文档回写时机**：本计划在全部切片完成前作为活动阶段入口；每完成一个切片，同步记录验收结果并在对应规范（`ARCHITECTURE.md`、`INFORMATION_ARCHITECTURE.md`、`TECH_STACK.md`、`PRD.md`、`MVP_IMPLEMENTATION_BASELINE.md`）更新已交付事实。
+- **文档回写时机**：本计划在全部切片完成前作为活动阶段入口；切片完成后只更新发生变化的负责规范与实施基线；普通检查进入提交说明，独有设计或实测补入主题摘要，不逐切片复制一份完整验收日志。

@@ -90,7 +90,7 @@ Folio-J 面向希望通过兴趣导向而不是难度导向选择日语原版内
 
 视频导入时选择所属来源、标题和 ASS／SRT 主字幕，可选独立副字幕和本机视频。用户可预览并调整 ASS Style 归轨、双语行顺序或字符编码。只有日语主轨进入分词。相同来源内重复导入相同字幕复用活跃素材；改名、换封面及绑定、重绑或解绑视频均保留字幕版本与学习数据。视频卡片进入详情，支持管理观看状态。删除视频或删除来源时清理托管字幕和派生资产，保留本机原视频文件。
 
-材料目录不扩展新学习模型、通用事件／预处理框架、播放器、扫描或 MCP。全书进度、新书架及未接入学习能力继续后置。页面布局、菜单、焦点、列表恢复和具体展示参数见[素材库与来源空间](INFORMATION_ARCHITECTURE.md#素材库与来源空间)，技术机制见[架构](ARCHITECTURE.md#311-目录与材料使用状态)。目录与书籍管理的取舍分别保留在[前端调整计划](handovers/archived/frontend-refresh/PLAN.md)、[书籍管理计划](handovers/archived/book-management/PLAN.md)；独立删除与导入反馈的依据见[材料删除验收](handovers/archived/MATERIAL_DELETION_ACCEPTANCE.md)、[导入反馈验收](handovers/archived/EPUB_IMPORT_FEEDBACK_ACCEPTANCE.md)。
+材料目录不扩展新学习模型、通用事件／预处理框架、播放器、扫描或 MCP。全书进度、新书架及未接入学习能力继续后置。页面布局、菜单、焦点、列表恢复和具体展示参数见[素材库与来源空间](INFORMATION_ARCHITECTURE.md#素材库与来源空间)，技术机制见[架构](ARCHITECTURE.md#311-目录与材料使用状态)。目录与书籍管理的取舍分别保留在[前端调整依据](handovers/archived/frontend-refresh/ACCEPTANCE.md#目录与页面取舍)、[书籍管理取舍](handovers/archived/book-management/ACCEPTANCE.md#历史取舍)；独立删除与导入反馈的依据见[材料删除验收](handovers/archived/STORAGE_HISTORY.md#材料独立删除)、[导入反馈验收](handovers/archived/STORAGE_HISTORY.md#导入书卡与发布)。
 
 #### 导入与目录
 
@@ -128,7 +128,7 @@ Folio-J 面向希望通过兴趣导向而不是难度导向选择日语原版内
 
 统计注明范围、分词粒度及规则版本；词次覆盖率不表示理解率、掌握率或难度，未登录词不等于用户不会的词。本轮不统计平均自然句长、逐汉字读音或卷数。覆盖阈值由完整频次计算，有界曲线保留首尾及阈值点；具体采样上限见[统计实现](ARCHITECTURE.md#314-文本分析与统计契约)。
 
-正文统计不依赖分词就绪；无代次时仍显示字符／汉字，词法部分标明尚未准备。读取不隐式补算、不调用模型，不改变最近打开、阅读状态或位置；失败不阻止详情及阅读。结果绑定材料版本、分词代次和规则版本，旧响应不冒充新结果，Source 删除后缓存也不能暴露内容。指标显示见[书籍详情统计](INFORMATION_ARCHITECTURE.md#书籍详情统计)，决定依据见[文本处理计划](handovers/archived/text-study/PLAN.md)及[B2 验收](handovers/archived/text-study/B2_ACCEPTANCE.md)。
+正文统计不依赖分词就绪；无代次时仍显示字符／汉字，词法部分标明尚未准备。读取不隐式补算、不调用模型，不改变最近打开、阅读状态或位置；失败不阻止详情及阅读。结果绑定材料版本、分词代次和规则版本，旧响应不冒充新结果，Source 删除后缓存也不能暴露内容。指标显示见[书籍详情统计](INFORMATION_ARCHITECTURE.md#书籍详情统计)，决定依据见[文本处理设计](handovers/archived/text-study/ACCEPTANCE.md#切片依赖与范围)及[B2 验收](handovers/archived/text-study/ACCEPTANCE.md#b2-文本统计与书籍详情)。
 
 详情统计自动检查当前分析代次，重新进入及窗口重新获得焦点时更新；不提供常驻刷新按钮，失败仍可重试。准备或发布新的分词代次后，已显示的统计按新身份更新。
 
@@ -138,7 +138,7 @@ Folio-J 面向希望通过兴趣导向而不是难度导向选择日语原版内
 
 词性先筛选词次，再按词典形归并并计算频次；相同归并键保留实际出现的多种词性、读音与表层词形。搜索匹配该组的词典形、任一表层或读音，平假名／片假名及宽度差异等价，不支持罗马音；命中后仍展示该词在当前词性筛选下的完整频次。例如搜索「食べた」命中「食べる」时，出现列表包含同组的其他词形。搜索比较不改写原文、token 或归并键。词汇出现位置按资源身份去重，与统计一致；重复 spine 选择第一个可完整定位的呈现位置，没有合法呈现时保留词次并说明无法定位。
 
-从出现位置明确前往原文后，按材料版本、资源摘要、范围和原文快照核验，成功才定位并临时高亮；返回词汇页保留筛选、排序、页码与所选词。词汇页只读，不创建永久词条、学习片段或 Occurrence，不改变阅读打开或位置；明确进入阅读器后沿用阅读行为。无分析代次、分析后无有效词次、筛选无结果及失败分别呈现。本轮不接入词典释义。页面与返回规则见[材料词汇页](INFORMATION_ARCHITECTURE.md#材料词汇页)，实现与验收范围见[本轮记录](handovers/archived/reading-practice/VOCABULARY_ACCEPTANCE.md)。
+从出现位置明确前往原文后，按材料版本、资源摘要、范围和原文快照核验，成功才定位并临时高亮；返回词汇页保留筛选、排序、页码与所选词。词汇页只读，不创建永久词条、学习片段或 Occurrence，不改变阅读打开或位置；明确进入阅读器后沿用阅读行为。无分析代次、分析后无有效词次、筛选无结果及失败分别呈现。本轮不接入词典释义。页面与返回规则见[材料词汇页](INFORMATION_ARCHITECTURE.md#材料词汇页)，实现与验收范围见[本轮记录](handovers/archived/reading-practice/ACCEPTANCE.md#材料词汇与自动统计)。
 
 ### 4.3 语境与学习条目边界
 
@@ -160,7 +160,7 @@ Folio-J 面向希望通过兴趣导向而不是难度导向选择日语原版内
 
 这些区域表达功能职责，不规定必须有三个独立页面或导航入口；设置提供可访问的入口。普通打开片段先呈现阅读内容，指定讲解或讨论入口直达对应对象；讲解阅读可同时参照原文，返回来处与查看所属来源分别表达。
 
-普通回看和人工编辑不启动工作台，也不查询讨论、任务或模型设置。显式展开讨论、未显式收起的线程直达或「创建 AI 讲解」才启动；启动后在当前 Segment 页面内收起保活，保留草稿、待核实提交及审核补充要求。同标签页从片段进入全局设置并返回时保留未发送讨论输入，其他离页后的草稿保存范围沿用既有规则，不承诺刷新后恢复人工编辑草稿。具体路由优先级、专注布局和窄屏切换见[讲解浏览与按需讨论](INFORMATION_ARCHITECTURE.md#讲解浏览人工保存与按需讨论)，依据见[A1 独立回看验收](handovers/archived/text-study/A1_ACCEPTANCE.md)及[专注布局计划](handovers/archived/segment-layout/PLAN.md)。
+普通回看和人工编辑不启动工作台，也不查询讨论、任务或模型设置。显式展开讨论、未显式收起的线程直达或「创建 AI 讲解」才启动；启动后在当前 Segment 页面内收起保活，保留草稿、待核实提交及审核补充要求。同标签页从片段进入全局设置并返回时保留未发送讨论输入，其他离页后的草稿保存范围沿用既有规则，不承诺刷新后恢复人工编辑草稿。具体路由优先级、专注布局和窄屏切换见[讲解浏览与按需讨论](INFORMATION_ARCHITECTURE.md#讲解浏览人工保存与按需讨论)，依据见[A1 独立回看验收](handovers/archived/text-study/ACCEPTANCE.md#a1-独立讲解回看)及[专注布局取舍](handovers/archived/segment-layout/ACCEPTANCE.md#片段专注布局取舍)。
 
 工作台组织学习活动，不拥有学习内容。Analysis 与 Occurrence 关联到 Source 下的 Segment，Occurrence 还关联具体讲解版本与块；关闭工作台、结束讨论或切换页面不改变其归属与存在。
 
@@ -190,7 +190,7 @@ JSON 文档树及教学 payload 的生产用途留待主动学习交互确定，
 
 本阶段接通“导入 EPUB → 阅读原文 → 按需学习／讨论与形成讲解 → 返回原处”，沿用 Source、Segment、Analysis 与编辑审核能力，保留手动片段入口。F5／F6 的 Occurrence 与积累库继续作为后续目标；SRS／ITS、视频／asbplayer 和 MCP 不作为本阶段交付条件。阶段取舍见[原生阅读方向](handovers/archived/epub-reading/DIRECTION.md)，后续顺序及材料对话的准备条件见[阶段入口](handovers/epub-reading/README.md)。
 
-滚动阅读与恢复取舍见[切片 1 验收](handovers/archived/epub-reading/SLICE_1_ACCEPTANCE.md)；章节记忆和跳转链的依据见[章节位置验收](handovers/archived/epub-reading/CHAPTER_MEMORY_ACCEPTANCE.md)及[阅读交互记录](handovers/archived/reader-r1/INTERACTION_POLISH.md)。当前交付与验证限制统一见[实施基线](handovers/MVP_IMPLEMENTATION_BASELINE.md)。
+滚动阅读与恢复取舍见[切片 1 验收](handovers/archived/epub-reading/ACCEPTANCE.md#切片-1-导入与基础阅读)；章节记忆和跳转链的依据见[章节位置验收](handovers/archived/epub-reading/ACCEPTANCE.md#每章停留位置)及[阅读交互记录](handovers/archived/reader-r1/ACCEPTANCE.md#交互收口与工具栏)。当前交付与验证限制统一见[实施基线](handovers/MVP_IMPLEMENTATION_BASELINE.md)。
 
 #### 材料、位置与阅读
 
@@ -230,11 +230,11 @@ JSON 文档树及教学 payload 的生产用途留待主动学习交互确定，
 - 返回原文先验证同章全部范围，再定位第一段；任一范围无法投影时明确定位不完整。等待注音或准备失败时保留定位意图并允许重试，不保存未呈现位置、不提前消费返回点。版本或快照失配保留可见资料的历史文字，Source／Segment 删除仍受不可见门禁约束。
 - 阅读器正文复制保留所选基字原文及换行／空白，排除原书和自动注音，不改变选区或注音显示。段尾译文只属显示内容，不进入原文定位或保存；译文可独立复制，混合选择只提取原文。
 
-原处预览、段尾译文、浮窗停驻、信息顺序、精确出处文案和临时高亮的表现规则集中见[选区与资料往返](INFORMATION_ARCHITECTURE.md#选区与资料往返)。C1／C2 的范围与取舍依据保留在[文本资料计划](handovers/archived/text-study/PLAN.md)、[精确样例](handovers/text-study/C2_EXACT_CASES.md)及[原处预览验收](handovers/archived/text-study/INLINE_PREVIEW_ACCEPTANCE.md)。
+原处预览、段尾译文、浮窗停驻、信息顺序、精确出处文案和临时高亮的表现规则集中见[选区与资料往返](INFORMATION_ARCHITECTURE.md#选区与资料往返)。C1／C2 的范围与取舍依据保留在[文本资料设计](handovers/archived/text-study/ACCEPTANCE.md#切片依赖与范围)、[精确样例](handovers/text-study/C2_EXACT_CASES.md)及[原处预览验收](handovers/archived/text-study/ACCEPTANCE.md#原处预览与页边定位)。
 
 ##### 相邻语境预装
 
-此处集中维护 C2 的默认值与用户行为，句界细则见[精确出处与相邻语境](ARCHITECTURE.md#精确出处与相邻语境)，原始安排与样例见[实施计划](handovers/archived/text-study/PLAN.md#10-c2-阅读选区与资料往返)。自动取文在本地完成，不调用模型；字符预算约束预装长度，不表示 token 或费用预算。
+此处集中维护 C2 的默认值与用户行为，句界细则见[精确出处与相邻语境](ARCHITECTURE.md#精确出处与相邻语境)，历史实施与验证见[实施依据](handovers/archived/text-study/ACCEPTANCE.md#c2-阅读选区与资料往返)。自动取文在本地完成，不调用模型；字符预算约束预装长度，不表示 token 或费用预算。
 
 | 配置 | 初始默认 | 行为 |
 | --- | --- | --- |
@@ -255,7 +255,7 @@ JSON 文档树及教学 payload 的生产用途留待主动学习交互确定，
 
 全量注音来自本地分词，不调用模型。新书完整生成并持久保存全书分词与读音后才可读，准备失败可重试；已有书籍可补算，无需重导，重建失败保留旧结果，完整校验成功才切换。分词重算不改变正文、材料版本、原文引用或阅读位置。
 
-保留原书 ruby，只补充未覆盖且有可靠读音的含汉字范围，纯假名不重复注音；词首／词尾假名可可靠分离时仅标剩余含汉字部分，否则保留边缘或回退整词，词内假名不拆分，重叠或不能安全包装的候选跳过。注音可按原书／全量范围及显示方式选择，首次默认原书与展示，记住用户选择，隐藏／按需查看保留排版空间并提供触屏及键盘入口。分词单位不成为学习实体，人工读音纠错后置；具体显示与控件见[阅读器交互](INFORMATION_ARCHITECTURE.md#阅读器-r11)，依据见[全量注音计划](handovers/archived/full-ruby/PLAN.md)。
+保留原书 ruby，只补充未覆盖且有可靠读音的含汉字范围，纯假名不重复注音；词首／词尾假名可可靠分离时仅标剩余含汉字部分，否则保留边缘或回退整词，词内假名不拆分，重叠或不能安全包装的候选跳过。注音可按原书／全量范围及显示方式选择，首次默认原书与展示，记住用户选择，隐藏／按需查看保留排版空间并提供触屏及键盘入口。分词单位不成为学习实体，人工读音纠错后置；具体显示与控件见[阅读器交互](INFORMATION_ARCHITECTURE.md#阅读器-r11)，依据见[全量注音取舍](handovers/archived/full-ruby/ACCEPTANCE.md#全量注音取舍)。
 
 跨章／不连续目标、额外章名编辑或章名翻译继续后置，不由工程试验、API 草图或占位关闭未决项。
 
@@ -265,7 +265,7 @@ JSON 文档树及教学 payload 的生产用途留待主动学习交互确定，
 
 ### 4.8 阅读翻译与设备朗读
 
-翻译与设备朗读辅助当前阅读，不要求先创建学习片段或获得完整解析。范围与取舍依据见[阅读辅助原方案](handovers/archived/text-study/TRANSLATION_AND_SPEECH_PLAN.md)，后续入口调整见[验收记录](handovers/archived/text-study/TRANSLATION_AND_SPEECH_ACCEPTANCE.md)，独立采用与单版删除接口退出见[退出验收](handovers/archived/reading-practice/PROTECTION_SIMPLIFICATION_ACCEPTANCE.md#自用-api-调整)；交付状态由实施基线维护，待验证与后续接入见[阅读辅助后续安排](handovers/epub-reading/README.md#阅读辅助后续安排)。
+翻译与设备朗读辅助当前阅读，不要求先创建学习片段或获得完整解析。范围与取舍依据见[阅读辅助设计依据](handovers/archived/text-study/TRANSLATION_AND_SPEECH_ACCEPTANCE.md#已确认决定与资源候选)，后续入口调整见[验收记录](handovers/archived/text-study/TRANSLATION_AND_SPEECH_ACCEPTANCE.md)，独立采用与单版删除接口退出见[退出验收](handovers/archived/reading-practice/ACCEPTANCE.md#自用-api-调整)；交付状态由实施基线维护，待验证与后续接入见[阅读辅助后续安排](handovers/epub-reading/README.md#阅读辅助后续安排)。
 
 具体呈现分别见[翻译卡片与历史回看](INFORMATION_ARCHITECTURE.md#翻译卡片与历史回看)、[本章记录与翻译标记](INFORMATION_ARCHITECTURE.md#本章记录与翻译标记)及[朗读条与声音浮层](INFORMATION_ARCHITECTURE.md#朗读条与声音浮层)。
 
@@ -307,7 +307,7 @@ JSON 文档树及教学 payload 的生产用途留待主动学习交互确定，
 
 整组值有效时，出处开关立即保存，数字输入在结束编辑时自动保存；复制使用最后成功保存的配置。同一窗口按提交顺序保存，迟到回执不覆盖后续输入；保存失败保留当前输入并提供重试，收起分组后仍能发现失败。多窗口修改同组偏好时，后一次成功保存生效。复制偏好不阻挡切章、换书、站内离开或关页；已提交请求在站内离开后继续完成，不承诺关页保存或离页后恢复输入。片段草稿的离开保护独立保留。
 
-复制偏好撤销 CAS 与离开拦截、保留串行保存与迟到隔离的取舍及验证见[保护减负验收](handovers/archived/reading-practice/PROTECTION_SIMPLIFICATION_ACCEPTANCE.md#范围与提交)。
+复制偏好撤销 CAS 与离开拦截、保留串行保存与迟到隔离的取舍及验证见[保护减负验收](handovers/archived/reading-practice/ACCEPTANCE.md#范围与提交)。
 
 恢复复制默认值后自动保存；排版、注音与阅读界面分别恢复自身字段。设置未成功读取时，阅读和普通复制仍可用，带上下文复制明确提示并允许重试。
 

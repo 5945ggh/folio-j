@@ -1,6 +1,6 @@
 # AnkiConnect 接口参考
 
-Folio-J 的[阅读器单向导出提案](../../docs/handovers/anki/READER_EXPORT.md)采用 FooSoft/anki-connect 提交 `d9165b4c563ee01ceb3f7c4daaa034eefaabffc6` 作为协议参考。这是可复查的上游版本。用户本机安装的协议和方法由连接时探测、实机验收确认。
+Folio-J 的[阅读器导出与实机验收](../../docs/handovers/anki/READER_EXPORT.md)采用 FooSoft/anki-connect 提交 `d9165b4c563ee01ceb3f7c4daaa034eefaabffc6` 作为协议参考。这是可复查的上游版本。用户本机安装的协议和方法由连接时探测、实机验收确认。
 
 | 要查什么 | 固定版本原文 |
 |---|---|

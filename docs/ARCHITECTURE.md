@@ -61,7 +61,7 @@ flowchart LR
 
 ## 3. 领域模型
 
-当前模型覆盖 Source／Segment、设置与模型验证、讨论与 Analysis，以及材料、阅读位置、使用状态、封面缓存和独立翻译。来源与片段字段见[第一阶段契约](handovers/archived/STAGE_1_SOURCE_SEGMENT.md)，Analysis 执行见第 3.5 节，材料与目录见第 3.1 节，翻译见第 4.8 节。
+当前模型覆盖 Source／Segment、设置与模型验证、讨论与 Analysis，以及材料、阅读位置、使用状态、封面缓存和独立翻译。来源与片段的公开字段见[生成的 OpenAPI](../backend/openapi.json)，Analysis 执行见第 3.5 节，材料与目录见第 3.1 节，翻译见第 4.8 节。
 
 设置按界面分组保存：`PATCH /api/settings` 接收完整的可选 profile 分组和字段可选的 defaults，仅校验、更新明确提交的字段；同次 profile 与 defaults 在一个事务提交，失败不部分写入。省略字段保留存量值，模型及预设身份显式 null 表示清除。既有 PUT 接口保留完整替换契约。验证历史按 Run 中保存的 Provider／登记模型身份及状态过滤后分页，不依赖配置仍然存在；只返回未软删的 verification Run。
 
@@ -69,7 +69,7 @@ Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在�
 
 数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，`0007_media_tool_settings` 新增媒体工具路径设置单例，当前 head 共 37 张业务表。空库顺序执行七份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
 
-迁移与应用读取同一配置的数据库路径，连接始终启用外键。迁移使用显式 `BEGIN IMMEDIATE` 与事务性 DDL，提交前执行全库 `foreign_key_check`；执行或校验失败会回滚 DDL、数据及版本记录。初始基线支持显式完整降级到 base，该操作删除全部应用表，包含自引用历史的降级回归已通过。`just dev`／`just start` 先执行迁移，不自动删库或修改版本标签。需保留日常数据或发布第一版后继续维护增量升级路径；旧开发库边界见[升级与备份](UPGRADING.md#当前迁移基线)，等价性及本机对齐证据见[迁移基线验收](handovers/archived/DATABASE_MIGRATION_ACCEPTANCE.md)。
+迁移与应用读取同一配置的数据库路径，连接始终启用外键。迁移使用显式 `BEGIN IMMEDIATE` 与事务性 DDL，提交前执行全库 `foreign_key_check`；执行或校验失败会回滚 DDL、数据及版本记录。初始基线支持显式完整降级到 base，该操作删除全部应用表，包含自引用历史的降级回归已通过。`just dev`／`just start` 先执行迁移，不自动删库或修改版本标签。需保留日常数据或发布第一版后继续维护增量升级路径；旧开发库边界见[升级与备份](UPGRADING.md#当前迁移基线)，等价性及本机对齐证据见[迁移基线验收](handovers/archived/STORAGE_HISTORY.md#开发期迁移基线)。
 
 ### 本机目录与媒体工具服务
 
@@ -125,7 +125,7 @@ Source、Segment、Material、Analysis 等独立记录使用 ULID 身份；Profi
 
 Occurrence整理行为见[PRD F5](PRD.md#f5-学习条目创建与整理)。存储契约保留pending／learning／reference及独立的软删除编码（待定），不得用dismissed混合忽略与删除。出处引用具体不可变修订，整理或再次调用不能迁移历史引用。创建来源、引用约束及删除保留策略仍须在实现前落实。
 
-预留、不建表的实体：`ReviewItem`、`KnowledgeCluster`、`Lexeme`。`materials` 保存公共材料身份，`epub_materials` 承载原始字节与不可变编译包，`reading_positions` 保存 EPUB 全书阅读位置，资源与逻辑章节在版本包内表达，不为每个逻辑层单建表。发布、删除与恢复约束分别见[导入发布](#导入发布与状态反馈)、[材料删除](#材料删除与来源清理)与[阅读位置](#阅读位置写入与章末恢复)；初次导入切片的设计及验收证据见[历史契约](handovers/archived/epub-reading/SLICE_1_DRAFT.md)与[EPUB 阶段入口](handovers/epub-reading/README.md)。
+预留、不建表的实体：`ReviewItem`、`KnowledgeCluster`、`Lexeme`。`materials` 保存公共材料身份，`epub_materials` 承载原始字节与不可变编译包，`reading_positions` 保存 EPUB 全书阅读位置，资源与逻辑章节在版本包内表达，不为每个逻辑层单建表。发布、删除与恢复约束分别见[导入发布](#导入发布与状态反馈)、[材料删除](#材料删除与来源清理)与[阅读位置](#阅读位置写入与章末恢复)；初次导入切片的设计及验收证据见[历史设计与验证](handovers/archived/epub-reading/ACCEPTANCE.md#切片-1-导入与基础阅读)与[EPUB 阶段入口](handovers/epub-reading/README.md)。
 
 #### EPUB 身份与原文坐标
 
@@ -151,7 +151,7 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 
 编译包的物理编码由 `epub_storage.encode/decode` 集中维护，只采用 `FJEPUB` 和版本字节 `2` 标识的图片池格式。其 zlib JSON 保存资源元数据和正文、空章节 HTML 骨架、章节片段及共享图片池，不含 `resource_html`；无图书籍使用空池，小图书籍也采用同一格式。章节片段中的相同图片 data URI 按原字符串共享，严格整数引用与普通文本片段分开，解码后完整还原章节原字符串，不转码图片、不改正文和位置。编码只进行一次 zlib 压缩。
 
-存储 envelope 解压上限为 128 MiB，为片段结构开销留出有界空间；逻辑 JSON 编码与还原仍各限 64 MiB。解码检查格式版本、整条压缩流、章／part 数量、空骨架及引用类型／范围，先检查骨架逻辑大小，再累计全书 JSON 转义后的片段字节数，重复图片引用在拼接 HTML 前逐次计入预算。v1 图片池包、旧裸 zlib 包、无版本 JSON、未知版本及含冗余 `resource_html` 的 envelope 均拒绝，不设转换或回退。阅读、出处、翻译、片段和统计共用该 interface；章节 HTTP 响应本就不含完整资源 HTML，本次不改变该响应结构，注音资产沿用原格式。开发库重建与历史数据边界见[升级与备份](UPGRADING.md#epub-存储格式与开发库重建)，收益与验证范围见[存储验收](handovers/archived/EPUB_STORAGE_ACCEPTANCE.md)。
+存储 envelope 解压上限为 128 MiB，为片段结构开销留出有界空间；逻辑 JSON 编码与还原仍各限 64 MiB。解码检查格式版本、整条压缩流、章／part 数量、空骨架及引用类型／范围，先检查骨架逻辑大小，再累计全书 JSON 转义后的片段字节数，重复图片引用在拼接 HTML 前逐次计入预算。v1 图片池包、旧裸 zlib 包、无版本 JSON、未知版本及含冗余 `resource_html` 的 envelope 均拒绝，不设转换或回退。阅读、出处、翻译、片段和统计共用该 interface；章节 HTTP 响应本就不含完整资源 HTML，本次不改变该响应结构，注音资产沿用原格式。开发库重建与历史数据边界见[升级与备份](UPGRADING.md#epub-存储格式与开发库重建)，收益与验证范围见[存储验收](handovers/archived/STORAGE_HISTORY.md#epub-编译产物和物理格式)。
 
 #### 时间轴文本存储底座
 
@@ -161,7 +161,7 @@ V1 将 ASS／SRT 主、副字幕编译为视频素材。`timed_text_storage.py` 
 
 媒体工具在工作线程中有界探测本机文件；容器时长与流摘要随绑定保存，独立于字幕时间轴。绑定使用文件长度及首尾各最多 64 KiB 计算抽样指纹；采样及媒体处理前后核对文件身份、大小和修改时间，读取期间发生替换或改写时拒绝发布。重绑与解绑保留素材版本并使自动封面缓存失效。自定义封面优先，其次按需从绑定视频提取静态 JPEG；提取后重新核对文件及绑定身份。视频提取失败显示占位并保留重试，旧的空封面缓存也允许重新提取；成功缓存仍复用。
 
-原生备份先按 revision 区分 `0004`／`0005` 的原表结构与 `0006` 后的模态子表，再分别核验 EPUB 或时间轴文本。外部绑定路径和未来播放缓存不进入文件清单，路径失联不影响字幕资产的备份恢复。实际兼容边界见[升级与备份](UPGRADING.md#当前迁移基线)。
+原生备份先按 revision 区分 `0004`／`0005` 的原表结构与 `0006` 后的模态子表，再分别核验 EPUB 或时间轴文本。媒体绑定路径随数据库保存；路径指向的外部视频文件与未来播放缓存不打包，路径失联不影响字幕资产的备份恢复。实际兼容边界见[升级与备份](UPGRADING.md#当前迁移基线)。
 
 #### 材料删除与来源清理
 
@@ -183,7 +183,7 @@ V1 将 ASS／SRT 主、副字幕编译为视频素材。`timed_text_storage.py` 
 
 阅读位置通过 `PUT /api/materials/{material_id}/reading-position` 使用材料级 `expected_revision` 条件写入，陈旧请求返回 409；版本、章节、part、资源及文字／图片范围不符返回 422，不可见材料返回 404。文字 offset 为资源局部码点，图片以 `image_id` 和 0–1 的局部比例恢复；spine 出现身份由 part 核验，不将图库 ordinal 当作位置身份。字号默认 20、范围 12–40，行距默认 1.8、范围 1–3，排版默认 `horizontal-tb`，另支持 `vertical-rl`，随位置保存。阅读恢复允许在同版本、同章尽力回到附近并明确降级；精确引用仍须严格核对范围与快照。布局和图片尺寸稳定前隔离中间滚动，避免恢复过程覆盖已有位置。
 
-章节记忆由 `chapter_reading_positions` 保存；初始基线直接创建该表，早期从全书位置回填章节记忆的迁移事实见[历史验收](handovers/archived/epub-reading/CHAPTER_MEMORY_ACCEPTANCE.md)。位置 PUT 沿用材料级 CAS，同一事务更新全书最后位置和当前章；GET 材料按章序返回 `chapter_positions`，查询无写入副作用。
+章节记忆由 `chapter_reading_positions` 保存；初始基线直接创建该表，早期从全书位置回填章节记忆的迁移事实见[历史验收](handovers/archived/epub-reading/ACCEPTANCE.md#每章停留位置)。位置 PUT 沿用材料级 CAS，同一事务更新全书最后位置和当前章；GET 材料按章序返回 `chapter_positions`，查询无写入副作用。
 
 位置 JSON 中的 `at_chapter_end` 表示实际内容末端已进入当前稳定视口的可读区域，旧记录缺字段时默认为 false，无须数据库迁移。前端在全部 part 就绪、重排恢复完成后测量并缓存各 frame 非空白正文与图片的末端；排除零尺寸及 `visibility:hidden/collapse` 内容，并取文字／图片与祖先 `overflow:hidden/clip` 裁剪范围的可见交集；忽略作者／阅读器尾部留白和空白 part。滚动采样沿阅读轴比较全章内容末端和 `readingViewport` 的底边／左边（容差 1 CSS px），不要求到达物理滚动极限。一屏完整呈现的短章视为已到章末。锚点优先取包含阅读起始边缘的非空 frame；直接进入超长空白尾部时，从已滚过的非空 frame 获取可恢复锚点。
 
@@ -242,7 +242,7 @@ Reader 暂停时保留 iframe 与正文投影，停用输入、重排与位置�
 
 阅读页入场由现有 `presented` 稳定呈现信号触发，正文视口和 iframe 不做动画位移，保留定位及浮卡坐标。进入阅读器使用普通导航，不捕获加载页快照或延长数据加载；保留会话再次显示时，租期与恢复核验不变。动画及加载提示参数见[阅读外观与工具显隐](INFORMATION_ARCHITECTURE.md#阅读外观与工具显隐)。
 
-原文搜索与图库按不可变编译包派生，不新增领域实体、持久索引或数据库表，不改变原字节、正文、版本及产物摘要。DTO 见 [OpenAPI](../backend/openapi.json)；浏览器兼容与历史成本观测见[阅读器验收](handovers/archived/reader-r1/ACCEPTANCE.md)和[历史 API 记录](handovers/archived/reader-r1/API.md#本机只读查询成本记录)。服务层在线程中执行解压、扫描、HTML 解析与图片解码；当前无派生缓存，每次非空原文搜索／图库请求仍解析有界全书包。每个请求核验 Material、所属 Source 和必填 version_id；缺失／不可见返回 404、查询版本不符返回 409、参数错误返回 422，不改变位置写入的版本／范围错误 422 契约。
+原文搜索与图库按不可变编译包派生，不新增领域实体、持久索引或数据库表，不改变原字节、正文、版本及产物摘要。DTO 见 [OpenAPI](../backend/openapi.json)；浏览器兼容与历史成本观测见[阅读器验收](handovers/archived/reader-r1/ACCEPTANCE.md)和[历史 API 记录](handovers/archived/reader-r1/ACCEPTANCE.md#本机只读查询成本记录)。服务层在线程中执行解压、扫描、HTML 解析与图片解码；当前无派生缓存，每次非空原文搜索／图库请求仍解析有界全书包。每个请求核验 Material、所属 Source 和必填 version_id；缺失／不可见返回 404、查询版本不符返回 409、参数错误返回 422，不改变位置写入的版本／范围错误 422 契约。
 
 `GET /api/materials/{material_id}/search` 的 q 默认空、输入至多 160 码点，服务去两端空白并 NFC；空白查询返回空页且不解压扫描。原文搜索接受重复查询参数 `chapter_ids`，省略时查询全章，重复值去重，未知章返回 422；空集合由前端停止请求并显示空态，不用省略参数表达。搜索与 `GET .../illustrations` 共用 offset 默认 0 且非负、limit 默认 40 且范围 1–100。搜索按章节／part／spine 顺序扫描资源局部正文，排除 rt／rp 与 UI 标题；重复和重叠字面命中均保留。同资源同 spine 的连续 part 可衔接，不跨章、资源或 spine 出现拼接；命中归 start 所在 part，保留资源码点半开范围与前后各至多 40 码点摘录，不能把 start 当作摘录偏移或 UTF-16 索引。分页只保留请求页并统计完整范围，不构造全量命中数组。
 
@@ -328,7 +328,7 @@ TanStack Query key 包含材料／版本／查询／分页，输入法组合期�
 
 `MaterialReader.tsx` 保留文字／图片定位、出处校验、非阅读轴清零、章末补偿和界面反馈。DOM adapter 返回定位结果，`ReaderPresentation` 在布局完成后执行当前导航回执，再更新高亮、标记及阅读进度；普通重排不重复消费回执。导航 module 继续核对 surface、目标内容身份和原点修订，只有实际返回定位成功才消费原点，失败保留并提示重试。文字矩形在增加正文留白前检查原始几何，零尺寸或非有限矩形不冒充定位成功。
 
-正文暂离取消延迟保存并使旧导航回执失效，只保存已成功呈现的位置；保留待呈现目标、尚未消费的物理章首意图、iframe 和资源就绪集合。恢复后重提布局并绑定新回执，期间到达的当前资源仍可用于恢复。主动离页保存旧稳定位置时，不能覆盖尚未呈现的新目标。真正卸载延迟到下一任务释放 Frames；StrictMode 的 effect 重放或重新激活会取消释放，避免清空仍保留的 Document。协调 interface 的测试与浏览器证据见[呈现协调验收](handovers/archived/READER_PRESENTATION_REFACTOR_ACCEPTANCE.md)，原导航深化与注音兼容限制分别见[导航验收](handovers/archived/READER_NAVIGATION_REFACTOR_ACCEPTANCE.md)和[全量注音验收](handovers/archived/full-ruby/ACCEPTANCE.md)。
+正文暂离取消延迟保存并使旧导航回执失效，只保存已成功呈现的位置；保留待呈现目标、尚未消费的物理章首意图、iframe 和资源就绪集合。恢复后重提布局并绑定新回执，期间到达的当前资源仍可用于恢复。主动离页保存旧稳定位置时，不能覆盖尚未呈现的新目标。真正卸载延迟到下一任务释放 Frames；StrictMode 的 effect 重放或重新激活会取消释放，避免清空仍保留的 Document。协调 interface 的测试与浏览器证据见[呈现协调验收](handovers/archived/READER_STATE_HISTORY.md#reader-呈现协调)，原导航深化与注音兼容限制分别见[导航验收](handovers/archived/READER_STATE_HISTORY.md#阅读跳转与临时原点)和[全量注音验收](handovers/archived/full-ruby/ACCEPTANCE.md)。
 
 `return-origin.ts` 的 `JumpReadingSession` 管理连续查阅与继续阅读的边界，阈值集中在 `JUMP_READING_POLICY`。页面将正文 wheel／阅读键／触摸移动及滚动条操作关联到稳定视口采样，横竖排统一为正向阅读轴；每次输入仅允许后续 800ms 内的位移计入，净前进至少一视口且首末移动跨越 5 秒后确认继续阅读。移动间隔超过两分钟重建候选，页面失焦／隐藏、工具开关及几何恢复丢弃未确认信号与旧几何基准。确认不清空原返回点，下一次通过目标校验的导航才替换为当时的稳定位置并重置检测；失败请求保留信号。返回定位成功后消费原点，失败保留原点供重试。
 
@@ -352,7 +352,7 @@ GET `/api/materials/{material_id}/statistics` 接受明确的 version_id 和可�
 
 `StatisticsRuntime` 由每次应用 lifespan 创建，保存冻结结果的 JSON bytes，LRU 默认上限 128 条／8 MiB，计算并发 2、在途含等待任务最多 16；超大单结果返回但不缓存，失败不缓存。请求取消不取消同键共享计算；关闭时排空实际线程再释放数据库。每次读取及完成后使用新短会话核验可见性，缓存不能绕过 Source 删除。缺省代次在请求开始固定，途中切换仍返回原代次身份，下次读取采用新指针。
 
-前端 `catalog/BookStatistics.tsx` 在详情信息后独立加载；查询键包含材料、版本和可选代次，与目录／元信息查询分离。`catalog/statistics-query.ts` 集中详情及词汇页的当前代次观察：页面可见时每 30 秒轮询，重新进入和窗口回焦时更新；准备成功且代次改变后使已有当前统计查询失效。显式代次不轮询，不提供常驻刷新按钮，错误状态可重试。普通信息编辑不使统计失效。加载、失败、无代次与零词次分别显示，错误不继续展示缓存中的旧正文；说明区呈现实际分词配置和规则版本。基础统计证据见[B2 验收](handovers/archived/text-study/B2_ACCEPTANCE.md)，自动更新与词汇的本轮检查见[词汇验收](handovers/archived/reading-practice/VOCABULARY_ACCEPTANCE.md)。
+前端 `catalog/BookStatistics.tsx` 在详情信息后独立加载；查询键包含材料、版本和可选代次，与目录／元信息查询分离。`catalog/statistics-query.ts` 集中详情及词汇页的当前代次观察：页面可见时每 30 秒轮询，重新进入和窗口回焦时更新；准备成功且代次改变后使已有当前统计查询失效。显式代次不轮询，不提供常驻刷新按钮，错误状态可重试。普通信息编辑不使统计失效。加载、失败、无代次与零词次分别显示，错误不继续展示缓存中的旧正文；说明区呈现实际分词配置和规则版本。基础统计证据见[B2 验收](handovers/archived/text-study/ACCEPTANCE.md#b2-文本统计与书籍详情)，自动更新与词汇的本轮检查见[词汇验收](handovers/archived/reading-practice/ACCEPTANCE.md#材料词汇与自动统计)。
 
 材料词汇的纯计算位于 `nlp/vocabulary.py`，格式适配与读取位于 `services/vocabulary.py`，响应包装在 `vocabulary_schemas.py`。词汇与统计共用 `nlp/statistics.py` 的 `counted_tokens`，统一验证资源、正文范围、六项词性以及有效 token 的过滤和词典形回退。先按一级词性过滤 token，再归并；搜索在完整归并组的词典形、表层与读音中做子串匹配，比较时使用 NFKC 并将片假名转换为平假名，支持假名与宽度差异，不处理罗马音。查询回显仍为 NFC，原文、资产与归并键保持原值；命中后保留筛选后的完整频次。
 
@@ -412,7 +412,7 @@ erDiagram
 
 ### 3.4 2B 问答历史基线
 
-[2B 实施契约](handovers/archived/STAGE_2B_ASYNC_QA.md)保留当时的字段、API、状态机及验收。现行输入与历史规则见[上下文管理器](#41-上下文管理器servicescontextpy)，受理事务、幂等及 Run 可见性见[Job 与 Worker](#46-job-与-workerjobs)，工具循环及预算见第 3.5 节。
+[后台问答历史设计](handovers/archived/DISCUSSION_HISTORY.md#后台问答与持久历史)保留受理、停止、恢复的取舍及验证结论；原始字段与 API 快照可从 Git 历史取回。现行输入与历史规则见[上下文管理器](#41-上下文管理器servicescontextpy)，受理事务、幂等及 Run 可见性见[Job 与 Worker](#46-job-与-workerjobs)，工具循环及预算见第 3.5 节。
 
 ### 3.5 2C Analysis 与工具执行实现
 
@@ -428,7 +428,7 @@ erDiagram
 
 消息历史默认保留正向 `after_ordinal` 分页；`direction=backward` 配合可选 `before_ordinal` 从最近消息向前读取，页内始终按 ordinal 升序。助手消息附带 `job_summary`，仅包含成果引用、错误与失败重试输入；页查询投影所需 JSON 字段，不载入完整调用历史。前端首屏取最近50条，再由用户按需加载更早消息。
 
-公开接口包括片段Analysis列表、指定Analysis／Revision读取、删除影响与用户删除，以及Job的具体审核决定。AI生成与Section写入经Job执行及工具审核；用户人工创建与全文修订使用第5节的业务接口，不启动Job或工具审核。实际字段以生成的OpenAPI和版本化工具模板为准；Occurrence尚未实现，见[2C验收记录](handovers/archived/STAGE_2C_ANALYSIS_TOOLS.md)。
+公开接口包括片段Analysis列表、指定Analysis／Revision读取、删除影响与用户删除，以及Job的具体审核决定。AI生成与Section写入经Job执行及工具审核；用户人工创建与全文修订使用第5节的业务接口，不启动Job或工具审核。实际字段以生成的OpenAPI和版本化工具模板为准；Occurrence尚未实现，见[2C验收记录](handovers/archived/DISCUSSION_HISTORY.md#首版-analysis-和成果工具)。
 
 ## 4. 模块设计
 
@@ -460,7 +460,7 @@ erDiagram
 
 同协议历史保留实际reasoning与工具字段。旧版本或协议切换时，无法合法重放的原生消息作为按原顺序保留的历史资料追加，不伪造私有推理或用摘要替代内容。已保存但收尾失败的成果在下一轮以持久事实恢复。渲染后的messages、工具定义和模板版本写入快照及Run；长期依据为[主对话system](../backend/prompts/chat/system_v8.j2)、[本轮输入模板](../backend/prompts/chat/user_v4.j2)、[工具定义](../backend/prompts/chat/tools_v5.json)、[快捷问题](../backend/prompts/chat/explanation_request_v1.j2)及[上下文实现](../backend/src/app/services/context.py)。历史转换与成果恢复另使用`chat/history_material_v1.j2`、`recovered_artifacts_v1.j2`；临时聚合审阅快照不是生产依据。
 
-旧任务执行以已保存的实际messages、tools或prompt为准，不从旧模板文件重新渲染。旧模板保留用于源码与阶段记录对照，`translation/v1.txt` 和 `translation/system_v2.txt` 还由兼容性测试读取以构造旧任务快照；历史引用及保留用途见[旧模板核对记录](handovers/archived/AGENT_CONTEXT_ACCEPTANCE.md#旧模板引用与保留核对)。历史记录中的旧文本仍可随冻结历史回放，文件是否参与当前加载与历史文本是否保留分别判断。
+旧任务执行以已保存的实际messages、tools或prompt为准，不从旧模板文件重新渲染。旧模板保留用于源码与阶段记录对照，`translation/v1.txt` 和 `translation/system_v2.txt` 还由兼容性测试读取以构造旧任务快照；历史引用及保留用途见[旧模板核对记录](handovers/archived/DISCUSSION_HISTORY.md#旧模板引用与保留核对)。历史记录中的旧文本仍可随冻结历史回放，文件是否参与当前加载与历史文本是否保留分别判断。
 
 **持久讲解格式契约**（占位，`[TBD-07]`）：
 
@@ -655,7 +655,7 @@ Reader 通过 TanStack Query 预读已保存配置，读取失败不阻止正文
 
 - C1 中，Segment 可选材料出处与 Material 属于同一活跃 Source，保存版本及有序局部范围、exact 和独立的 spine 出现定位。首版限制同章连续目标；验证后合并同资源／同出现的相邻范围，身份比较不包含 prefix／suffix 或章节。按范围拼接后整体 NFC 生成 Segment 原文，出处与片段创建及原文固定原子完成并可幂等核实。
 - C2 预装语境沿用 Segment 的可编辑前后文字段，不纳入目标范围或出处身份；用户可修改、清空，输入快照继续记录任务受理时的实际内容。前端在不可变章节正文、part 范围及 spine 出现位置上验证目标并建立原句界，再整理两侧副本；不依赖 iframe 显示文字或分词代次，不调用模型。副本按 Unicode White_Space 整理边缘及纯空白行，CRLF 转 LF，内部最多保留一个空行，保留句内空格与非空白字符；合并整理后的整体 NFC 码点数参与近端优先的双预算，只有切开有内容的句／残部才标截断。精确坐标、exact、摘要、已存内容及历史输入不变。预算纯逻辑与注音技术分块分别维护，默认值和用户行为集中见 [PRD「相邻语境预装」](PRD.md#相邻语境预装)；学习偏好通过独立的 `segment_context_settings` 单例、GET／PUT `/api/settings/segment-context` 保存；PUT 携带 expected_revision，冲突为 409，保留草稿。五项配置独立于模型参数，预算为 0–100000 的严格整数，默认值由 PRD 维护。
-- 资料读取及定位解析执行严格版本、范围和快照校验；不以阅读恢复容错替代精确引用，不按同文静默换绑。解析不依赖分词，实际阅读仍经过现有准备门禁。完整接口和验证案例见[实施计划](handovers/archived/text-study/PLAN.md)及[样例矩阵](handovers/text-study/TEST_MATRIX.md)。
+- 资料读取及定位解析执行严格版本、范围和快照校验；不以阅读恢复容错替代精确引用，不按同文静默换绑。解析不依赖分词，实际阅读仍经过现有准备门禁。公开字段见[生成的 OpenAPI](../backend/openapi.json)，固定验证场景见[样例矩阵](handovers/text-study/TEST_MATRIX.md)，历史设计与实施依据见[主题摘要](handovers/archived/text-study/ACCEPTANCE.md#切片依赖与范围)。
 
 C1 出处契约版本为 `1`，组装规则为 `concat-nfc-v1`；最多 64 段、100000 码点快照，识别用 prefix／suffix 各 64 码点，候选最多 20 条。POST 创建带 UUID request_id，响应丢失以完整原请求核实；同键异文 409。GET 出处返回 resolved、none、material_deleted、version_unavailable、snapshot_mismatch 或 invalid_reference；历史目标仍由可见 Segment 保留。校验在写锁外进行，短事务内复查祖先、材料及完整不可变产物身份后提交。
 
@@ -755,7 +755,7 @@ Occurrence创建／整理与积累库、可选提取及SSE事件接口仍是未�
 
 阅读器定位记录原文时，按记录绑定的材料、版本和章核对全部出处范围的资源、spine、摘要与原文快照，从首个范围定位并临时高亮完整出处。记录定位与书内搜索使用同一临时定位高亮生命周期，精确目标稳定呈现约 2.5 秒后进入 260ms 淡出。`NavigationHighlightLifetime` 驱动每帧背景透明度与前景色恢复，完成后清理目标和 CSS Highlight 注册；不依赖伪元素的普通 CSS transition。正文输入提前淡出，新导航、切章或离页立即清理；减少动态效果时跳过淡出。ReaderFrames 保留当前透明度用于重排，旧定时器和动画按代次隔离；重排不续期、不变亮、不复活已清理目标，永久学习／翻译标记不受影响。
 
-C2 将“保存为学习片段”的目标快照、语境预装和草稿编辑协调集中在保存流程中。首次结果按字段编辑状态合并，清空视作修改；更换目标、取消或离页使旧结果失效。默认配置变化不覆盖当前草稿，重新取文须由用户明确发起，并保留已改内容供选择替换；重开或选用已有片段不触发资料覆盖。语境取文失败保留可保存的目标，精确出处校验失败仍阻止创建。详见[切片计划](handovers/archived/text-study/PLAN.md#10-c2-阅读选区与资料往返)。
+C2 将“保存为学习片段”的目标快照、语境预装和草稿编辑协调集中在保存流程中。首次结果按字段编辑状态合并，清空视作修改；更换目标、取消或离页使旧结果失效。默认配置变化不覆盖当前草稿，重新取文须由用户明确发起，并保留已改内容供选择替换；重开或选用已有片段不触发资料覆盖。语境取文失败保留可保存的目标，精确出处校验失败仍阻止创建。详见[C2 设计与验证](handovers/archived/text-study/ACCEPTANCE.md#c2-阅读选区与资料往返)。
 
 片段页采用独立滚动区域，普通入口默认阅读、讨论按需展开；原文与讲解同时参照，讲解列表不自动选择第一份文档。讲解、确切修订和讨论目标通过查询参数定位，指定对象须核对当前Segment归属。返回来处与查看所属Source分开。具体导航与当前/未来边界见[定位与返回](INFORMATION_ARCHITECTURE.md#定位与返回)。
 
@@ -785,7 +785,7 @@ C2 将“保存为学习片段”的目标快照、语境预装和草稿编辑�
 
 当前前端按页面及 `catalog`／`materials`／`chat`／`analysis`／`settings` 模块组织。API 类型在 `api/schema.d.ts` 生成，各模块 `api.ts` 封装调用，TanStack Query 维护查询与 mutation；讨论推进见 `chat/discussion.ts`，阅读位置队列见 `materials/persistence.ts`。后台状态由轮询读取。
 
-默认素材库同步加载，阅读与片段会话宿主、来源、书籍详情与设置页面通过模块顶层 `React.lazy` 按路由加载，公共依赖和样式由 Vite 自动拆分。`ReaderSessionHost` 在阅读、片段及带关联原书返回链的设置路径保持稳定；`SegmentSessionHost` 在片段及以该片段为直接来处的设置路径保持稳定，各自使用独立的 `PageBoundary`。挂载判定沿用 Router 的 `matchRoutes`，设置只保留身份相符的实例；真实 DataRouter 注册页面路由，宿主显式传递冻结的身份与入口 URL。其他页面的错误边界按 pathname 重置，查询参数变化保留组件身份。等待时显示加载状态，代码加载失败提供重新加载入口；现有导航、位置与草稿规则由各页面继续维护。构建和冷加载比较见[路由加载验收](handovers/archived/ROUTE_LOADING_ACCEPTANCE.md)。
+默认素材库同步加载，阅读与片段会话宿主、来源、书籍详情与设置页面通过模块顶层 `React.lazy` 按路由加载，公共依赖和样式由 Vite 自动拆分。`ReaderSessionHost` 在阅读、片段及带关联原书返回链的设置路径保持稳定；`SegmentSessionHost` 在片段及以该片段为直接来处的设置路径保持稳定，各自使用独立的 `PageBoundary`。挂载判定沿用 Router 的 `matchRoutes`，设置只保留身份相符的实例；真实 DataRouter 注册页面路由，宿主显式传递冻结的身份与入口 URL。其他页面的错误边界按 pathname 重置，查询参数变化保留组件身份。等待时显示加载状态，代码加载失败提供重新加载入口；现有导航、位置与草稿规则由各页面继续维护。构建和冷加载比较见[路由加载验收](handovers/archived/READER_PERFORMANCE_HISTORY.md#路由按需加载)。
 
 ## 7. 当前仓库目录
 
@@ -846,7 +846,7 @@ Windows CLI 将标准文本输出流设为 UTF-8，管道与文件重定向沿�
 
 ## 8. 测试策略
 
-当前`just test`运行后端pytest与前端Node.js纯逻辑测试；`just test-browser`通过隔离 Chrome 执行真实组件与布局回归，并纳入`just check`。浏览器测试使用本地 Vite 与模拟 API，不启动模型或访问用户数据库；缺少 Chrome 时明确失败，可用`CHROME_BIN`指定可执行文件。整改方法及验证边界见[测试质量验收](handovers/archived/TEST_QUALITY_ACCEPTANCE.md)。现有覆盖见[`backend/tests/`](../backend/tests/)；下列Occurrence／提取规则是未来实现的验收要求，不能作为当前通过证据。
+当前`just test`运行后端pytest与前端Node.js纯逻辑测试；`just test-browser`通过隔离 Chrome 执行真实组件与布局回归，并纳入`just check`。浏览器测试使用本地 Vite 与模拟 API，不启动模型或访问用户数据库；缺少 Chrome 时明确失败，可用`CHROME_BIN`指定可执行文件。整改方法及验证边界见[测试质量验收](handovers/archived/ENGINEERING_HISTORY.md#测试质量与维护)。现有覆盖见[`backend/tests/`](../backend/tests/)；下列Occurrence／提取规则是未来实现的验收要求，不能作为当前通过证据。
 
 - **规范化器**：单元测试加 hypothesis 性质测试（R1、R2、R3），并覆盖边界用例：没有 h2、代码块中的 `#`、Setext 标题、结尾没有换行、CRLF 换行。
 - **提取校验（未来）**：纯函数测试，覆盖 surface 定位、不连续片段、非法 handle 等情况。
@@ -856,7 +856,7 @@ Windows CLI 将标准文本输出流设为 UTF-8，管道与文件重定向沿�
 - **LLM相关流程**：**测试中禁止发起真实网络请求。** 当前由`conftest.py`自动禁用socket连接，使用假适配器、内存流及`httpx.MockTransport`验证真实协议字段和运行状态。尚无`RECORD=1`录制／回放入口；未来需要真实LLM响应时由人类录制并保存至`tests/cassettes/`，默认测试只回放，缺录制应失败，不在测试中绕过网络禁令。
 - **回归语料（未来）**：`tests/corpus/` 中放 5 到 10 条代表性片段（包括口语缩略、不连续语法、长句），用于检查提取结果的校验通过率。
 - **API**：当前使用`httpx.AsyncClient`与`ASGITransport`，配合临时SQLite数据库及应用lifespan；覆盖接受幂等、并发／停止／删除、审核恢复及空库迁移与 schema 一致性。
-- **前端**：TypeScript类型检查加Node.js测试，覆盖导航、确切成果链接、恢复显示、审核及布局状态；讨论测试使用真实QueryClient和假API，覆盖受理／核实的组合推进、条件清草稿、版本合并、终态通知和重复观察的缓存事件。自动浏览器用例挂载真实素材库和学习片段表单，检查卡宽控制、窄容器布局，以及双侧清空在迟到预填后仍保存为空并保留出处。收起／返回列表及实际阅读等其余交互继续按阶段进行浏览器验证，证据见[阅读导航记录](handovers/archived/READING_NAVIGATION_ACCEPTANCE.md)和[架构重构验收](handovers/archived/ARCHITECTURE_REFACTOR_ACCEPTANCE.md)。离线验收不证明真实模型教学质量或第三方工具兼容性。
+- **前端**：TypeScript类型检查加Node.js测试，覆盖导航、确切成果链接、恢复显示、审核及布局状态；讨论测试使用真实QueryClient和假API，覆盖受理／核实的组合推进、条件清草稿、版本合并、终态通知和重复观察的缓存事件。自动浏览器用例挂载真实素材库和学习片段表单，检查卡宽控制、窄容器布局，以及双侧清空在迟到预填后仍保存为空并保留出处。收起／返回列表及实际阅读等其余交互继续按阶段进行浏览器验证，证据见[阅读导航记录](handovers/archived/READER_STATE_HISTORY.md#片段阅读和资料往返)和[架构重构验收](handovers/archived/DISCUSSION_HISTORY.md#编辑一致性和讨论状态)。离线验收不证明真实模型教学质量或第三方工具兼容性。
 
 ## 9. 演进预留
 

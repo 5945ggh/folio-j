@@ -1,6 +1,6 @@
 # 文本与资料调整验收样例
 
-2026-10-20，S0 固定验收输入与预期。规则见 [PRD](../../PRD.md)、[架构](../../ARCHITECTURE.md)；切片和范围见[计划](../archived/text-study/PLAN.md)。这些是测试要求，不表示已通过；各切片实际结果见对应验收记录；后续回归继续保留统计、预算与出处固定样例，执行顺序见[阶段入口](../epub-reading/README.md#下一阶段接力顺序)。
+2026-10-20，S0 固定验收输入与预期。规则见 [PRD](../../PRD.md)、[架构](../../ARCHITECTURE.md)；切片和范围见[计划](../archived/text-study/ACCEPTANCE.md#切片依赖与范围)。这些是测试要求，不表示已通过；各切片的历史结果见主题验证摘要；后续回归继续保留统计、预算与出处固定样例，执行顺序见[阶段入口](../epub-reading/README.md#下一阶段接力顺序)。
 
 ## B1 行为基线
 
@@ -10,7 +10,7 @@
 | 同 resource_id 在 spine 重复两次 | B1 保留两次输出；完整结果与章节投影的既有语义明确 |
 | `㍿` | 正跨度与零跨度记录均保留，表层与原始码点可核对 |
 | 分块边界及超字节预算 | 资源正文可重建、偏移不漂移，不把 chunk 当句子统计 |
-| 首次导入、重建失败、相同结果重建、迟到完成、Material／Source 删除 | 既有发布原子性、代次复用、旧结果保留与删除门禁保持；独立删材料默认保留学习积累，可选清理的精确关联范围与回滚见[本轮验收](../reading-practice/BOOK_DELETE_LEARNING_ACCEPTANCE.md)，重导身份不复活旧请求 |
+| 首次导入、重建失败、相同结果重建、迟到完成、Material／Source 删除 | 既有发布原子性、代次复用、旧结果保留与删除门禁保持；独立删材料默认保留学习积累，可选清理的精确关联范围与回滚见[本轮验收](../reading-practice/PROTECTION_EVIDENCE.md#删书与学习积累)，重导身份不复活旧请求 |
 
 ## B2 可手工核算的统计
 
@@ -43,11 +43,11 @@
 | C1 | 同章连续多范围、相邻范围拆分归一、重复 spine、乱序重叠／跨章拒绝、NFC 组装、跨 Source 拒绝、删除竞争；默认材料删除保留片段与历史出处，可选清理按 PRD F2 删除关联片段，重导不换绑 |
 | C2 | 单 iframe 跨 DOM 选择、原书 ruby／全量注音、非 BMP／跨节点 NFC、重排、迟到 frame、准备失败后保留目标、多范围全部高亮 |
 
-浏览器多范围回读由 API fixture 预置同章出处，不能用原生跨 iframe 拖选假设代替。验收证据记录测试库、样例来源、实际命令、页面观察及限制。
+浏览器多范围回读由 API fixture 预置同章出处，不能用原生跨 iframe 拖选假设代替。验证结论注明样例来源、方法、页面观察及限制；普通执行结果写入提交说明。
 
 ## C2 自动预装语境固定验收场景
 
-C1／C2 的固定验收场景；原实施结果见 [C2 验收](../archived/text-study/C2_ACCEPTANCE.md)，后续调整见[阅读体验记录](../archived/text-study/READING_EXPERIENCE_ACCEPTANCE.md)与[保存表单验收](../archived/text-study/SEGMENT_SAVE_FORM_ACCEPTANCE.md)。产品规则以 [选区与学习资料](../../PRD.md#选区与持久学习资料)及[相邻语境预装](../../PRD.md#相邻语境预装)为准；这里固定输入与观察项。未另说明时，自动预装开启，前／后各至多 3 句、200 Unicode 码点；`【】` 仅标记目标选区，不属于正文。
+C1／C2 的固定验收场景；原实施结果见 [C2 验收](../archived/text-study/ACCEPTANCE.md#c2-阅读选区与资料往返)，后续调整见[阅读体验记录](../archived/text-study/ACCEPTANCE.md#阅读标记语境与保存表单)与[保存表单验收](../archived/text-study/ACCEPTANCE.md#阅读标记语境与保存表单)。产品规则以 [选区与学习资料](../../PRD.md#选区与持久学习资料)及[相邻语境预装](../../PRD.md#相邻语境预装)为准；这里固定输入与观察项。未另说明时，自动预装开启，前／后各至多 3 句、200 Unicode 码点；`【】` 仅标记目标选区，不属于正文。
 
 | 编号 | 固定输入／操作 | 应证明的结果 |
 | --- | --- | --- |
@@ -87,4 +87,4 @@ C1／C2 的固定验收场景；原实施结果见 [C2 验收](../archived/text-
 | 普通、重复 spine、跨 part 与 NFC 的兼容 display 字段 | 服务端兼容字段保留固定比例样例：总长 10 起点 0／3→0%／30%，总长 3 起点 1→33%；长 10 资源重复两次，第二次起点 3→65%。跨 part 只取第一段起点；跨 NFC 组合边界省略百分比。界面使用结构化材料名与章名，不展示该百分比 |
 | 改名、删除、错误版本与快照失配 | 兼容 display 读取当前可靠名称，全部验证成功才附章位置，否则只保留可靠材料名和原状态，不补造 0%；界面按结构化字段显示，source_ref 不变且显示为出处补充／出处说明 |
 
-本轮证据见[阅读体验记录](../archived/text-study/READING_EXPERIENCE_ACCEPTANCE.md)；[原阅读标记验收](../archived/text-study/READER_MARKS_ACCEPTANCE.md)保留当时行为、数字与限制。
+本轮证据见[阅读体验记录](../archived/text-study/ACCEPTANCE.md#阅读标记语境与保存表单)；[原阅读标记验收](../archived/text-study/ACCEPTANCE.md#阅读标记语境与保存表单)保留当时行为、数字与限制。

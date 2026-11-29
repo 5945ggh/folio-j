@@ -1,6 +1,6 @@
 # Windows 实验性支持验收
 
-本清单供 Windows 11 x64、PowerShell、Chrome 与 Edge 实机验收使用。当前交付与验证范围见[实施基线](MVP_IMPLEMENTATION_BASELINE.md)，既有结果见[源码 CI](archived/WINDOWS_CI_ACCEPTANCE.md)、[冻结包验收](archived/WINDOWS_FROZEN_ACCEPTANCE.md)和[数据位置验收](archived/DATA_LOCATION_ACCEPTANCE.md)。测试按本机单用户使用，文件沿用所在目录的继承权限，不设置 Windows ACL，也不提供系统用户之间的隔离保证。
+本清单供 Windows 11 x64、PowerShell、Chrome 与 Edge 实机验收使用。当前交付与验证范围见[实施基线](MVP_IMPLEMENTATION_BASELINE.md)，既有结果见[源码 CI](archived/ENGINEERING_HISTORY.md#windows-源码与进程生命周期)、[冻结包验收](archived/ENGINEERING_HISTORY.md#windows-冻结包)和[数据位置验收](archived/ENGINEERING_HISTORY.md#数据位置与启动恢复)。测试按本机单用户使用，文件沿用所在目录的继承权限，不设置 Windows ACL，也不提供系统用户之间的隔离保证。
 
 操作说明见[使用指南](../USAGE.md)，备份结构及升级步骤见[升级与备份](../UPGRADING.md)。本清单只使用独立测试资料和数据目录。核心项目无需模型、密钥或真实网络模型调用。
 

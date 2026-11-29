@@ -43,11 +43,11 @@ EPUB 编译使用标准库 ZIP／XML／HTML 处理与 Pydantic 定义产物，�
 
 搜索与图库从编译包派生，暂不引入持久检索索引；接口与并发机制见[阅读器只读派生查询](ARCHITECTURE.md#312-阅读器-r11-呈现与只读派生查询)。
 
-## 2. 前端
-
 V0-A 多模态存储与文本 seam 沿用 SQLAlchemy、Alembic、Pydantic 和标准库 zlib，不新增依赖；V0-B 使用标准库 `pathlib`／`os.scandir` 与线程化 `subprocess.Popen` 实现本机目录与媒体工具探测，不新增依赖；FFmpeg／FFprobe 为用户安装的外部可执行文件。V1 引入 `pysubs2==1.8.0` 解析字幕格式。该版本使用 MIT 许可，兼容项目的 Python 3.11，没有运行期传递依赖。项目自行清洗台词、归一化文本和分配双语轨道，避免通用纯文本转换丢失换行、绘图混排及日语短句。
 
 文本分析与书籍统计沿用 Sudachi、Pydantic、SQLite、asyncio 和前端 SVG，不新增依赖或外部服务；计算、缓存及并发契约见[文本分析与统计](ARCHITECTURE.md#314-文本分析与统计契约)。
+
+## 2. 前端
 
 | 用途 | 选择 | 说明 |
 |---|---|---|
@@ -91,7 +91,7 @@ Reader 使用无脚本同源 iframe 和 CSP／sandbox 隔离作者样式，搜�
 2. **需要窗口外壳时：** 使用 pywebview 包一层，改动很小。
 3. **如需独立桌面安装包：** 可评估 Tauri，将后端作为 sidecar（PyInstaller 打包；若届时后端已用其他语言重写，则直接集成）。
 
-另有 PyInstaller **实验目录包**：预构建前端，随包携带 Python、后端生产依赖和当前 Core 分词词典，仍由本机服务托管页面，使用系统浏览器。PyInstaller 只属于可选 `packaging` 依赖组，不进入运行依赖。按目标平台原生构建；Windows 产物为 ZIP，其他平台为保留符号链接与执行权限的 tar.gz。构建环境独立于开发环境，Windows PowerShell 无需 just；正式源码 ZIP 的流程保持不变。目录包的构建、使用与验证范围见[开发指南](DEVELOPMENT.md#实验目录包)和[试做记录](handovers/archived/PYINSTALLER_ACCEPTANCE.md)。
+另有 PyInstaller **实验目录包**：预构建前端，随包携带 Python、后端生产依赖和当前 Core 分词词典，仍由本机服务托管页面，使用系统浏览器。PyInstaller 只属于可选 `packaging` 依赖组，不进入运行依赖。按目标平台原生构建；Windows 产物为 ZIP，其他平台为保留符号链接与执行权限的 tar.gz。构建环境独立于开发环境，Windows PowerShell 无需 just；正式源码 ZIP 的流程保持不变。目录包的构建、使用与验证范围见[开发指南](DEVELOPMENT.md#实验目录包)和[试做记录](handovers/archived/ENGINEERING_HISTORY.md#冻结包试做)。
 
 Windows 实验性支持面向 Windows 11 x64、PowerShell 和 Chrome／Edge，可从源码运行或原生构建实验目录包。平台文件操作使用标准库 `fcntl`／`msvcrt`、Windows 启动子树使用 `ctypes` 调用 Job Object，不增加运行依赖。Windows 的数据、凭据及备份目录继承父目录权限，创建时使用系统默认权限。POSIX 私有目录与文件继续使用 0700／0600。Windows 词典索引在同一目录内重命名发布，不依赖卷支持硬链接；Windows CI 与实机验证状态见[验收记录](handovers/WINDOWS_ACCEPTANCE.md)。
 
