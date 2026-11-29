@@ -44,7 +44,7 @@ uv run --project backend --no-dev python scripts/run.py start
 
 </details>
 
-启动后会自动打开系统浏览器（默认地址为 [http://127.0.0.1:8010](http://127.0.0.1:8010)）。首次启动时，按页面提示选择数据存放位置（Windows 默认为 `%LOCALAPPDATA%\Folio-J\Data`，macOS 和 Linux 默认为 `~/Folio-J-Data`）即可进入应用。在终端按 `Ctrl-C` 可停止服务。
+启动后会自动打开系统浏览器（默认地址为 [http://127.0.0.1:8010](http://127.0.0.1:8010)）。首次使用可直接点「开始使用」，或先更改保存位置。已有学习数据可从「打开已有学习库…」选取。在终端按 `Ctrl-C` 可停止服务。
 
 进入应用后，在「素材库」点「导入书籍」，选择可重排 EPUB，再选择已有来源或新建来源，点「导入」。准备完成后点封面，划选句子保存为学习片段，试试手写讲解或翻译。首次试用可从发行页下载示例 EPUB。[发行页](https://github.com/5945ggh/folio-j/releases)
 

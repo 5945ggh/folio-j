@@ -17,7 +17,7 @@ beta.1 至 beta.3 的正式附件与各版实际验收范围统一见[发布记�
 | Anki 单向导出 | 已实现离线配置、类型与字段核验、附件和单次发送，阅读器接入制卡浮窗、设置与连接探测。词义回忆 v2 分开保存词汇释义与可选例句释义，现存个人配置可继续指定 v1。2026-11-24 后端 v1 与本机插件的 v6 兼容端点已在临时集合中完成实机读写；尚缺从阅读器发送到真实卡面与媒体播放的完整实机验收记录 | [使用步骤](../USAGE.md#在阅读器中制作-anki-卡片)、[后端阶段验收](anki/BACKEND_ACCEPTANCE.md)、[架构契约](../ARCHITECTURE.md#anki-单向导出接口)、[后续验收](anki/READER_EXPORT.md#后续实机验收) |
 | 视频素材 V1 | 已合入本地主线（`a9c8a287` 及后续 6 项审查修复）：双语字幕预览与导入、首代分词、本机绑定、封面重试及素材管理与删除闭环已完成，真实 MKV／ASS 流程已验证；播放与媒体切片留待后续 | [V1 验收](video-modality/V1_ACCEPTANCE.md)、[审查修复复验](video-modality/V1_ACCEPTANCE.md#review-fixes-20261129) |
 | 本机目录与媒体工具 | 从 `5d076b12` 切出的 `codex/native-file-picker` 将启动页与主应用接入系统选择窗口，保留手动输入和视频双向配对，设置提供 FFmpeg／FFprobe 路径、版本与编码器能力探测；视频导入与绑定见 V1，播放与媒体切片留待后续 | [原生选择验收](video-modality/NATIVE_PICKER_ACCEPTANCE.md)、[V0-B 验收](video-modality/V0B_ACCEPTANCE.md)、[设置契约](../PRD.md#本机目录与媒体工具) |
-| 本地运行与发行 | 源码启动、备份恢复及数据位置选择已实现；跨程序更新记住学习库，记忆写入失败不阻断本次使用，损坏或失效位置进入恢复。PyInstaller 目录包仍为实验，不替代正式源码 ZIP；没有自动全盘扫描或搬迁 | [使用指南](../USAGE.md)、[升级与备份](../UPGRADING.md)、[源码包验收](BETA_2_RELEASE_ACCEPTANCE.md)、[目录包试做](archived/PYINSTALLER_ACCEPTANCE.md)、[数据位置验收](archived/DATA_LOCATION_ACCEPTANCE.md) |
+| 本地运行与发行 | 源码启动、备份恢复及数据位置选择已实现；首次启动预填默认目录并提供「开始使用」，已有学习库从次要入口打开。跨程序更新记住学习库，记忆写入失败不阻断本次使用，损坏或失效位置进入恢复。PyInstaller 目录包仍为实验，不替代正式源码 ZIP；没有自动全盘扫描或搬迁 | [使用指南](../USAGE.md#应用配置)、[升级与备份](../UPGRADING.md)、[源码包验收](BETA_2_RELEASE_ACCEPTANCE.md)、[目录包试做](archived/PYINSTALLER_ACCEPTANCE.md)、[数据位置验收](archived/DATA_LOCATION_ACCEPTANCE.md) |
 | Windows 支持 | 实验性支持 PowerShell 源码运行与原生冻结包。已有源码 CI 和特定提交的冻结包构建、原目录及 ZIP 冒烟证据，本地主线已调整 Windows 默认目录、目录权限、首次建库发布及启动阶段反馈，Windows 11 解压 EXE 后的浏览器选库、权限与恢复仍待复验 | [当前清单](WINDOWS_ACCEPTANCE.md)、[源码 CI](archived/WINDOWS_CI_ACCEPTANCE.md)、[冻结包验收](archived/WINDOWS_FROZEN_ACCEPTANCE.md) |
 | 来源、素材库与书籍管理 | Source／Segment 手动录入、语境与编辑；跨来源书籍目录及来源概览、素材、片段、讲解视图；书籍导入反馈、封面与元信息编辑、阅读状态和最近打开已实现。移动书籍和替换 EPUB 尚未开放 | [来源空间验收](archived/sources-s2/ACCEPTANCE.md)、[书籍管理验收](archived/book-management/ACCEPTANCE.md)、[导入反馈](archived/EPUB_IMPORT_FEEDBACK_ACCEPTANCE.md) |
 | EPUB 阅读与恢复 | 托管原书及不可变编译包，支持目录、连续图文、横竖排、章节位置、相邻切章、跳转返回和图片查看。阅读会话往返保留正文与 iframe，返回重新核验；位置写入、重排与迟到响应隔离已覆盖 | [阅读器验收](archived/reader-r1/ACCEPTANCE.md)、[交互复核](archived/reader-r1/INTERACTION_POLISH.md)、[章节位置](archived/epub-reading/CHAPTER_MEMORY_ACCEPTANCE.md)、[呈现协调](archived/READER_PRESENTATION_REFACTOR_ACCEPTANCE.md)、[章末裁剪](archived/reading-practice/READER_SCROLLBAR_ACCEPTANCE.md) |
@@ -35,6 +35,7 @@ beta.1 至 beta.3 的正式附件与各版实际验收范围统一见[发布记�
 
 ### 验证限制
 
+- **启动欢迎页**：基于 `4482d057` 的欢迎页改版，浏览器与系统选择框联动验收延后，与后续前端改动一并进行。 [启动页回归](../../frontend/browser-tests/startup-page.ts)
 - **内容与格式**：支持普通可重排 EPUB；兼容的固定图片 spine 页仅保留图像，不恢复固定几何；封面缓存限有界静态 PNG／JPEG。具体边界见[EPUB 编译与存储格式](../ARCHITECTURE.md#epub-编译与存储格式)及[目录与材料使用状态中的封面规则](../ARCHITECTURE.md#311-目录与材料使用状态)。
 - **用户使用与设备**：书籍管理、可选清理学习积累和来源空间仍待用户使用验收；阅读页入场手感待试。Windows 实机、普通权限下数据目录访问与最新位置恢复流程见[Windows 清单](WINDOWS_ACCEPTANCE.md)。实体触屏、Safari／Firefox、浏览器扩展及系统剪贴板的已测范围见[阅读器限制](archived/reader-r1/ACCEPTANCE.md#明确未验证与限制)和[图片查看器验收](archived/epub-reading/IMAGE_VIEWER_PERFORMANCE_ACCEPTANCE.md#提交前-cr-修复2026-10-27)。早期 Yomitan 试读结果不代表后续阅读器已完整验证。
 - **真实内容与模型**：新增活用说明的真实词典试读、原地模型配置的真实接入、讨论回复节奏、真实翻译质量及资源预算、设备声音仍需按[EPUB 后续安排](epub-reading/README.md#阅读辅助后续安排)和原验收补测。Chrome 语速调整目前仅确认参数传递，用户听感未变化的根因与实际效果仍未确认，见[调查记录](archived/text-study/SEGMENT_UI_ACCEPTANCE.md#chrome-语速问题调查)。

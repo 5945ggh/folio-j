@@ -168,7 +168,7 @@ async def test_first_visit_is_read_only_and_selection_starts_same_server(
         return {"page": "main"}
 
     def migrate(path: Path, require_existing: bool) -> None:
-        assert path == tmp_path / "chosen/app.db"
+        assert path == tmp_path / "default/app.db"
         assert not require_existing
         events.append("migrate")
 
@@ -184,15 +184,17 @@ async def test_first_visit_is_read_only_and_selection_starts_same_server(
         transport=httpx.ASGITransport(app=bootstrap), base_url="http://127.0.0.1:8010"
     ) as client:
         page = await client.get("/")
-        assert "选择数据目录" in page.text
+        assert "开始使用" in page.text
         assert "__FOLIO_STARTUP_NONCE__" not in page.text
         assert "no-store" in page.headers["cache-control"]
         assert (await client.get("/api/health")).status_code == 503
         assert not (tmp_path / "default").exists()
         assert events == []
+        state = (await client.get("/_startup/state")).json()
+        assert state["default_directory"] == str(tmp_path / "default")
         response = await client.post(
             "/_startup/select",
-            json={"directory": str(tmp_path / "chosen"), "mode": "new"},
+            json={"directory": state["default_directory"], "mode": "new"},
             headers={"Origin": "http://127.0.0.1:8010", "X-Folio-Startup-Token": service.token},
         )
         assert response.status_code == 200

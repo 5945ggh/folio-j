@@ -5,15 +5,66 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Folio-J · 数据目录</title>
 <style nonce="__FOLIO_STARTUP_NONCE__">
-:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#252525;background:#f5f5f4;color-scheme:light}*{box-sizing:border-box}body{margin:0;padding:60px 24px}main{max-width:680px;margin:0 auto;background:#fff;border:1px solid #e4e4e7;border-radius:18px;padding:38px}header{font-size:13px;color:#6b7280;letter-spacing:.08em}h1{font-size:26px;font-weight:600;margin:20px 0 12px}p{line-height:1.7;margin:10px 0;color:#616161}.location{display:block;word-break:break-all;margin-top:6px;font-family:ui-monospace,monospace;color:#252525}.notice{padding:14px 16px;border-radius:9px;background:#fff5f3;color:#a33120;margin:20px 0;white-space:pre-wrap;overflow-wrap:anywhere}.warning{background:#fff8e5;color:#7b5900}label{display:block;font-size:14px;margin:24px 0 8px}input{width:100%;padding:12px;border:1px solid #d4d4d8;border-radius:8px;font:inherit;font-size:14px}button{border:1px solid #d4d4d8;border-radius:8px;background:#fff;color:#252525;padding:11px 16px;font:inherit;font-size:14px;cursor:pointer}button.primary{background:#252525;border-color:#252525;color:white}button:hover{filter:brightness(.94)}button:focus-visible,input:focus-visible{outline:2px solid #3b82f6;outline-offset:3px}button:disabled,input:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.small{font-size:13px}hr{border:0;border-top:1px solid #eee;margin:28px 0}.status{min-height:24px;margin-top:15px} [hidden]{display:none!important}@media(max-width:540px){body{padding:24px 12px}main{padding:26px 22px}.actions button{width:100%}}
-#pick-wait{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+:root {
+ color-scheme:light; font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+ color:#161616; background:#fff; --muted:#626262; --line:#d6d6d6; --link:#175ec5;
+}
+* { box-sizing:border-box }
+body { margin:0 }
+[hidden] { display:none!important }
+.brand { display:flex; align-items:center; gap:10px; padding:clamp(20px,2.5vw,36px); font-size:clamp(20px,2vw,30px); font-weight:650 }
+.brand svg { width:1.5em; height:auto }
+main { width:min(45rem,max(32rem,47vw),calc(100% - 40px)); margin:clamp(28px,5vh,56px) auto 48px }
+h1 { margin:0; font-size:clamp(1.875rem,3vw,2.75rem); font-weight:650; line-height:1.2; letter-spacing:-.025em }
+p { margin:10px 0; line-height:1.6; color:var(--muted) }
+#intro { margin-top:clamp(12px,2vh,20px); font-size:clamp(1rem,1.6vw,1.5rem) }
+#selection { margin-top:clamp(32px,8vh,72px) }
+label { display:block; margin:0 0 14px; font-size:clamp(1rem,1.6vw,1.5rem); font-weight:600 }
+.path-row { display:flex; align-items:center; gap:12px; min-height:clamp(54px,5.5vw,84px); padding:0 clamp(12px,1.5vw,24px); border:1px solid var(--line); border-radius:12px }
+.folder { flex:none; width:22px; height:22px; color:var(--muted) }
+.path-row,.submit-actions,#secondary { font-size:clamp(1rem,1.65vw,1.5rem) }
+input { flex:1; min-width:0; min-height:44px; padding:6px 2px; border:0; background:transparent; color:inherit; font:inherit }
+input:focus-visible { outline:0 }
+.path-row:focus-within { outline:2px solid var(--link); outline-offset:2px }
+button { padding:10px 16px; border:1px solid var(--line); border-radius:8px; background:white; color:inherit; font:inherit; cursor:pointer }
+button:focus-visible { outline:2px solid var(--link); outline-offset:3px }
+button:disabled,input:disabled { opacity:.55; cursor:default }
+button.primary { background:#141414; border-color:#141414; color:white }
+button.primary:not(:disabled):hover { background:#343434 }
+button.link { border:0; color:var(--link); background:transparent }
+button.link:not(:disabled):hover { text-decoration:underline }
+.path-row button { flex:none; padding-inline:6px }
+.actions,#pick-wait { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px }
+#selection:not([data-view="recovery"]) .submit-actions button {
+ width:100%; min-height:clamp(48px,4.6vw,68px); margin-top:6px; border-radius:999px; font-weight:600;
+}
+#start-arrow { margin-inline-start:.3em }
+#secondary { margin-top:clamp(18px,3vh,30px); text-align:center }
+.location { display:block; margin-top:6px; overflow-wrap:anywhere; font-family:ui-monospace,monospace; color:#252525 }
+.notice { padding:14px 16px; margin:20px 0; border-radius:9px; background:#fff5f3; color:#a33120; white-space:pre-wrap; overflow-wrap:anywhere }
+.warning { background:#fff8e5; color:#7b5900 }
+.small { font-size:.875rem }
+hr { border:0; border-top:1px solid var(--line); margin:28px 0 }
+@media(max-width:440px) {
+ .path-row { gap:8px }
+ #selection[data-view="recovery"] .actions button { width:100% }
+}
 </style>
 </head>
 <body>
+<header class="brand">
+<svg viewBox="0 0 48 40" fill="none" aria-hidden="true" focusable="false">
+ <rect x="2" y="14" width="7" height="24" rx="1.8" fill="#7298B8"/>
+ <rect x="11" y="6" width="7" height="32" rx="1.8" fill="#DCAE4F"/>
+ <rect x="20" y="14" width="7" height="24" rx="1.8" fill="#C97965"/>
+ <rect x="29" y="10" width="6" height="28" rx="1.8" fill="#91A68C"/>
+ <rect x="40" y="15" width="6" height="23" rx="1.8" transform="rotate(-12 43 38)" fill="#314E70"/>
+</svg>
+<span>Folio-J</span>
+</header>
 <main>
-<header>FOLIO-J</header>
-<h1 id="title">选择数据目录</h1>
-<p id="intro">学习内容、设置和 API 密钥将保存在所选数据目录。启动成功后，应用会尝试记住这个位置。</p>
+<h1 id="title">欢迎使用 Folio-J</h1>
+<p id="intro">学习内容和设置会保存在这台电脑上。</p>
 <div id="error" class="notice" role="alert" hidden></div>
 <div id="warning" class="notice warning" hidden></div>
 <div id="progress" hidden>
@@ -25,24 +76,33 @@
 <button id="enter" class="primary" type="button">进入学习界面</button>
 </div>
 <div id="selection" hidden>
+<div id="recovery" data-views="recovery" hidden>
 <p id="configured" class="small" hidden>原来配置的数据库文件<span id="configured-path" class="location"></span></p>
 <div id="current-candidate" hidden><p class="small">本次选择的数据库文件<span id="retry-current-path" class="location"></span></p><button id="retry-current" class="primary" type="button">重试当前选择</button></div>
 <p id="selected" class="small" hidden>当前尝试打开的数据库文件<span id="selected-path" class="location"></span></p>
 <p class="small">默认数据目录<span id="default-path" class="location"></span></p>
 <div class="actions"><button id="retry" class="primary" type="button" hidden>重试原配置位置</button><button id="default" class="primary" type="button" disabled>使用默认位置</button></div>
 <hr>
-<label for="directory">其他数据目录或数据库文件</label>
-<input id="directory" type="text" autocomplete="off" spellcheck="false" placeholder="粘贴数据目录或数据库文件的完整路径">
-<div class="actions">
-<button id="pick-directory" type="button">选择目录…</button>
-<button id="pick-file" type="button">选择数据库文件…</button>
 </div>
+<form id="location-form">
+<label id="path-label" for="directory">保存位置</label>
+<div class="path-row">
+<svg class="folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v2M3 8h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/></svg>
+<input id="directory" type="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="粘贴目录的完整路径">
+<button id="pick-directory" class="link" type="button">更改…</button>
+</div>
+<div id="file-choice" data-views="existing recovery" class="actions" hidden><button id="pick-file" type="button">选择数据库文件…</button></div>
 <div id="pick-wait" hidden><p role="status">请在系统窗口中选择…，如未弹出可切换窗口查看</p><button id="pick-cancel" type="button">取消</button></div>
 <p id="pick-error" class="notice small" role="alert" hidden></p>
-<p class="small">创建新数据时，请填写数据目录。打开已有数据时，可填写数据库文件的完整路径，或填写包含 app.db 的目录。</p>
-<div class="actions">
-<button id="new" type="button">在此创建新数据</button>
-<button id="existing" type="button">打开已有数据</button>
+<p id="recovery-hint" data-views="recovery" class="small" hidden>创建新数据时，请填写数据目录。打开已有数据时，可填写数据库文件的完整路径，或填写包含 app.db 的目录。</p>
+<div class="actions submit-actions">
+<button id="new" data-views="welcome recovery" class="primary" type="submit"><span id="new-label">开始使用</span> <span id="start-arrow" aria-hidden="true">→</span></button>
+<button id="existing" data-views="existing recovery" type="button" hidden>打开学习库</button>
+</div>
+</form>
+<div id="secondary" data-views="welcome existing">
+<button id="show-existing" data-views="welcome" class="link" type="button">打开已有学习库…</button>
+<button id="back" data-views="existing" class="link" type="button" hidden>返回</button>
 </div>
 </div>
 <button id="reload-state" type="button" hidden>重新加载启动状态</button>
@@ -54,6 +114,8 @@ const stateTimeout=4000;
 const submitTimeout=10000;
 const pollInterval=800;
 let defaultDirectory="";
+let view;
+const drafts={welcome:undefined,existing:""};
 let stateLoaded=false;
 let submitting=false;
 let serverBusy=false;
@@ -65,6 +127,9 @@ function updateControls(){
  const disabled=!stateLoaded||submitting||serverBusy;
  el("selection").querySelectorAll("button,input").forEach(control=>control.disabled=disabled);
  el("default").disabled=disabled||!defaultDirectory;
+ const empty=!el("directory").value.trim();
+ el("new").disabled=disabled||(view==="welcome"&&empty);
+ el("existing").disabled=disabled||(view==="existing"&&empty);
  for(const id of ["pick-file","pick-directory"])el(id).disabled=disabled||!!pickerRequest;
 }
 function showProgress(stage){
@@ -86,6 +151,45 @@ function showProgress(stage){
 function showError(message){
  el("error").hidden=false;
  el("error").textContent=message;
+}
+function setView(next){
+ const field=el("directory");
+ if(view!==next){
+  cancelPicker();
+  if(view==="welcome"||view==="existing")drafts[view]=field.value;
+  if(next==="welcome")field.value=drafts.welcome??defaultDirectory;
+  if(next==="existing")field.value=drafts.existing;
+  view=next;
+ }
+ const welcome=view==="welcome";
+ const recovery=view==="recovery";
+ el("selection").dataset.view=view;
+ for(const part of el("selection").querySelectorAll("[data-views]")){
+  part.hidden=!part.dataset.views.split(" ").includes(view);
+ }
+ el("new-label").textContent=welcome?"开始使用":"在此创建新数据";
+ el("new").type=welcome?"submit":"button";
+ el("new").classList.toggle("primary",welcome);
+ el("start-arrow").hidden=!welcome;
+ el("existing").type=view==="existing"?"submit":"button";
+ el("existing").classList.toggle("primary",view==="existing");
+ el("existing").textContent=recovery?"打开已有数据":"打开学习库";
+ el("pick-directory").textContent=welcome?"更改…":"选择目录…";
+ field.placeholder=welcome?"粘贴目录的完整路径":"粘贴数据目录或数据库文件的完整路径";
+ if(welcome){
+  el("path-label").textContent="保存位置";
+  el("title").textContent="欢迎使用 Folio-J";
+  el("intro").textContent="学习内容和设置会保存在这台电脑上。";
+ }else if(recovery){
+  el("path-label").textContent="其他数据目录或数据库文件";
+  el("title").textContent="无法打开学习数据";
+  el("intro").textContent="请检查数据库文件和数据目录的访问权限后重试，或选择另一份已有数据。";
+ }else{
+  el("path-label").textContent="数据目录或数据库文件";
+  el("title").textContent="打开已有学习库";
+  el("intro").textContent="选择数据库文件，或选择包含 app.db 的目录。";
+ }
+ updateControls();
 }
 function show(state){
  stateLoaded=true;
@@ -115,11 +219,11 @@ function show(state){
  el("current-candidate").hidden=!state.retry_current_path;
  el("retry-current-path").textContent=state.retry_current_path||"";
  el("retry").hidden=!state.recovery;
- el("default").textContent=state.recovery?"在默认位置创建新数据":"使用默认位置";
+ el("default").textContent="在默认位置创建新数据";
+ if(state.recovery)setView("recovery");
+ else if(view==="existing")setView("existing");
+ else setView("welcome");
  if(state.recovery&&state.selected_path&&!el("directory").value)el("directory").value=state.selected_path;
- el("title").textContent=state.recovery?"无法打开学习数据":"选择数据目录";
- el("intro").textContent=state.recovery?"请检查数据库文件和数据目录的访问权限后重试，或选择另一份已有数据。":"学习内容、设置和 API 密钥将保存在所选数据目录。启动成功后，应用会尝试记住这个位置。";
- updateControls();
 }
 function scheduleState(){
  clearTimeout(pollTimer);
@@ -231,8 +335,15 @@ el("reload-state").addEventListener("click",()=>loadState());
 el("retry").addEventListener("click",()=>choose("","existing","/_startup/retry"));
 el("retry-current").addEventListener("click",()=>choose("","existing","/_startup/retry-current"));
 el("default").addEventListener("click",()=>{if(stateLoaded&&defaultDirectory)choose(defaultDirectory,"new");});
-el("new").addEventListener("click",()=>choose(el("directory").value,"new"));
-el("existing").addEventListener("click",()=>choose(el("directory").value,"existing"));
+el("show-existing").addEventListener("click",()=>{setView("existing");el("directory").focus();});
+el("back").addEventListener("click",()=>{setView("welcome");el("show-existing").focus();});
+el("location-form").addEventListener("submit",event=>{
+ event.preventDefault();
+ if(view==="recovery"||!el("directory").value.trim())return;
+ choose(el("directory").value,view==="existing"?"existing":"new");
+});
+el("new").addEventListener("click",()=>{if(view==="recovery")choose(el("directory").value,"new");});
+el("existing").addEventListener("click",()=>{if(view==="recovery")choose(el("directory").value,"existing");});
 el("enter").addEventListener("click",()=>location.replace("/"));
 showProgress(null);
 loadState();
