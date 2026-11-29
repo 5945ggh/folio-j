@@ -101,10 +101,22 @@ function ReadingReturn({ reader }: { reader: ReturnDestination }) {
 		retry: false,
 		enabled: isReader,
 	});
+	const isVideo =
+		isReader &&
+		(book.data ? book.data.material_type === "video" : reader.label === "观看");
 	const title =
-		book.data?.title || (reader.label !== "阅读" ? reader.label : "原书");
-	const action = isReader ? "继续阅读" : "返回片段";
-	const accessibleLabel = isReader ? `继续阅读《${title}》` : "返回学习片段";
+		book.data?.title ||
+		(reader.label !== "阅读" && reader.label !== "观看"
+			? reader.label
+			: isVideo
+				? "原视频"
+				: "原书");
+	const action = isVideo ? "继续观看" : isReader ? "继续阅读" : "返回片段";
+	const accessibleLabel = isVideo
+		? `继续观看《${title}》`
+		: isReader
+			? `继续阅读《${title}》`
+			: "返回学习片段";
 	const [dismissed, setDismissed] = useState(false);
 	const headerLink = useRef<HTMLAnchorElement>(null);
 	return (
@@ -127,7 +139,13 @@ function ReadingReturn({ reader }: { reader: ReturnDestination }) {
 			{!dismissed && (
 				<aside
 					className="settings-reading-notice"
-					aria-label={isReader ? "阅读返回提示" : "片段返回提示"}
+					aria-label={
+						isVideo
+							? "观看返回提示"
+							: isReader
+								? "阅读返回提示"
+								: "片段返回提示"
+					}
 				>
 					<span className="settings-reading-notice-icon" aria-hidden="true">
 						<Icon name="book" />
@@ -139,7 +157,7 @@ function ReadingReturn({ reader }: { reader: ReturnDestination }) {
 						aria-atomic="true"
 					>
 						<p className="settings-reading-notice-context">
-							{isReader ? "刚才在读" : "刚才在看"}
+							{isReader && !isVideo ? "刚才在读" : "刚才在看"}
 						</p>
 						{isReader && (
 							<p className="settings-reading-notice-title" title={title}>
@@ -151,7 +169,13 @@ function ReadingReturn({ reader }: { reader: ReturnDestination }) {
 					<button
 						className="settings-reading-notice-close"
 						type="button"
-						aria-label={isReader ? "关闭阅读返回提示" : "关闭片段返回提示"}
+						aria-label={
+							isVideo
+								? "关闭观看返回提示"
+								: isReader
+									? "关闭阅读返回提示"
+									: "关闭片段返回提示"
+						}
 						title={`关闭提示，仍可从页头${action}`}
 						onClick={() => {
 							setDismissed(true);

@@ -4,6 +4,8 @@ import "./reader-r1.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	type CSSProperties,
+	lazy,
+	Suspense,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -15,7 +17,6 @@ import { flushSync } from "react-dom";
 import {
 	Link,
 	type Location,
-	Navigate,
 	useLocation,
 	useNavigate,
 	useParams,
@@ -3503,6 +3504,12 @@ function Reader({
 	);
 }
 
+const VideoPlayerSession = lazy(() =>
+	import("../video/VideoPlayerSession").then((page) => ({
+		default: page.VideoPlayerSession,
+	})),
+);
+
 function MaterialOpening({ id, location }: { id: string; location: Location }) {
 	const host = useViewActivity();
 	const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
@@ -3516,7 +3523,7 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 	const navigate = useNavigate();
 	const segmentId = new URLSearchParams(location.search).get("segment");
 	const [retry, setRetry] = useState(0);
-	const [video, setVideo] = useState(false);
+	const [videoMaterial, setVideoMaterial] = useState<Material | null>(null);
 	const token = `${host.activation}:${location.search}:${retry}`;
 	const [session, setSession] = useState<{
 		book: Material;
@@ -3595,9 +3602,11 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 			});
 			if (!current) return;
 			if (book.material_type === "video") {
-				setVideo(true);
+				setVideoMaterial(book);
+				setValidated(token);
 				return;
 			}
+			setVideoMaterial(null);
 			const origin = segmentId
 				? await client.fetchQuery({
 						queryKey: originKey,
@@ -3685,6 +3694,7 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 			if (!current) return;
 			if (currentSession.current) currentSession.current.discard.current = true;
 			setSession(null);
+			setVideoMaterial(null);
 			setFailure(error instanceof Error ? error : new Error(String(error)));
 		});
 		return () => {
@@ -3693,16 +3703,27 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 	}, [host.active, id, segmentId, token, client, location.search]);
 	const ready = host.active && validated === token && !failure;
 	const back = returnDestination(location.state, {
-		to: "/materials",
+		to: videoMaterial ? "/materials?type=video" : "/materials",
 		label: "素材库",
 	});
-	if (video && host.active)
+	if (videoMaterial)
 		return (
-			<Navigate
-				to={`/materials/${id}/details`}
-				replace
-				state={location.state}
-			/>
+			<Suspense
+				fallback={
+					<main className="reader-opening">
+						<p className="reader-pending-message" role="status">
+							正在打开视频…
+						</p>
+					</main>
+				}
+			>
+				<VideoPlayerSession
+					id={id}
+					initialMaterial={videoMaterial}
+					returnTo={back}
+					location={location}
+				/>
+			</Suspense>
 		);
 	return (
 		<ReaderLeaveProvider active={host.active} dialogHost={dialogHost}>

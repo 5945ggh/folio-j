@@ -58,6 +58,7 @@ import { startupPageRegression } from "./startup-page";
 import { themeRegression } from "./theme";
 import { translationRegression } from "./translation";
 import { videoNativePicker } from "./video-native-picker";
+import { videoPlayerRegression } from "./video-player";
 import { workbenchRegression } from "./workbench";
 import { workbenchActivityRegression } from "./workbench-activity";
 import { workbenchHistory } from "./workbench-history";
@@ -458,6 +459,7 @@ try {
 		["data-location", () => dataLocation(harness, preview)],
 		["media-tools", () => mediaTools(harness, preview)],
 		["video-native-picker", () => videoNativePicker(harness)],
+		["video-player", () => videoPlayerRegression(harness)],
 		["startup-page", () => startupPageRegression(harness)],
 		["app-theme", () => appTheme(harness, preview)],
 		["reader-images", () => readerImages(harness)],

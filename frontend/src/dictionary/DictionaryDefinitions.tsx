@@ -55,6 +55,7 @@ export function DictionaryText({
 	className = "dict-definitions",
 	lang,
 	requireShift = false,
+	ignoreStationaryContentChange = false,
 }: {
 	children: ReactNode;
 	contentKey: unknown;
@@ -67,6 +68,7 @@ export function DictionaryText({
 	className?: string;
 	lang?: string;
 	requireShift?: boolean;
+	ignoreStationaryContentChange?: boolean;
 }) {
 	const container = useRef<HTMLDivElement>(null);
 	const latest = useRef({
@@ -82,6 +84,10 @@ export function DictionaryText({
 	const candidate = useRef<Range | null>(null);
 	const lastLookup = useRef<Range | null>(null);
 	const [inside, setInside] = useState(false);
+	const insideRef = useRef(false);
+	insideRef.current = inside;
+	const requirePointerMove = useRef(false);
+	const lastMovedCoords = useRef<{ x: number; y: number } | null>(null);
 	const pointer = useRef<{ x: number; y: number; buttons: number } | null>(
 		null,
 	);
@@ -181,13 +187,15 @@ export function DictionaryText({
 			if (
 				event.key === "Shift" &&
 				event.type === "keydown" &&
+				!event.repeat &&
 				event.shiftKey &&
 				!event.altKey &&
 				!event.ctrlKey &&
 				!event.metaKey
-			)
+			) {
+				requirePointerMove.current = false;
 				schedule();
-			else if (
+			} else if (
 				!event.shiftKey ||
 				event.altKey ||
 				event.ctrlKey ||
@@ -218,8 +226,11 @@ export function DictionaryText({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Replacing a definition invalidates its DOM hit identity even when React reuses a text node.
 	useEffect(() => {
 		lastLookup.current = null;
+		if (ignoreStationaryContentChange && insideRef.current) {
+			requirePointerMove.current = true;
+		}
 		return cancel;
-	}, [contentKey, resetKey, cancel]);
+	}, [contentKey, resetKey, cancel, ignoreStationaryContentChange]);
 	const previousChild = useRef(child);
 	useEffect(() => {
 		if (pending) return;
@@ -250,6 +261,19 @@ export function DictionaryText({
 			) >= FOCUS_TIMING.drag
 		)
 			press.current.blocked = true;
+		const previous = lastMovedCoords.current;
+		const moved =
+			!previous || previous.x !== event.clientX || previous.y !== event.clientY;
+		if (event.pointerType === "mouse") {
+			lastMovedCoords.current = { x: event.clientX, y: event.clientY };
+		}
+		if (requirePointerMove.current) {
+			if (!moved) {
+				track(event);
+				return;
+			}
+			requirePointerMove.current = false;
+		}
 		if (
 			track(event) &&
 			event.shiftKey &&
@@ -262,6 +286,7 @@ export function DictionaryText({
 	};
 	const down = (event: PointerEvent<HTMLDivElement>) => {
 		cancel();
+		requirePointerMove.current = false;
 		track(event);
 		const passage = getPassage(event.clientX, event.clientY);
 		const shiftPointing =
@@ -325,11 +350,15 @@ export function DictionaryText({
 			onPointerUp={track}
 			onPointerLeave={() => {
 				pointer.current = null;
+				lastMovedCoords.current = null;
+				requirePointerMove.current = false;
 				setInside(false);
 				cancel();
 			}}
 			onPointerCancel={() => {
 				pointer.current = null;
+				lastMovedCoords.current = null;
+				requirePointerMove.current = false;
 				setInside(false);
 				cancel();
 				if (press.current) press.current.blocked = true;

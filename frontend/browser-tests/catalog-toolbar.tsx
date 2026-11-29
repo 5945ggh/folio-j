@@ -37,7 +37,8 @@ export async function catalogToolbarRegression(
 	} as const;
 	const requests: URL[] = [];
 	const directReads: string[] = [];
-	const videoPath = `/materials/${video.id}/details`;
+	const videoPath = `/materials/${video.id}`;
+	const videoDetailsPath = `/materials/${video.id}/details`;
 	let deletion = readGate();
 	let deleteStarted = false;
 	let videoDeleted = false;
@@ -91,7 +92,61 @@ export async function catalogToolbarRegression(
 			});
 		if (url.pathname === "/api/materials/toolbar-video")
 			return Response.json({ ...video, chapters: [], reading_position: null });
-		if (url.pathname === `/api${videoPath}`) {
+		if (url.pathname === "/api/videos/toolbar-video/player")
+			return Response.json({
+				material_id: video.id,
+				title: video.title,
+				source_id: video.source_id,
+				source_title: video.source_title,
+				version_id: video.version_id,
+				duration_ms: 3100,
+				warnings: [],
+				usage: { status: "not_started", revision: 0, last_opened_at: null },
+				binding: null,
+				playback_position: {
+					position_ms: 0,
+					playback_rate: 1,
+					display_prefs: {
+						show_primary: true,
+						show_secondary: true,
+						show_sidebar: true,
+						pause_on_lookup: true,
+						subtitle_scale: 1,
+					},
+					revision: 0,
+					updated_at: null,
+				},
+				readings_generation_id: null,
+				primary_cues: [],
+				secondary_cues: [],
+			});
+		if (url.pathname === "/api/videos/toolbar-video/readings")
+			return Response.json({ detail: "字幕注音不可用" }, { status: 404 });
+		if (url.pathname === "/api/videos/toolbar-video/playback-plan")
+			return Response.json({
+				status: "subtitle_only",
+				reason: "unbound",
+				message: "尚未绑定本机视频",
+				file_exists: false,
+				audio_streams: [],
+				selected_audio_stream: null,
+				binding_revision: null,
+			});
+		if (url.pathname === "/api/materials/toolbar-video/opened")
+			return Response.json({
+				status: "in_progress",
+				revision: 1,
+				last_opened_at: book.created_at,
+			});
+		if (url.pathname === "/api/dictionary")
+			return Response.json({
+				title: null,
+				dictionary_id: null,
+				revision: null,
+				entry_count: 0,
+				ready: false,
+			});
+		if (url.pathname === `/api${videoDetailsPath}`) {
 			if (videoDeleted)
 				return Response.json({ detail: "素材不存在" }, { status: 404 });
 			return Response.json({
@@ -194,16 +249,16 @@ export async function catalogToolbarRegression(
 		await until(
 			() =>
 				!!container.querySelector(
-					'.book-main-link[href="/materials/toolbar-video/details"]',
+					'.book-main-link[href="/materials/toolbar-video"]',
 				),
-			"Video cards open their details",
+			"Video cards open the video player",
 		);
 		await queryValue("type", "video");
 		check(
 			!container.querySelector(
-				'.book-main-link[href="/materials/toolbar-video"]',
+				'.book-main-link[href="/materials/toolbar-video/details"]',
 			),
-			"Videos must not enter the EPUB reader",
+			"Video cards must link to /materials/:id directly",
 		);
 		action("导入视频").click();
 		await until(
@@ -382,12 +437,12 @@ export async function catalogToolbarRegression(
 				appRoutes,
 			);
 			await until(
-				() => !!h.container.querySelector(".book-details #video-delete"),
-				"Direct video URL must resolve to video details",
+				() => !!h.container.querySelector(".video-player-root"),
+				"Direct video URL must resolve to the video player",
 			);
 			check(
 				!directReads.some((path) =>
-					/readings|chapters|material-provenance/.test(path),
+					/chapters|material-provenance|readings\/prepare/.test(path),
 				),
 				"Opening a video must not fetch EPUB reading data",
 			);
@@ -415,7 +470,20 @@ export async function catalogToolbarRegression(
 					"Load video card",
 				);
 				const returnUrl = currentUrl;
-				element<HTMLAnchorElement>(videoCard).click();
+				element<HTMLButtonElement>(
+					`button[aria-label="《${video.title}》的更多操作"]`,
+				).click();
+				await until(
+					() => !!container.querySelector(".book-menu:popover-open"),
+					"Open video card menu",
+				);
+				const detailsButton = [
+					...container.querySelectorAll<HTMLButtonElement>(
+						".book-menu:popover-open button",
+					),
+				].find((item) => item.textContent?.trim() === "视频详情");
+				check(detailsButton, "Missing 视频详情 menu item");
+				detailsButton.click();
 				await until(
 					() => !!container.querySelector("#video-delete"),
 					"Load video details",
@@ -439,7 +507,7 @@ export async function catalogToolbarRegression(
 						await navigate(1);
 						await until(
 							() =>
-								currentUrl === videoPath &&
+								currentUrl === videoDetailsPath &&
 								!!container.querySelector("#video-delete"),
 							"Reopen the same video detail before deletion settles",
 						);
@@ -465,7 +533,7 @@ export async function catalogToolbarRegression(
 				} else if (scenario === "return") {
 					await until(
 						() =>
-							currentUrl === videoPath &&
+							currentUrl === videoDetailsPath &&
 							!!container.querySelector(".book-details-page .state-card"),
 						"Late deletion must keep the reopened detail and clear the deleted video's data",
 					);

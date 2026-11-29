@@ -122,7 +122,7 @@ export function BookCard({
 		<article className="book-card">
 			<Link
 				className="book-main-link"
-				to={`/materials/${book.id}${video ? "/details" : ""}`}
+				to={`/materials/${book.id}`}
 				state={{ returnTo }}
 			>
 				<div className="book-cover">

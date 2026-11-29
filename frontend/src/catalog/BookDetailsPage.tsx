@@ -95,21 +95,19 @@ function BookDetails({ id }: { id: string }) {
 									: `EPUB · ${book.chapter_count} 章`}
 							</p>
 							<div className="book-details-actions">
-								{!video && (
-									<Link
-										className="book-details-action primary"
-										to={`/materials/${book.id}`}
-										state={{
-											returnTo: {
-												to: `/materials/${book.id}/details`,
-												label: "书籍详情",
-												parent: { to: back.to, label: back.label },
-											},
-										}}
-									>
-										阅读
-									</Link>
-								)}
+								<Link
+									className="book-details-action primary"
+									to={`/materials/${book.id}`}
+									state={{
+										returnTo: {
+											to: `/materials/${book.id}/details`,
+											label: video ? "视频详情" : "书籍详情",
+											parent: { to: back.to, label: back.label },
+										},
+									}}
+								>
+									{video ? "观看" : "阅读"}
+								</Link>
 								<button
 									type="button"
 									className="book-details-action"
