@@ -1,0 +1,169 @@
+backend/tests/test_material_statistics.py
+  s_554f3c8f1402d6::t_58f4ff1d2e2a52 18,135,138,185,191
+backend/src/app/services/vocabulary.py
+  s_554f3c8f1402d6::t_e63f5fe16d7e87 59-63
+  s_554f3c8f1402d6::t_cc463b4c571f42 16,58,64-65
+  s_554f3c8f1402d6::t_f2df22a7a3b682 20,22,36,45-46,56-57,67-70,85,93-94,103,121-122,125,148-149,151
+backend/tests/test_migrations.py
+  s_554f3c8f1402d6::t_c46139c602dd42 571-589
+  s_554f3c8f1402d6::t_9ce51192af0124 3-4,32,40,57-58,60,155,162,198,236,238,253,255,302-303,305,322-323,335,469,473
+  s_554f3c8f1402d6::t_6b310ccd61d8ae 479-570,590-591
+backend/src/app/services/context_provenance.py
+  s_554f3c8f1402d6::t_2db9e56f5f3a3f 9,33,40
+backend/tests/test_backup.py
+  s_554f3c8f1402d6::t_7c0792e55ca9a7 369
+  s_554f3c8f1402d6::t_5b4ab7b603b3a9 281-282,356-357,380-383
+  s_554f3c8f1402d6::t_bd117959d94960 12,338,740-741,747
+  s_554f3c8f1402d6::t_82912fba3d43b6 304
+  s_554f3c8f1402d6::t_cfc9b2102e19d3 10,22,35,37,207-208,212-213,233,262-280,283-303,305-337,339-355,358-368,370-379,384-390
+  s_554f3c8f1402d6::t_7cb01b091e555d 391-392
+backend/src/app/services/bookmarks.py
+  s_554f3c8f1402d6::t_2db9e56f5f3a3f 20
+  s_554f3c8f1402d6::t_0a84571fd9fe80 39,78,145,163
+  s_554f3c8f1402d6::t_f4d4189b4dee62 18
+backend/src/app/services/material_provenance.py
+  s_554f3c8f1402d6::t_c73bd4788ebd05 19,32,274,281-284,307-313,318,325,353-356,760,768,868-874,882-886
+backend/src/app/services/material_cleanup.py
+  s_554f3c8f1402d6::t_8c3cce76c2d24c 1,10,17-18,20,31,35-38
+backend/alembic/versions/0006_multimodal_materials.py
+  s_554f3c8f1402d6::t_166ece4f14be96 99-100
+  s_554f3c8f1402d6::t_6e8864a06067f5 91-97
+  s_554f3c8f1402d6::t_01a6fbb0803805 23
+  s_554f3c8f1402d6::t_bf68355b038d2e 1-22,24-90,98,101-148
+backend/src/app/services/epub_readings.py
+  s_554f3c8f1402d6::t_cc463b4c571f42 10,25,46
+  s_554f3c8f1402d6::t_58e95c02b1ad39 1-3,11-24,26-45
+backend/src/app/services/readings.py
+  s_554f3c8f1402d6::t_58e95c02b1ad39 20,108-109,111,115
+backend/src/app/services/material_text.py
+  s_554f3c8f1402d6::t_58e95c02b1ad39 1-19,25,27-41
+  s_554f3c8f1402d6::t_cc463b4c571f42 20-24,26
+backend/tests/test_material_readings.py
+  s_554f3c8f1402d6::t_58f4ff1d2e2a52 16
+  s_554f3c8f1402d6::t_c4f4f000afb9e5 12,208-245
+  s_554f3c8f1402d6::t_11a4d20e3bc7f9 246-247
+backend/src/app/services/catalog.py
+  s_554f3c8f1402d6::t_0a84571fd9fe80 49,71-75,116
+  s_554f3c8f1402d6::t_a72154ab80c064 20-26,56,67,103,112,115
+  s_554f3c8f1402d6::t_0714cbbc4eb397 99
+backend/src/app/services/record_search.py
+  s_554f3c8f1402d6::t_2db9e56f5f3a3f 31,49,170,279,290
+scripts/reader_measurement_baseline.py
+  s_554f3c8f1402d6::t_a6acf21606f6bf 10-11,19,30,51-58,62,64,66,73-74,76-77,149-151,202,249
+backend/src/app/services/translations.py
+  s_554f3c8f1402d6::t_0a84571fd9fe80 254,418,674
+  s_554f3c8f1402d6::t_7b4eb6def77d76 137
+backend/src/app/material_models.py
+  s_554f3c8f1402d6::t_f49b281fd5409f 41
+  s_554f3c8f1402d6::t_7e86b0fbd12c91 1,4,8,28,32,40,42,52-59,61,63-70,72-99
+backend/src/app/services/reader_queries.py
+  s_554f3c8f1402d6::t_2db9e56f5f3a3f 23-27,67,76,110-111,137,197,201,214-216,220-221,230,234,246-248,253-254,270-271,283,285
+  s_554f3c8f1402d6::t_d69aaf168e9d29 22
+backend/src/app/services/statistics.py
+  s_554f3c8f1402d6::t_c4f4f000afb9e5 23,99-100
+  s_554f3c8f1402d6::t_f2df22a7a3b682 5,12,14,24,33,41-43,54-56,68,90,97,103-104,107-109,113-118,124-125,135-136,149,151,160-162
+backend/src/app/timed_text_storage.py
+  s_554f3c8f1402d6::t_1c64aa28cbec8a 1-35,37-59
+  s_554f3c8f1402d6::t_f08d95a7aed972 36
+backend/src/app/services/material_metadata.py
+  s_554f3c8f1402d6::t_0a84571fd9fe80 15-16,22-23,39,78-79,81,86
+  s_554f3c8f1402d6::t_ef37d7b1b109ec 87
+backend/src/app/backup.py
+  s_554f3c8f1402d6::t_c8044c7b2611a8 26,46,172,174-175,177-190,192,194,196,199-206,209-222,232-243,249-255,265
+  s_554f3c8f1402d6::t_bdc1e96bff4794 24,197,207-208
+  s_554f3c8f1402d6::t_82912fba3d43b6 176,198,223-231,244-248
+  s_554f3c8f1402d6::t_ebe0a421a5f9e5 173,191,193,195
+backend/src/app/services/reader_views.py
+  s_554f3c8f1402d6::t_2db9e56f5f3a3f 30,51,309,344-345
+  s_554f3c8f1402d6::t_be59a6e30ad5d6 23
+backend/src/app/services/material_content.py
+  s_554f3c8f1402d6::t_7a00e41ba48887 1-118
+docs/ARCHITECTURE.md
+  s_554f3c8f1402d6::t_2c1717ee18b3ec 70,94-98,116,126,134,144-149,156,162,194,321-324,373-376
+backend/src/app/services/chapter_translations.py
+  s_554f3c8f1402d6::t_2db9e56f5f3a3f 21,92,119,143,214,225
+backend/tests/test_material_vocabulary.py
+  s_554f3c8f1402d6::t_1dd9d37533d74d 436,450
+  s_554f3c8f1402d6::t_58f4ff1d2e2a52 25,110-111,113-122,180-181,246-248,262-264,288
+  s_554f3c8f1402d6::t_cc463b4c571f42 9-10,15,24,26-27,112,125-179
+  s_554f3c8f1402d6::t_2868c67c7622b5 123-124
+backend/src/app/services/covers.py
+  s_554f3c8f1402d6::t_0a84571fd9fe80 14,309,316,323
+backend/src/app/services/material_usage.py
+  s_554f3c8f1402d6::t_0a84571fd9fe80 30,48
+backend/tests/test_source_deletion.py
+  s_554f3c8f1402d6::t_a0b14aa77ce1c5 225,229
+scripts/measure_reader_backend.py
+  s_554f3c8f1402d6::t_d0ed5140c310d2 55,323-329,433-434,478,527-528
+backend/src/app/services/materials.py
+  s_554f3c8f1402d6::t_a72154ab80c064 117-120,129
+  s_554f3c8f1402d6::t_0a84571fd9fe80 16,39-45,64,74,79-80,103,121-125,141,173,210,224,229-236,253-254,279
+backend/tests/test_reader_measurement.py
+  s_554f3c8f1402d6::t_f6c1c7b9df15fb 77-78,130-132
+backend/tests/test_material_deletion.py
+  s_554f3c8f1402d6::t_1a7d4407991bbc 21-27,320,323,325,403
+  s_554f3c8f1402d6::t_b6a42011fea452 331-367
+  s_554f3c8f1402d6::t_6a2b1f6b6fa4cb 330,368-369
+backend/tests/support_material_assets.py
+  s_554f3c8f1402d6::t_3d32d8a1079499 2,4-5,12,22-28,54-55,66-72,74,76-121,127
+  s_554f3c8f1402d6::t_c32378f5060d2e 75
+  s_554f3c8f1402d6::t_82912fba3d43b6 73
+docs/handovers/video-modality/V0A_ACCEPTANCE.md
+  s_554f3c8f1402d6::t_2c1717ee18b3ec 37,56
+  s_554f3c8f1402d6::t_e425b2a6888a86 39
+  s_554f3c8f1402d6::t_5e8684d30061b0 1-36,38,40-55,57-64
+backend/src/app/services/material_segments.py
+  s_554f3c8f1402d6::t_2db9e56f5f3a3f 15,21-23,26-40,58,95,147,157
+backend/src/app/api/catalog.py
+  s_554f3c8f1402d6::t_524ab9250033d8 41
+backend/tests/test_catalog.py
+  s_554f3c8f1402d6::t_6a1e79d39e5511 250-315
+backend/tests/test_catalog_provenance.py
+  s_554f3c8f1402d6::t_d6ee14e98c4b4d 124,174-176
+backend/tests/test_chapter_translations.py
+  s_554f3c8f1402d6::t_e5947a1afb725a 223,432,468
+backend/tests/test_chat_material_provenance.py
+  s_554f3c8f1402d6::t_aceeab6be6608a 150
+backend/tests/test_covers.py
+  s_554f3c8f1402d6::t_e81a4ee0d4cf0d 58-59,195-196,216-217
+backend/tests/test_database_contract.py
+  s_554f3c8f1402d6::t_4210c1c36e5ccb 105,117
+backend/tests/test_material_chapter_segments.py
+  s_554f3c8f1402d6::t_432bc9e1322574 259,300,400
+backend/tests/test_material_learning_deletion.py
+  s_554f3c8f1402d6::t_db558e6f3e9e87 106-107,128-130,138-139
+backend/tests/test_material_metadata.py
+  s_554f3c8f1402d6::t_c0fe968ba1ba0c 26,30
+backend/tests/test_material_metadata_concurrency.py
+  s_554f3c8f1402d6::t_2a2ec1255b761c 16,24,26,32,177-185,203-210
+backend/tests/test_material_record_search.py
+  s_554f3c8f1402d6::t_1a6f646df2d03d 410
+backend/tests/test_materials.py
+  s_554f3c8f1402d6::t_45baf94d325b74 114-115,120-121,226
+backend/tests/test_reader_queries.py
+  s_554f3c8f1402d6::t_bea12513c7d8b7 146,182-186,192,195,207,213-215
+backend/tests/test_reader_views.py
+  s_554f3c8f1402d6::t_60adb126d9faaa 231-232
+backend/tests/test_segment_provenance.py
+  s_554f3c8f1402d6::t_0af9e9f296bbcf 388,473
+docs/TECH_STACK.md
+  s_554f3c8f1402d6::t_ed1a28afa72958 40,48-49
+docs/UPGRADING.md
+  s_554f3c8f1402d6::t_31d458157b3382 128-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b50ae7f9777bc42e200d94e9e21f4436deffb75",
+  "prompts": {},
+  "sessions": {
+    "s_554f3c8f1402d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a225a2-abba-7d62-8bed-a257528657de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
