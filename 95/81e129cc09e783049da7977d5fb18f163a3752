@@ -1,0 +1,19 @@
+frontend/browser-tests/focused-navigation.tsx
+  s_763f4f0ff434ce::t_39ccd968630a4d 5-8,50,1206-1210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9581e129cc09e783049da7977d5fb18f163a3752",
+  "prompts": {},
+  "sessions": {
+    "s_763f4f0ff434ce": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22abc-e33f-76d3-a02d-dc02d51e0f73",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
