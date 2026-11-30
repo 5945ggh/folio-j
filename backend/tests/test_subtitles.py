@@ -243,7 +243,7 @@ def test_ass_line_split_uses_hard_breaks_only(
     assert preview.primary_cues[0].cue_id == preview.secondary_cues[0].cue_id
 
 
-def test_srt_line_split_and_independent_track_choice_are_exclusive() -> None:
+def test_srt_line_split_and_independent_reference_can_be_combined() -> None:
     source = _srt("00:00:01,000 --> 00:00:02,000\nえ\n翻译")
     selection = TrackSelection(line_split="first_primary_second_secondary")
     preview = inspect_subtitles(source, selection=selection)
@@ -265,10 +265,38 @@ def test_srt_line_split_and_independent_track_choice_are_exclusive() -> None:
         storage.RawSubtitle("srt", auxiliary.content),
     )
 
+    split = compile_subtitles(source, auxiliary, selection=selection)
+    assert [cue.text for cue in split.bundle.primary_cues] == ["え"]
+    assert split.bundle.secondary_cues == compiled.bundle.secondary_cues
+    assert split.source_sha256 == compiled.source_sha256
+    assert split.warnings == ()
+
+    invalid = TrackSelection(line_split=selection.line_split, style_roles={"Default": "primary"})
     with pytest.raises(SubtitleError, match="只能选择一种"):
-        inspect_subtitles(source, auxiliary, selection=selection)
+        inspect_subtitles(source, auxiliary, selection=invalid)
     with pytest.raises(SubtitleError, match="不存在"):
         inspect_subtitles(source, selection=TrackSelection(style_roles={"missing": "primary"}))
+
+
+def test_ass_style_roles_filter_primary_when_reference_is_separate() -> None:
+    source = _ass(
+        _dialogue("本編だ", style="Original"),
+        _dialogue("文件里的译文", style="CN"),
+        _dialogue("字幕组", style="Credits"),
+    )
+    external = _srt("00:00:01,000 --> 00:00:02,000\n外部译文")
+    original = inspect_subtitles(source, external)
+    assert [cue.text for cue in original.primary_cues] == ["本編だ", "文件里的译文", "字幕组"]
+
+    selection = TrackSelection(
+        style_roles={"Original": "primary", "CN": "secondary", "Credits": "ignore"}
+    )
+    preview = inspect_subtitles(source, external, selection=selection)
+    compiled = compile_subtitles(source, external, selection=selection)
+    assert preview.can_import
+    assert compiled.bundle.primary_cues == preview.primary_cues == (original.primary_cues[0],)
+    assert compiled.bundle.secondary_cues == preview.secondary_cues == original.secondary_cues
+    assert [cue.text for cue in compiled.bundle.secondary_cues] == ["外部译文"]
 
 
 @pytest.mark.parametrize("separator", ["\n", "<br>", "<BR />"])
@@ -407,3 +435,11 @@ def test_preview_and_compile_share_exact_bundle_budget(monkeypatch: pytest.Monke
         compile_subtitles(primary, secondary)
     assert error.value.code == "product"
     assert str(error.value) in preview.warnings
+
+
+def test_bilingual_line_sample_uses_hard_lines_across_the_whole_file() -> None:
+    first = _dialogue(r"今日は\N雨です")
+    mixed = _dialogue(r"今天下雨\N雨が降るよ")
+    assert inspect_subtitles(_ass(first)).primary_file.bilingual_line_sample is None
+    preview = inspect_subtitles(_ass(*([first] * 10), mixed))
+    assert preview.primary_file.bilingual_line_sample == ("今天下雨", "雨が降るよ")

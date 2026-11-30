@@ -13,6 +13,7 @@ import { ImportDialog } from "./ImportDialog";
 import { Icon } from "./LibraryTools";
 import { SegmentMetadata } from "./SegmentMetadata";
 import { analysisDestination } from "./state";
+import { useVideoImportFeedback } from "./VideoImportFeedback";
 
 function Retry({ error, retry }: { error: Error; retry: () => void }) {
 	return (
@@ -36,6 +37,7 @@ export function SourceOverview({
 	onShowInfo: () => void;
 }) {
 	const location = useLocation();
+	const { feedback, onVideoImported } = useVideoImportFeedback();
 	const [adding, setAdding] = useState<Book["type"] | null>(null);
 	const [editing, setEditing] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<Book | null>(null);
@@ -337,8 +339,10 @@ export function SourceOverview({
 					</aside>
 				</div>
 			)}
+			{feedback}
 			{adding && (
 				<ImportDialog
+					onVideoImported={onVideoImported}
 					type={adding}
 					sourceId={source.id}
 					close={() => setAdding(null)}

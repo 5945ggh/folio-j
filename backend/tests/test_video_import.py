@@ -114,6 +114,10 @@ async def test_preview_import_reuse_and_atomic_video_lifecycle(
         ).status_code == 204
         unbound = (await client.get(url + "/details")).json()
         assert unbound["binding"] is None and unbound["cover_url"] is None
+        player = (await client.get(f"/api/videos/{material}/player")).json()
+        assert player["binding"] is None and player["version_id"] == details["version_id"]
+        assert [cue["text"] for cue in player["primary_cues"]] == ["雨だ", "雨だ"]
+        assert [cue["text"] for cue in player["secondary_cues"]] == ["只在副轨"]
         assert (
             await client.put(binding, headers=LOCAL, json={"media_path": str(media)})
         ).status_code == 204
@@ -143,9 +147,21 @@ async def test_import_discards_partial_writes_and_rejects_bad_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     db = tmp_path / "atomic.db"
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-path"))
+    media = tmp_path / "scene.mp4"
+    media.write_bytes(b"video")
+    non_video = tmp_path / "captions.srt"
+    non_video.write_text(SRT, encoding="utf-8")
     async with api_client(db) as client:
         source = (await client.post("/api/sources", json={"title": "来源"})).json()["id"]
         endpoint = f"/api/sources/{source}/videos"
+        body = {"primary": upload(SRT), "title": "回滚"}
+        assert (await client.post(endpoint, headers=LOCAL, json=body)).status_code == 422
+        for path in (None, "", str(tmp_path), str(tmp_path / "missing.mp4"), str(non_video)):
+            rejected = await client.post(endpoint, headers=LOCAL, json={**body, "media_path": path})
+            assert rejected.status_code == 422, rejected.text
+        bound = {**body, "media_path": str(media)}
+        assert (await client.post(endpoint, json=bound)).status_code == 403
         for primary in (
             {"filename": "test.srt", "data_base64": "bad!"},
             {"filename": "secret.txt", "data_base64": "QQ=="},
@@ -168,7 +184,7 @@ async def test_import_discards_partial_writes_and_rejects_bad_inputs(
             raise HTTPException(503, "forced after material flush")
 
         monkeypatch.setattr(readings, "publish", fail_publish)
-        failure = await client.post(endpoint, json={"primary": upload(SRT), "title": "回滚"})
+        failure = await client.post(endpoint, headers=LOCAL, json=bound)
         assert failure.status_code == 503
         with sqlite3.connect(db) as conn:
             for table in (

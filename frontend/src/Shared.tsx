@@ -244,7 +244,10 @@ export function ConfirmDialog({
 		const element = dialog.current;
 		const previous = document.activeElement;
 		element?.showModal();
-		element?.querySelector<HTMLButtonElement>("[data-dialog-cancel]")?.focus();
+		const initial =
+			element?.querySelector<HTMLElement>("[data-dialog-initial]") ??
+			element?.querySelector<HTMLElement>("[data-dialog-cancel]");
+		initial?.focus();
 		return () => {
 			element?.close();
 			if (

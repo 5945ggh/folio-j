@@ -15,6 +15,7 @@ import type { Book } from "./api";
 import { catalogKeys } from "./api";
 import { useMaterialImport } from "./ImportCards";
 import { Icon } from "./LibraryTools";
+import type { VideoImportResult } from "./VideoImportFeedback";
 import { VideoImportForm } from "./VideoImportForm";
 
 const restoreFocusIds = ["library-add", "library-empty-import"];
@@ -22,10 +23,12 @@ const restoreFocusIds = ["library-add", "library-empty-import"];
 export function ImportDialog({
 	type = "book",
 	sourceId,
+	onVideoImported,
 	close,
 }: {
 	type?: Book["type"];
 	sourceId?: string;
+	onVideoImported?: (result: VideoImportResult) => void;
 	close: () => void;
 }) {
 	const client = useQueryClient();
@@ -37,6 +40,7 @@ export function ImportDialog({
 	const mounted = useRef(true);
 	const dismissed = useRef(false);
 	const [videoBusy, setVideoBusy] = useState(false);
+	const [editingSubtitles, setEditingSubtitles] = useState(false);
 	const noun = type === "video" ? "视频" : "书籍";
 	const dismiss = () => {
 		if (create.isPending || videoBusy) return;
@@ -163,29 +167,41 @@ export function ImportDialog({
 	return (
 		<ConfirmDialog
 			className={`import-dialog${type === "video" ? " video-import-dialog" : ""}`}
-			titleId="import-title"
-			onClose={newSource ? returnToImport : dismiss}
+			titleId={newSource ? "import-source-title" : "import-title"}
+			onClose={
+				editingSubtitles
+					? () => setEditingSubtitles(false)
+					: newSource
+						? returnToImport
+						: dismiss
+			}
 			restoreFocusId={restoreFocusIds}
 		>
-			<header className="import-dialog-heading">
-				<h2 id="import-title">{newSource ? "新建来源" : `导入${noun}`}</h2>
-				<p>
-					{newSource
-						? `填写来源信息，创建后继续导入${noun}。`
-						: type === "video"
-							? "以字幕为学习内容，可关联本机视频。"
+			{(newSource || type !== "video") && (
+				<header className="import-dialog-heading">
+					<h2 id={newSource ? "import-source-title" : "import-title"}>
+						{newSource ? "新建来源" : `导入${noun}`}
+					</h2>
+					<p>
+						{newSource
+							? `填写来源信息，创建后继续导入${noun}。`
 							: sourceId
 								? "选择要导入的 EPUB 文件。"
 								: "选择 EPUB 文件，并设置所属来源。"}
-				</p>
-			</header>
+					</p>
+				</header>
+			)}
 			<div className="import-view" hidden={newSource}>
 				{type === "video" ? (
 					<VideoImportForm
 						active={!newSource}
+						fromSource={Boolean(sourceId)}
+						editing={editingSubtitles}
+						setEditing={setEditingSubtitles}
 						sourceId={selected}
 						sourceField={sourceField}
 						setBusy={setVideoBusy}
+						onImported={onVideoImported}
 						close={close}
 					/>
 				) : (

@@ -12,7 +12,6 @@ from app.services.native_picker import PickerAdapter, PickerCommand, PickerError
 
 _SCRIPTS = RESOURCE_ROOT / "backend/native_picker"
 _OSASCRIPT = Path("/usr/bin/osascript")
-_MANUAL_PATH = "请手动粘贴完整路径。"
 _DISPLAY_UNAVAILABLE = (
     b"cannot open display",
     b"could not connect to display",
@@ -48,14 +47,12 @@ class _ScriptAdapter:
         if self.system == "macOS":
             script = _SCRIPTS / "macos.js"
             if not _OSASCRIPT.is_file() or not script.is_file():
-                raise PickerError(
-                    503, f"缺少 macOS 系统选择框所需的脚本或 osascript。{_MANUAL_PATH}"
-                )
+                raise PickerError(503, "缺少 macOS 系统选择框所需的脚本或 osascript。")
             return PickerCommand(args=(str(_OSASCRIPT), "-l", "JavaScript", str(script), payload))
 
         system_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR")
         if not system_root or not Path(system_root).is_absolute():
-            raise PickerError(503, f"找不到 Windows 系统目录。{_MANUAL_PATH}")
+            raise PickerError(503, "找不到 Windows 系统目录。")
         powershell = Path(system_root) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         script = _SCRIPTS / "windows.ps1"
         if (
@@ -63,7 +60,7 @@ class _ScriptAdapter:
             or not script.is_file()
             or not script.with_suffix(".cs").is_file()
         ):
-            raise PickerError(503, f"缺少系统 Windows PowerShell 或系统选择框脚本。{_MANUAL_PATH}")
+            raise PickerError(503, "缺少系统 Windows PowerShell 或系统选择框脚本。")
         return PickerCommand(
             args=(
                 str(powershell),
@@ -84,15 +81,15 @@ class _ScriptAdapter:
     ) -> str | None:
         if returncode != 0:
             if self.system == "macOS" and b"FOLIO_PICKER_FILTER_UNAVAILABLE" in stderr:
-                raise PickerError(503, f"macOS 无法构造所选文件类型的筛选。{_MANUAL_PATH}")
+                raise PickerError(503, "macOS 无法构造所选文件类型的筛选。")
             if b"FOLIO_PICKER_DESKTOP_UNAVAILABLE" in stderr:
-                raise PickerError(503, f"{self.system} 无法打开桌面选择窗口。{_MANUAL_PATH}")
-            raise PickerError(503, f"{self.system} 系统选择框执行失败。{_MANUAL_PATH}")
+                raise PickerError(503, f"{self.system} 无法打开桌面选择窗口。")
+            raise PickerError(503, f"{self.system} 系统选择框执行失败。")
         return _parse_script_result(stdout)
 
 
 def _parse_script_result(stdout: bytes) -> str | None:
-    malformed = f"系统选择框返回了无效数据。{_MANUAL_PATH}"
+    malformed = "系统选择框返回了无效数据。"
     try:
         result: object = json.loads(stdout.decode("utf-8"))
     except (UnicodeError, ValueError, RecursionError) as exc:
@@ -118,7 +115,7 @@ class _LinuxAdapter:
         extensions: list[str],
     ) -> PickerCommand:
         if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-            raise PickerError(503, f"无法连接 Linux 桌面会话。{_MANUAL_PATH}")
+            raise PickerError(503, "无法连接 Linux 桌面会话。")
         # Keep paths UTF-8 even if the server was launched from a non-UTF-8 terminal.
         env = {**os.environ, "LC_ALL": "C.UTF-8"}
         patterns = " ".join(_extension_glob(extension) for extension in extensions)
@@ -154,7 +151,7 @@ class _LinuxAdapter:
             if patterns:
                 args.append(patterns)
             return PickerCommand(args=tuple(args), env=env)
-        raise PickerError(503, f"系统选择框需要已安装的 zenity 或 kdialog。{_MANUAL_PATH}")
+        raise PickerError(503, "系统选择框需要已安装的 zenity 或 kdialog。")
 
     def parse(
         self, command: PickerCommand, returncode: int, stdout: bytes, stderr: bytes
@@ -164,9 +161,9 @@ class _LinuxAdapter:
                 # Remove the terminator alone. A path can itself end in newline or space.
                 return stdout[:-1].decode("utf-8")
             except UnicodeError as exc:
-                raise PickerError(503, f"系统选择框无法返回 UTF-8 路径。{_MANUAL_PATH}") from exc
+                raise PickerError(503, "系统选择框无法返回 UTF-8 路径。") from exc
         if returncode != 0 and any(marker in stderr.lower() for marker in _DISPLAY_UNAVAILABLE):
-            raise PickerError(503, f"无法连接 Linux 桌面会话。{_MANUAL_PATH}")
+            raise PickerError(503, "无法连接 Linux 桌面会话。")
         if (
             returncode == 1
             and not stdout
@@ -178,7 +175,7 @@ class _LinuxAdapter:
             # Both CLIs report dismissal with 1; an unknown diagnostic makes it a failure.
             return None
         tool = Path(command.args[0]).name
-        raise PickerError(503, f"{tool} 系统选择框未返回有效结果。{_MANUAL_PATH}")
+        raise PickerError(503, f"{tool} 系统选择框未返回有效结果。")
 
 
 def _extension_glob(extension: str) -> str:
@@ -196,4 +193,4 @@ def platform_adapter() -> PickerAdapter:
         return _ScriptAdapter("Windows")
     if sys.platform.startswith("linux"):
         return _LinuxAdapter()
-    raise PickerError(503, f"当前平台没有可用的系统选择框。{_MANUAL_PATH}")
+    raise PickerError(503, "当前平台没有可用的系统选择框。")

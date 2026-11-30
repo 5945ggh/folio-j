@@ -137,28 +137,38 @@ async def test_backup_only_normalizes_old_dictionary_publication_links(
 
 @pytest.mark.asyncio
 async def test_imported_bilingual_video_survives_offline_restore(
-    tmp_path: Path, database: Path, backup_cli: Cli
+    tmp_path: Path, database: Path, backup_cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def subtitle(line: str) -> dict[str, str]:
         raw = f"1\n00:00:00,000 --> 00:00:01,000\n{line}".encode()
         return {"filename": "episode.srt", "data_base64": base64.b64encode(raw).decode()}
 
-    async with api_client(database) as client:
-        source = (await client.post("/api/sources", json={"title": "字幕备份"})).json()["id"]
-        imported = await client.post(
-            f"/api/sources/{source}/videos",
-            headers={"host": "127.0.0.1"},
-            json={"title": "第一話", "primary": subtitle("雨だ"), "secondary": subtitle("下雨了")},
-        )
-        assert imported.status_code == 200, imported.text
-        material_id = imported.json()["material_id"]
-        url = f"/api/materials/{material_id}/details"
-        details = (await client.get(url)).json()
-        assert (details["primary_cue_count"], details["secondary_cue_count"]) == (1, 1)
+    movie = tmp_path / "episode.mp4"
+    movie.write_bytes(b"video outside the backup")
+    with monkeypatch.context() as tools:
+        tools.setenv("PATH", str(tmp_path / "empty-path"))
+        async with api_client(database) as client:
+            source = (await client.post("/api/sources", json={"title": "字幕备份"})).json()["id"]
+            imported = await client.post(
+                f"/api/sources/{source}/videos",
+                headers={"host": "127.0.0.1"},
+                json={
+                    "title": "第一話",
+                    "primary": subtitle("雨だ"),
+                    "secondary": subtitle("下雨了"),
+                    "media_path": str(movie),
+                },
+            )
+            assert imported.status_code == 200, imported.text
+            material_id = imported.json()["material_id"]
+            url = f"/api/materials/{material_id}/details"
+            details = (await client.get(url)).json()
+            assert (details["primary_cue_count"], details["secondary_cue_count"]) == (1, 1)
     before = _rows(database)
     assert len(before["material_readings_generations"]) == 1
     backup = tmp_path / "backup"
     _success(backup_cli("create", backup))
+    movie.unlink()
     restored = tmp_path / "restored"
     _success(backup_cli("restore", backup, restored))
     assert _rows(restored / "app.db") == before

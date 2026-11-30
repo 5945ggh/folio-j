@@ -20,9 +20,15 @@ export function Icon({
 		| "plus"
 		| "more"
 		| "book"
-		| "edit";
+		| "edit"
+		| "film"
+		| "captions"
+		| "chevron-right";
 }) {
 	const paths = {
+		film: "M3 4h18v16H3z M7 4v16m10-16v16M3 8h4m-4 8h4m10-8h4m-4 8h4",
+		captions: "M3 5h18v14H3z M6 12h3m3 0h6M6 15h7m2 0h3",
+		"chevron-right": "m9 5 7 7-7 7",
 		search: "M21 21l-5-5M19 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0",
 		filter: "M3 6h18M3 12h18M3 18h18M7 3v6M17 9v6M9 15v6",
 		sort: "M7 21V3m-4 4 4-4 4 4M17 3v18m-4-4 4 4 4-4",

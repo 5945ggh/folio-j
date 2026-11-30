@@ -36,6 +36,7 @@ import { SegmentMenu } from "./SegmentMenu";
 import { SegmentMetadata } from "./SegmentMetadata";
 import { SourceOverview } from "./SourceOverview";
 import { analysisDestination, lastCatalogPage } from "./state";
+import { useVideoImportFeedback } from "./VideoImportFeedback";
 
 function SourceBooks({
 	source,
@@ -48,6 +49,7 @@ function SourceBooks({
 	expandedType: Book["type"];
 	onExpandedChange: (expanded: boolean, type?: Book["type"]) => void;
 }) {
+	const { feedback, onVideoImported } = useVideoImportFeedback();
 	const [adding, setAdding] = useState<Book["type"] | null>(null);
 	const [editing, setEditing] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<Book | null>(null);
@@ -270,8 +272,10 @@ function SourceBooks({
 					<BookCatalog type={expandedType} sourceId={source.id} internal />
 				</ConfirmDialog>
 			)}
+			{feedback}
 			{adding && (
 				<ImportDialog
+					onVideoImported={onVideoImported}
 					type={adding}
 					sourceId={source.id}
 					close={() => setAdding(null)}

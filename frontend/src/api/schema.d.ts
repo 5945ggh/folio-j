@@ -4990,6 +4990,8 @@ export interface components {
         };
         /** SubtitleFilePreview */
         SubtitleFilePreview: {
+            /** Bilingual Line Sample */
+            bilingual_line_sample?: string[] | null;
             /** Cue Count */
             cue_count: number;
             /**
@@ -5477,7 +5479,7 @@ export interface components {
         /** VideoImportInput */
         VideoImportInput: {
             /** Media Path */
-            media_path?: string | null;
+            media_path: string;
             /** Primary */
             primary: components["schemas"]["SubtitleUpload"] | components["schemas"]["LocalSubtitle"];
             /** Secondary */

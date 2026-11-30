@@ -93,13 +93,11 @@ def _inspect_binding(
 
 
 async def _prepare_binding(
-    value: str | None,
+    value: str,
     settings: MediaToolSettings,
     disconnected: Disconnected,
     runtime: VideoPlaybackRuntime,
-) -> _Binding | None:
-    if value is None:
-        return None
+) -> _Binding:
     return await media_tools.media_work(
         lambda stopped: _inspect_binding(value, settings, stopped, runtime), disconnected
     )
@@ -222,8 +220,7 @@ async def import_video(
                     warnings=list(compiled.warnings),
                 )
             )
-            if binding is not None:
-                await _write_binding(session, material.id, binding)
+            await _write_binding(session, material.id, binding)
             await readings.publish(session, material, generated, None)
             result = _receipt(material, False)
         await session.commit()
@@ -250,7 +247,11 @@ async def update_binding(
     await _require_video(session, material_id)
     settings = await media_tools.get_settings(session)
     await session.rollback()
-    binding = await _prepare_binding(path, settings, disconnected, video_playback)
+    binding = (
+        await _prepare_binding(path, settings, disconnected, video_playback)
+        if path is not None
+        else None
+    )
     async with video_playback.material_lock(material_id):
         try:
             await begin_write(session)

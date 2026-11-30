@@ -30,13 +30,25 @@ async def _source(client: AsyncClient) -> str:
     return str(result.json()["id"])
 
 
-async def _video(client: AsyncClient, source: str, *, subtitle: str = SRT) -> VideoImportReceipt:
+@pytest.fixture
+def movie(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-path"))
+    path = tmp_path / "sample.mp4"
+    path.write_bytes(b"video")
+    return path
+
+
+async def _video(
+    client: AsyncClient, source: str, movie: Path, *, subtitle: str = SRT
+) -> VideoImportReceipt:
     result = await client.post(
         f"/api/sources/{source}/videos",
+        headers=LOCAL,
         json={
             "title": "雨の日",
             "primary": _subtitle_upload(subtitle),
             "secondary": _subtitle_upload("00:00:00,000 --> 00:00:02,500\n在下雨"),
+            "media_path": str(movie),
         },
     )
     assert result.status_code == 200, result.text
@@ -50,6 +62,7 @@ def _binding(database: Path, material_id: str, movie: Path) -> None:
         '{"index":2,"codec_type":"audio","codec_name":"aac"}]}'
     )
     with sqlite3.connect(database) as connection:
+        connection.execute("DELETE FROM media_file_bindings WHERE material_id = ?", (material_id,))
         connection.execute(
             "INSERT INTO media_file_bindings VALUES (?, ?, ?, ?, NULL, 0, 1, '2026-01-01')",
             (material_id, str(movie), "0" * 64, probe),
@@ -64,12 +77,12 @@ async def _player(client: AsyncClient, url: str) -> VideoPlayerResponse:
 
 @pytest.mark.asyncio
 async def test_player_does_not_open_media_or_mark_it_watched(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, movie: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database = tmp_path / "video-player.db"
     async with api_client(database) as client:
         source = await _source(client)
-        video = await _video(client, source)
+        video = await _video(client, source, movie)
         missing = tmp_path / "missing.mkv"
         _binding(database, video.material_id, missing)
         url = f"/api/videos/{video.material_id}"
@@ -110,12 +123,14 @@ async def test_player_does_not_open_media_or_mark_it_watched(
 
 
 @pytest.mark.asyncio
-async def test_readings_use_cue_ids_and_require_the_requested_asset(tmp_path: Path) -> None:
+async def test_readings_use_cue_ids_and_require_the_requested_asset(
+    tmp_path: Path, movie: Path
+) -> None:
     database = tmp_path / "video-readings.db"
     async with api_client(database) as client:
         source = await _source(client)
-        video = await _video(client, source)
-        other = await _video(client, source, subtitle=SRT.replace("雨だ", "晴れだ"))
+        video = await _video(client, source, movie)
+        other = await _video(client, source, movie, subtitle=SRT.replace("雨だ", "晴れだ"))
         url = f"/api/videos/{video.material_id}"
         player = await _player(client, url)
         other_player = await _player(client, f"/api/videos/{other.material_id}")
@@ -151,7 +166,7 @@ async def test_readings_use_cue_ids_and_require_the_requested_asset(tmp_path: Pa
 
 @pytest.mark.asyncio
 async def test_readings_do_not_publish_after_material_deletion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, movie: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     event_loop = asyncio.get_running_loop()
     waiting, release = asyncio.Event(), Event()
@@ -163,7 +178,7 @@ async def test_readings_do_not_publish_after_material_deletion(
 
     monkeypatch.setattr(video_player, "decode_readings", decode)
     async with api_client(tmp_path / "video-readings-delete.db") as client:
-        video = await _video(client, await _source(client))
+        video = await _video(client, await _source(client), movie)
         endpoint = f"/api/videos/{video.material_id}/readings"
         late = asyncio.create_task(
             client.get(endpoint, params={"version_id": video.version_id}, headers=LOCAL)
@@ -178,12 +193,18 @@ async def test_readings_do_not_publish_after_material_deletion(
 
 
 @pytest.mark.asyncio
-async def test_binding_preferences_validate_audio_and_serialize_updates(tmp_path: Path) -> None:
+async def test_binding_preferences_validate_audio_and_serialize_updates(
+    tmp_path: Path, movie: Path
+) -> None:
     database = tmp_path / "video-binding-preferences.db"
     async with api_client(database) as client:
-        video = await _video(client, await _source(client))
+        video = await _video(client, await _source(client), movie)
         url = f"/api/videos/{video.material_id}"
         endpoint = url + "/binding/preferences"
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                "DELETE FROM media_file_bindings WHERE material_id = ?", (video.material_id,)
+            )
         assert (
             await client.patch(endpoint, json={"expected_binding_revision": 0}, headers=LOCAL)
         ).status_code == 404
@@ -241,11 +262,15 @@ async def test_binding_preferences_validate_audio_and_serialize_updates(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_playback_position_requires_current_version_and_revision(tmp_path: Path) -> None:
+async def test_playback_position_requires_current_version_and_revision(
+    tmp_path: Path, movie: Path
+) -> None:
     database = tmp_path / "video-playback-position.db"
     async with api_client(database) as client:
-        video = await _video(client, await _source(client))
+        video = await _video(client, await _source(client), movie)
         url = f"/api/videos/{video.material_id}"
+        unbind = await client.put(url + "/binding", headers=LOCAL, json={"media_path": None})
+        assert unbind.status_code == 204, unbind.text
         endpoint = url + "/playback-position"
         data = {
             "version_id": video.version_id,

@@ -7,6 +7,7 @@ import { BookCatalog } from "./Books";
 import { readPreference } from "./hooks";
 import { ImportDialog } from "./ImportDialog";
 import { readCatalogState } from "./state";
+import { useVideoImportFeedback } from "./VideoImportFeedback";
 export function MaterialsPage() {
 	const [params, setParams] = useSearchParams();
 	const type = params.get("type") === "video" ? "video" : "book";
@@ -28,6 +29,7 @@ export function MaterialsPage() {
 			setParams(next, { replace: true });
 		}
 	}, [type, params, setParams, state.sort, state.order]);
+	const { feedback, onVideoImported } = useVideoImportFeedback();
 	const [adding, setAdding] = useState(false);
 	const sources = useQuery({ queryKey: queries.sources, queryFn: listSources });
 	return (
@@ -52,7 +54,15 @@ export function MaterialsPage() {
 					add={() => setAdding(true)}
 				/>
 			</section>
-			{adding && <ImportDialog type={type} close={() => setAdding(false)} />}
+			{feedback}
+			{adding && (
+				<ImportDialog
+					key={type}
+					onVideoImported={onVideoImported}
+					type={type}
+					close={() => setAdding(false)}
+				/>
+			)}
 		</Shell>
 	);
 }

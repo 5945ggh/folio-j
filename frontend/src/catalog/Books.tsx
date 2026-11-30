@@ -536,7 +536,7 @@ export function BookCatalog({
 						<span>
 							{type === "book"
 								? "点击此处选择 EPUB 文件"
-								: "选择字幕与本机视频文件"}
+								: "选择本机视频并配置字幕"}
 						</span>
 					</button>
 				) : books.data.items.length === 0 ? (

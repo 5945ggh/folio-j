@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { components } from "../api/schema";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
@@ -23,7 +23,7 @@ function EncodingField({
 	onChange: (track: Track, value: Encoding) => void;
 }) {
 	return (
-		<label className="video-encoding">
+		<label className="video-setting-row">
 			{labels[track]}编码
 			<NativeSelect
 				value={value}
@@ -67,6 +67,60 @@ export function SubtitleEncodingConfirmation({
 	);
 }
 
+function SubtitleSample({ data }: { data: Preview }) {
+	const [page, setPage] = useState(0);
+	const cues = data.primary_cues;
+	const index = Math.min(page, Math.max(0, cues.length - 1));
+	const cue = cues[index];
+	if (!cue) return null;
+	const references = data.secondary_cues.filter(
+		(other) => other.start_ms < cue.end_ms && other.end_ms > cue.start_ms,
+	);
+	return (
+		<section className="video-preview" aria-label="字幕预览">
+			<div className="video-section-heading">
+				<h3>观看预览</h3>
+				<small>
+					主字幕 {data.primary_count} 条 · 副字幕 {data.secondary_count} 条
+				</small>
+			</div>
+			<div className="video-sample">
+				<div className="video-sample-tools">
+					<small>
+						{videoTime(cue.start_ms)} – {videoTime(cue.end_ms)}
+					</small>
+					{cues.length > 1 && (
+						<div>
+							<button
+								type="button"
+								aria-label="上一组字幕"
+								disabled={index === 0}
+								onClick={() => setPage(index - 1)}
+							>
+								‹
+							</button>
+							<button
+								type="button"
+								aria-label="下一组字幕"
+								disabled={index + 1 >= cues.length}
+								onClick={() => setPage(index + 1)}
+							>
+								›
+							</button>
+						</div>
+					)}
+				</div>
+				<p lang="ja">{cue.text}</p>
+				{references.map((other) => (
+					<p className="video-sample-reference" key={other.cue_id}>
+						{other.text}
+					</p>
+				))}
+			</div>
+		</section>
+	);
+}
+
 export function SubtitleImportSettings({
 	data,
 	updating,
@@ -75,6 +129,10 @@ export function SubtitleImportSettings({
 	encoding,
 	roles,
 	lineSplit,
+	missing,
+	inherited,
+	ambiguous,
+	needsLineChoice,
 	onEncodingChange,
 	onLineSplitChange,
 	onRoleChange,
@@ -86,82 +144,151 @@ export function SubtitleImportSettings({
 	encoding: Record<Track, Encoding>;
 	roles: Roles;
 	lineSplit: LineSplit;
+	missing: string[];
+	inherited: boolean;
+	ambiguous: boolean;
+	needsLineChoice: boolean;
 	onEncodingChange: (track: Track, value: Encoding) => void;
 	onLineSplitChange: (value: LineSplit) => void;
 	onRoleChange: (style: string, role: Roles[string]) => void;
 }) {
-	const panelId = useId();
-	const [showSettings, setShowSettings] = useState(false);
-	const needsEncoding = Boolean(
-		data?.primary_file.requires_encoding_confirmation ||
-			data?.secondary_file?.requires_encoding_confirmation,
-	);
-	const emptyTrack =
-		data && (!data.primary_count || (hasSecondary && !data.secondary_count));
-	// Encoding confirmation sits next to the affected file. Other blockers
-	// open this panel so the options needed to resolve them are available.
-	const blocked = Boolean(
-		error || (data && !data.can_import && (!needsEncoding || emptyTrack)),
-	);
-	const splitNeedsReview = Boolean(
-		data && !hasSecondary && lineSplit !== "none" && !data.secondary_count,
-	);
-	const needsReview = blocked || splitNeedsReview;
-	const open = showSettings || needsReview;
 	const styles =
-		!hasSecondary && lineSplit === "none"
-			? data?.primary_file.styles
-			: undefined;
-	const warnings = [...new Set(data?.warnings)].filter(
-		(warning) =>
-			!(
-				needsEncoding &&
-				warning.endsWith("已尝试用 CP932 解码，请在预览中核对文字并选择 CP932")
-			),
+		lineSplit === "none"
+			? (data?.primary_file.styles.filter(
+					(style) => style.cue_count > 0 && style.samples.length > 0,
+				) ?? [])
+			: [];
+	function roleRow(style: Preview["primary_file"]["styles"][number]) {
+		const requested = missing.includes(style.name)
+			? ""
+			: Object.hasOwn(roles, style.name)
+				? roles[style.name]
+				: style.default_role;
+		const value =
+			hasSecondary && requested === "secondary" ? "ignore" : requested;
+		return (
+			<label className="video-style" key={style.name}>
+				<span>
+					<span className="video-style-sample">{style.samples[0]}</span>
+					<small>
+						{style.name} · {style.cue_count} 条
+					</small>
+				</span>
+				<NativeSelect
+					aria-label={`${style.name} 分轨`}
+					value={value}
+					onChange={(e) =>
+						onRoleChange(style.name, e.target.value as Roles[string])
+					}
+				>
+					{!value && (
+						<option value="" disabled>
+							请选择用途
+						</option>
+					)}
+					<option value="primary">学习原文</option>
+					{!hasSecondary && <option value="secondary">参考译文</option>}
+					<option value="ignore">忽略</option>
+				</NativeSelect>
+			</label>
+		);
+	}
+	const normalStyles = styles.filter(
+		(style) =>
+			style.default_role !== "ignore" ||
+			(Object.hasOwn(roles, style.name) && roles[style.name] !== "ignore"),
+	);
+	const ignored = styles.filter(
+		(style) =>
+			style.default_role === "ignore" &&
+			(!Object.hasOwn(roles, style.name) || roles[style.name] === "ignore"),
+	);
+	const showLine = Boolean(
+		data?.primary_file.bilingual_line_sample || lineSplit !== "none",
+	);
+	const lineField = (
+		<label className="video-setting-row">
+			双语行拆分
+			<NativeSelect
+				value={needsLineChoice ? "" : lineSplit}
+				onChange={(e) => onLineSplitChange(e.target.value as LineSplit)}
+			>
+				{needsLineChoice && (
+					<option value="" disabled>
+						请选择行的用途
+					</option>
+				)}
+				<option value="none">保留原行</option>
+				<option value="first_primary_second_secondary">
+					{hasSecondary ? "取上行原文" : "先原文，后译文"}
+				</option>
+				<option value="first_secondary_second_primary">
+					{hasSecondary ? "取下行原文" : "先译文，后原文"}
+				</option>
+			</NativeSelect>
+		</label>
+	);
+	const warnings = (data?.warnings ?? []).filter(
+		(w) => !w.endsWith("已尝试用 CP932 解码，请在预览中核对文字并选择 CP932"),
+	);
+	const expandAdvanced = Boolean(
+		error ||
+			(!ambiguous &&
+				data &&
+				!hasSecondary &&
+				!data.primary_count &&
+				styles.length),
+	);
+	const roleRows = (
+		<>
+			{normalStyles.map(roleRow)}
+			{ignored.length > 0 && (
+				<details>
+					<summary>已忽略的样式（{ignored.length}）</summary>
+					{ignored.map(roleRow)}
+				</details>
+			)}
+		</>
 	);
 	return (
 		<section className="video-parse-settings">
-			<button
-				className="video-parse-toggle"
-				type="button"
-				aria-controls={panelId}
-				aria-expanded={open}
-				aria-disabled={needsReview}
-				onClick={() => {
-					if (!needsReview) setShowSettings((value) => !value);
-				}}
-			>
-				预览与解析设置
-				<span aria-hidden="true">{open ? "⌄" : "›"}</span>
-			</button>
-			{updating && (
-				<p className="video-parse-status" role="status">
-					正在解析字幕…
+			{ambiguous && (
+				<section aria-label="字幕分轨" className="video-track-review">
+					<h3>{hasSecondary ? "原文文件内的字幕" : "字幕用途"}</h3>
+					{inherited && (
+						<p className="video-scheme-note">已沿用此来源上次的分轨</p>
+					)}
+					{showLine && (
+						<>
+							{data?.primary_file.bilingual_line_sample && (
+								<p className="video-line-sample">
+									{data.primary_file.bilingual_line_sample.join("\n")}
+								</p>
+							)}
+							{lineField}
+						</>
+					)}
+					{roleRows}
+				</section>
+			)}
+			<InlineError error={error} />
+			{updating && <small role="status">正在解析字幕…</small>}
+			{warnings.map((w) => (
+				<p className="video-warning" role="status" key={w}>
+					{w === "副字幕文件没有可用条目"
+						? "副字幕文件没有可用条目。请更换或移除副字幕。"
+						: w}
 				</p>
-			)}
-			{!updating && warnings.length > 0 && (
-				<div role={blocked ? "alert" : "status"}>
-					{warnings.map((warning) => (
-						<p className="video-warning" key={warning}>
-							{warning === "副字幕文件没有可用条目"
-								? "副字幕文件没有可用条目。请更换或移除副字幕。"
-								: warning}
-						</p>
-					))}
-				</div>
-			)}
-			<div
-				className="video-parse-body"
-				id={panelId}
-				hidden={!open}
-				onChange={() => setShowSettings(true)}
+			))}
+			{data && !updating && !error && <SubtitleSample data={data} />}
+			<details
+				className="video-advanced"
+				key={expandAdvanced ? "attention" : "ready"}
+				open={expandAdvanced ? true : undefined}
 			>
-				<InlineError error={error} />
-				{blocked && !updating && !error && warnings.length === 0 && (
-					<p className="video-warning" role="alert">
-						当前字幕无法导入。请检查文件或解析设置。
-					</p>
-				)}
+				<summary>高级设置</summary>
+				{(!showLine || !ambiguous) && lineField}
+				{!ambiguous && roleRows}
 				{!data?.primary_file.requires_encoding_confirmation && (
 					<EncodingField
 						track="primary"
@@ -177,87 +304,7 @@ export function SubtitleImportSettings({
 							onChange={onEncodingChange}
 						/>
 					)}
-				{!hasSecondary && (
-					<label className="field">
-						双语行拆分
-						<NativeSelect
-							value={lineSplit}
-							onChange={(event) =>
-								onLineSplitChange(event.target.value as LineSplit)
-							}
-						>
-							<option value="none">保留原行</option>
-							<option value="first_primary_second_secondary">
-								首行为主字幕，次行为副字幕
-							</option>
-							<option value="first_secondary_second_primary">
-								首行为副字幕，次行为主字幕
-							</option>
-						</NativeSelect>
-					</label>
-				)}
-				{styles && styles.length > 0 && (
-					<section className="video-input-group" aria-label="ASS Style 分轨">
-						<strong>ASS Style 分轨</strong>
-						{styles.map((style) => (
-							<label className="video-style" key={style.name}>
-								<span>
-									{style.name} · {style.cue_count} 条
-									<small>{style.samples.join(" ／ ")}</small>
-								</span>
-								<NativeSelect
-									aria-label={`${style.name} 分轨`}
-									value={
-										Object.hasOwn(roles, style.name)
-											? roles[style.name]
-											: style.default_role
-									}
-									onChange={(event) =>
-										onRoleChange(
-											style.name,
-											event.target.value as Roles[string],
-										)
-									}
-								>
-									<option value="primary">主字幕</option>
-									<option value="secondary">副字幕</option>
-									<option value="ignore">忽略</option>
-								</NativeSelect>
-							</label>
-						))}
-					</section>
-				)}
-				{data && !updating && (
-					<section className="video-preview" aria-label="字幕预览">
-						<h3>字幕预览</h3>
-						<p>
-							主字幕 {data.primary_count} 条 · 副字幕 {data.secondary_count} 条
-						</p>
-						<div className="video-preview-tracks">
-							{(["primary", "secondary"] as const).map((track) => {
-								const cues =
-									track === "primary" ? data.primary_cues : data.secondary_cues;
-								if (!cues.length) return null;
-								return (
-									<div key={track}>
-										<strong>{labels[track]}</strong>
-										{cues.map((cue) => (
-											<p key={cue.cue_id}>
-												<small>
-													{videoTime(cue.start_ms)} – {videoTime(cue.end_ms)}
-												</small>
-												<span lang={track === "primary" ? "ja" : undefined}>
-													{cue.text}
-												</span>
-											</p>
-										))}
-									</div>
-								);
-							})}
-						</div>
-					</section>
-				)}
-			</div>
+			</details>
 		</section>
 	);
 }

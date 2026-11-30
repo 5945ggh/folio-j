@@ -170,6 +170,14 @@ export async function sourceOnboarding(h: BrowserHarness): Promise<string> {
 		);
 		const dialog = openDialog();
 		check(dialog, "Missing empty-source import dialog");
+		const currentTitle = () => {
+			const heading = document.getElementById(
+				dialog.getAttribute("aria-labelledby") ?? "",
+			);
+			return heading && dialog.contains(heading) && heading.checkVisibility()
+				? heading.textContent
+				: null;
+		};
 		check(
 			dialog
 				.querySelector(".import-source-empty")
@@ -193,8 +201,7 @@ export async function sourceOnboarding(h: BrowserHarness): Promise<string> {
 		check(emptyAction, "The whole empty-source region must be a button");
 		emptyAction.click();
 		await until(
-			() =>
-				container.querySelector("#import-title")?.textContent === "新建来源",
+			() => currentTitle() === "新建来源",
 			"Empty-source CTA must open the new-source view",
 		);
 		const name = container.querySelector<HTMLInputElement>(
@@ -223,8 +230,7 @@ export async function sourceOnboarding(h: BrowserHarness): Promise<string> {
 		inputValue(reopenedName, "最初の来源");
 		action("创建来源").click();
 		await until(
-			() =>
-				container.querySelector("#import-title")?.textContent === "导入书籍",
+			() => currentTitle() === "导入书籍",
 			"Creating a source must return to the import view",
 		);
 		const request = createdRequest();

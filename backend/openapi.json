@@ -9065,6 +9065,20 @@
       },
       "SubtitleFilePreview": {
         "properties": {
+          "bilingual_line_sample": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bilingual Line Sample"
+          },
           "cue_count": {
             "title": "Cue Count",
             "type": "integer"
@@ -10375,17 +10389,10 @@
         "additionalProperties": false,
         "properties": {
           "media_path": {
-            "anyOf": [
-              {
-                "maxLength": 4096,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Media Path"
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Media Path",
+            "type": "string"
           },
           "primary": {
             "anyOf": [
@@ -10424,7 +10431,8 @@
         },
         "required": [
           "primary",
-          "title"
+          "title",
+          "media_path"
         ],
         "title": "VideoImportInput",
         "type": "object"

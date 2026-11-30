@@ -255,7 +255,7 @@ class NativePicker:
             _check_wait(selection.stopped, deadline)
             return result
         except (OSError, ValueError) as exc:
-            raise PickerError(503, "无法启动系统选择窗口或读取结果，请手动粘贴路径。") from exc
+            raise PickerError(503, "无法启动系统选择窗口或读取结果。") from exc
         finally:
             self._release(selection)
 

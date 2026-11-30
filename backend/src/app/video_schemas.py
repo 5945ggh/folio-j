@@ -39,7 +39,7 @@ class SubtitlePreviewInput(StrictInput):
 
 class VideoImportInput(SubtitlePreviewInput):
     title: str = Field(min_length=1, max_length=300)
-    media_path: LocalPath | None = None
+    media_path: LocalPath
 
     @field_validator("title")
     @classmethod

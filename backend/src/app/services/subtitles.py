@@ -79,6 +79,8 @@ class SubtitleInput:
 class TrackSelection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
+    # An external reference file supplies the entire secondary track. In that case,
+    # a choice here only determines which text remains on the primary track.
     style_roles: dict[str, StyleRole] = Field(default_factory=dict)
     line_split: LineSplit = "none"
 
@@ -93,6 +95,7 @@ class SubtitleStylePreview(BaseModel):
 class SubtitleFilePreview(BaseModel):
     encoding: DetectedEncoding
     requires_encoding_confirmation: bool
+    bilingual_line_sample: tuple[str, ...] | None = None
     styles: tuple[SubtitleStylePreview, ...]
     cue_count: int
 
@@ -447,6 +450,21 @@ def _styles_for_preview(
     )
 
 
+def _bilingual_line_sample(cues: list[_ParsedCue]) -> tuple[str, str] | None:
+    for parsed in cues:
+        if len(parsed.hard_lines) != 2:
+            continue
+        first, second = parsed.hard_lines
+        for original, reference in ((first, second), (second, first)):
+            if (
+                _KANA.search(original)
+                and not _KANA.search(reference)
+                and any(char.isalpha() for char in reference)
+            ):
+                return _preview_text(first), _preview_text(second)
+    return None
+
+
 def _parse_file(subtitle: SubtitleInput) -> _ParsedFile:
     raw = _raw_input(subtitle)
     text, encoding = _decode(raw.content, subtitle.encoding)
@@ -464,6 +482,7 @@ def _parse_file(subtitle: SubtitleInput) -> _ParsedFile:
         SubtitleFilePreview(
             encoding=encoding,
             requires_encoding_confirmation=requires_confirmation,
+            bilingual_line_sample=_bilingual_line_sample(cues),
             styles=style_previews,
             cue_count=len(cues),
         ),
@@ -476,38 +495,35 @@ def _tracks(
     primary: SubtitleInput, secondary: SubtitleInput | None, selection: TrackSelection | None
 ) -> _Tracks:
     selection = selection if selection is not None else TrackSelection()
-    if selection.style_roles and (secondary is not None or selection.line_split != "none"):
-        raise SubtitleError("track_selection", "按 Style 分轨不能与独立副字幕或同行拆分同时使用")
-    if secondary is not None and selection.line_split != "none":
-        raise SubtitleError("track_selection", "独立副字幕与同行拆分只能选择一种")
+    if selection.style_roles and selection.line_split != "none":
+        raise SubtitleError("track_selection", "按样式分轨与双语行拆分只能选择一种")
 
     main = _parse_file(primary)
     reference = _parse_file(secondary) if secondary is not None else None
     warnings = [f"主字幕 · {warning}" for warning in main.warnings]
     primary_cues: list[TimedTextCue] = []
     secondary_cues: list[TimedTextCue] = []
-    if reference is not None:
-        primary_cues.extend(parsed.cue for parsed in main.cues)
-        secondary_cues.extend(parsed.cue for parsed in reference.cues)
-        warnings.extend(f"副字幕 · {warning}" for warning in reference.warnings)
-        if not secondary_cues:
-            warnings.append("副字幕文件没有可用条目")
-    elif selection.line_split != "none":
+    if selection.line_split != "none":
         ambiguous = 0
+        found_pair = False
         for parsed in main.cues:
             if len(parsed.hard_lines) == 2:
+                found_pair = True
                 first, second = parsed.hard_lines
                 if selection.line_split == "first_secondary_second_primary":
                     first, second = second, first
                 primary_cues.append(parsed.cue.model_copy(update={"text": first}))
-                secondary_cues.append(parsed.cue.model_copy(update={"text": second}))
+                if reference is None:
+                    secondary_cues.append(parsed.cue.model_copy(update={"text": second}))
             else:
                 ambiguous += len(parsed.hard_lines) > 2
                 primary_cues.append(parsed.cue)
         if ambiguous:
             warnings.append(f"{ambiguous} 条字幕有两行以上，已将整条保留在主字幕")
-        if not secondary_cues:
+        if not found_pair:
             warnings.append("没有找到可拆分成主副字幕的两行条目")
+    elif reference is not None and not selection.style_roles:
+        primary_cues.extend(parsed.cue for parsed in main.cues)
     else:
         roles = {style.name: style.default_role for style in main.preview.styles}
         if selection.style_roles.keys() - roles.keys():
@@ -517,8 +533,13 @@ def _tracks(
             role = roles.get(parsed.style, "primary")
             if role == "primary":
                 primary_cues.append(parsed.cue)
-            elif role == "secondary":
+            elif role == "secondary" and reference is None:
                 secondary_cues.append(parsed.cue)
+    if reference is not None:
+        secondary_cues.extend(parsed.cue for parsed in reference.cues)
+        warnings.extend(f"副字幕 · {warning}" for warning in reference.warnings)
+        if not secondary_cues:
+            warnings.append("副字幕文件没有可用条目")
     if not primary_cues:
         warnings.append("主字幕没有可用条目，请检查文件或分轨设置")
     return _Tracks(

@@ -59,27 +59,21 @@ router = APIRouter(prefix="/api", route_class=_VideoRoute)
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
-async def _guard_input(data: SubtitlePreviewInput, request: Request) -> None:
-    if (
-        isinstance(data.primary, LocalSubtitle)
-        or isinstance(data.secondary, LocalSubtitle)
-        or isinstance(data, VideoImportInput)
-        and data.media_path is not None
-    ):
-        await require_local_request(request)
-
-
 @router.post("/videos/subtitle-preview", operation_id="previewVideoSubtitles")
 async def preview(data: SubtitlePreviewInput, request: Request) -> SubtitlePreview:
-    await _guard_input(data, request)
+    if isinstance(data.primary, LocalSubtitle) or isinstance(data.secondary, LocalSubtitle):
+        await require_local_request(request)
     return await videos.preview(data)
 
 
-@router.post("/sources/{source_id}/videos", operation_id="importVideo")
+@router.post(
+    "/sources/{source_id}/videos",
+    operation_id="importVideo",
+    dependencies=[Depends(require_local_request)],
+)
 async def import_video(
     source_id: str, data: VideoImportInput, request: Request, session: Session
 ) -> VideoImportReceipt:
-    await _guard_input(data, request)
     return await videos.import_video(
         session,
         source_id,
