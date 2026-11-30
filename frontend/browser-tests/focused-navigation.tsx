@@ -2,6 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link, type Location, useLocation, useNavigate } from "react-router";
 import type { components } from "../src/api/schema";
+import {
+	DEFAULT_DICTIONARY_PREFERENCES,
+	DICTIONARY_PREFERENCES_KEY,
+} from "../src/dictionary/preferences";
 import { checkAnkiRubyCoordinates } from "./anki-source-ruby";
 import type { BrowserHarness } from "./harness";
 import { defaultContextCopySettings } from "./reader-context-copy-fixture";
@@ -36,7 +40,6 @@ const analysis: Schema["AnalysisDetail"] = {
 
 /** Real routes and controls; every request is handled by an offline fixture. */
 export async function focusedNavigation(h: BrowserHarness) {
-	const { App, appRoutes } = await import("../src/App");
 	const check: BrowserHarness["check"] = h.check;
 	const params = new URLSearchParams(location.search);
 	const metadataScene = params.get("notice-metadata");
@@ -44,6 +47,7 @@ export async function focusedNavigation(h: BrowserHarness) {
 	if (ankiScene) checkAnkiRubyCoordinates(check);
 	if (metadataScene === "failed" || metadataScene === "long")
 		return segmentNoticeMetadata(h, metadataScene);
+	const { App, appRoutes } = await import("../src/App");
 	const capture = params.has("capture") || params.has("preview");
 	// Keep the harness output from displacing the full-height application surface.
 	document.querySelector<HTMLElement>("#result")?.setAttribute("hidden", "");
@@ -1199,6 +1203,11 @@ async function segmentNoticeMetadata(
 	h: BrowserHarness,
 	scene: "failed" | "long",
 ) {
+	// The runner reuses its browser profile. Keep lookup disabled in this notice fixture.
+	localStorage.setItem(
+		DICTIONARY_PREFERENCES_KEY,
+		JSON.stringify(DEFAULT_DICTIONARY_PREFERENCES),
+	);
 	const { App, appRoutes } = await import("../src/App");
 	const check: BrowserHarness["check"] = h.check;
 	const capture = new URLSearchParams(location.search).has("capture");
