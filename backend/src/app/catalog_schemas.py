@@ -38,6 +38,12 @@ class MaterialUsageInput(StrictInput):
     expected_revision: int = Field(ge=0)
 
 
+class VideoCatalogSummary(BaseModel):
+    duration_ms: int | None
+    position_ms: int | None
+    subtitle_tracks: Literal[1, 2] | None
+
+
 class MaterialCatalogItem(MaterialSummary):
     type: MaterialType = "book"
     source_title: str
@@ -45,6 +51,7 @@ class MaterialCatalogItem(MaterialSummary):
     status: ReadingStatus
     usage_revision: int
     last_opened_at: datetime | None
+    video: VideoCatalogSummary | None = None
 
 
 class SourceCatalogItem(SourceResponse):

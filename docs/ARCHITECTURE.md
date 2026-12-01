@@ -67,7 +67,7 @@ flowchart LR
 
 Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在同一写事务中标记来源、所属材料及学习内容，并清理全部下属材料的托管副本与派生阅读数据，具体范围见第 3.1 节。独立材料删除保留 Material 身份墓碑并清理其托管副本及派生阅读数据，默认保留学习积累。显式选择一并删除时，同事务处理精确关联片段及其讲解、讨论和任务，具体规则见第 3.1 节。独立翻译任务按第 4.8 节撤销。接受问答、成功保存持久讲解或建立精确材料出处时，在对应短写事务中首次设置 `text_locked_at`；共同保护函数不提交事务、不递增片段记录 revision，也不重写已有锁定时间。原文编辑、来源／片段删除共用事务校验边界。
 
-数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，`0007_media_tool_settings` 新增媒体工具路径设置单例，`0008_media_binding_revisions` 保存解绑后的最后修订号，当前 head 共 38 张业务表。空库顺序执行八份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
+数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，`0007_media_tool_settings` 新增媒体工具路径设置单例，`0008_media_binding_revisions` 保存解绑后的最后修订号，`0009_video_catalog_subtitles` 为目录保存字幕轨数，当前 head 共 38 张业务表。空库顺序执行九份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
 
 迁移与应用读取同一配置的数据库路径，连接始终启用外键。迁移使用显式 `BEGIN IMMEDIATE` 与事务性 DDL，提交前执行全库 `foreign_key_check`；执行或校验失败会回滚 DDL、数据及版本记录。初始基线支持显式完整降级到 base，该操作删除全部应用表，包含自引用历史的降级回归已通过。`just dev`／`just start` 先执行迁移，不自动删库或修改版本标签。需保留日常数据或发布第一版后继续维护增量升级路径；旧开发库边界见[升级与备份](UPGRADING.md#当前迁移基线)，等价性及本机对齐证据见[迁移基线验收](handovers/archived/STORAGE_HISTORY.md#开发期迁移基线)。
 
@@ -105,7 +105,7 @@ Source、Segment、Material、Analysis 等独立记录使用 ULID 身份；Profi
 | `Segment` | `source_id`、`text`、译文、语境、备注、听写、`source_ref`、`text_locked_at` | 学习目标原文入库做 NFC；`source_ref` 为自由文本出处，精确材料出处经独立关系保存；片段分词数据待后续接入 |
 | `Material` | `source_id`、`material_type`、标题、源字节摘要、`version_id`、产物摘要、契约版本 | 零大 BLOB 的公共身份表；同 Source、同模态、同源字节的活跃材料复用身份，删除后保留墓碑 |
 | `EpubMaterial` | `material_id` PK/FK、`original_bytes`、`compiled_bundle`、`warnings` | EPUB 不可变内容，增量迁移保留原字节与编译包 |
-| `TimedTextMaterial` | `material_id` PK/FK、`raw_bundle`、`compiled_bundle`、`warnings`、`duration_ms` | 视频不可变字幕资产；时长覆盖两轨全部 Cue |
+| `TimedTextMaterial` | `material_id` PK/FK、`raw_bundle`、`compiled_bundle`、`warnings`、`duration_ms`、`subtitle_tracks` | 视频不可变字幕资产；时长覆盖两轨全部 Cue |
 | `MediaFileBinding` | `material_id` PK/FK、本机路径、指纹、探测 JSON、首选音轨、同步偏移、绑定 revision、更新时间 | 可选媒体绑定，变更不改变材料版本；不托管外部文件 |
 | `MediaPlaybackPosition` | `material_id` PK/FK、毫秒位置、倍速、呈现偏好 JSON、revision、更新时间 | 独立于 EPUB 阅读位置的时间轴播放状态底座 |
 | `MaterialCustomCover` | `material_id`、媒体类型、用户上传图片字节 | 持久展示覆盖，独立于可重建封面缓存；信息修订由 Material 的 `metadata_revision` 管理 |
@@ -139,7 +139,7 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 
 前端提交后关闭导入弹窗，以当前标签页内存保存文件、来源与请求状态，站内导航不取消该请求；网格占位不是正式 Material。后端仍通过同步 HTTP 请求完成编译与完整分词并原子发布，不新增持久导入任务或 API／schema。成功后刷新目录与来源计数，当前筛选或页码未包含结果时保留临时可点击入口；失败允许同文件重试或移除提示。刷新或关闭页面后不承诺恢复该内存状态；响应丢失后的同字节重导沿用后端复用规则。
 
-素材库、来源素材与来源概览共用导入任务投影。实际呈现的正式书卡 ID 用于隐藏重复入口；目录成功刷新且停止获取后，才消费相应成功记录。来源全部书籍窗口打开时，后方预览不消费成功反馈，避免当前筛选窗口的临时入口丢失；材料及来源删除的失效清理独立于该消费资格。
+素材库、来源素材与来源概览共用导入任务投影。实际呈现的正式书卡 ID 用于隐藏重复入口；目录成功刷新且停止获取后，才消费相应成功记录。来源素材页只消费当前书籍分页实际展示的记录，概览只消费素材摘要中实际展示的记录。筛选之外的成功导入保留临时入口；材料及来源删除的失效清理独立于该消费资格。
 
 #### EPUB 编译与存储格式
 
@@ -158,6 +158,8 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 V1 将 ASS／SRT 主、副字幕编译为视频素材。`timed_text_storage.py` 读取单条 zlib 压缩 UTF-8 JSON，解压预算 64 MiB；结构包含 `contract=timed-text-v1`、非空 `primary_cues` 和可选 `secondary_cues`。Cue 保存 `cue_id`、`start_ms`、`end_ms`、NFC `text`，ID 在各轨内唯一，区间须落在 `duration_ms` 内。产物摘要基于解压后的 JSON 字节，原始输入摘要基于 `raw_bundle`。新原始信封按轨顺序封装格式与确切字节，路径、文件名、分轨选择与视频绑定均不参与输入身份。备份验证新信封结构，同时接受通过摘要校验的 V0-A 旧样本。
 
 `POST /api/videos/subtitle-preview` 返回分轨建议、警告、计数与样例，并与导入共用完整编译 JSON 的大小校验；超预算时保留预览诊断并禁止导入。SRT 的物理换行与 `<br>` 使用相同的双语分行规则，正文中的时间范围不作为损坏时间码处理。导入在写事务外构建字幕及首代 Sudachi 资产，再于同一短事务内发布身份、托管字幕、分词资产和本机视频绑定。已解绑、路径失联的素材仍可读取托管字幕。
+
+视频目录通过同一条列表查询读取绑定探测的容器时长、最近保存的播放位置，以及编译字幕的有效轨数。导入时写入轨数，旧素材在迁移时从校验通过的字幕包回填。目录读取无需解包字幕。
 
 媒体工具在工作线程中有界探测本机文件；容器时长与流摘要随绑定保存，独立于字幕时间轴。绑定使用文件长度及首尾各最多 64 KiB 计算抽样指纹；采样及媒体处理前后核对文件身份、大小和修改时间，读取期间发生替换或改写时拒绝发布。重绑与解绑保留素材版本并使自动封面缓存失效。自定义封面优先，其次按需从绑定视频提取静态 JPEG；提取后重新核对文件及绑定身份。视频提取失败显示占位并保留重试，旧的空封面缓存也允许重新提取；成功缓存仍复用。
 
@@ -791,7 +793,7 @@ C2 将“保存为学习片段”的目标快照、语境预装和草稿编辑�
 
 缓存合并保留较新的 Job；相同或较旧版本的重复观察不再写入缓存，避免共享查询订阅形成更新循环。所有讨论成果由协调器在终态通知页面；快捷提问本身不产生持久讲解，后续显式保存沿用同一成果通知和阅读位置判断。轮询可能先于受理核实发现成果，此时也按 Job 的 `request_id` 查找首次提交快照。
 
-`catalog/state.ts` 集中 Source 内容视图的默认排序解析、窗口展开／关闭及参数清理，并返回对应的 push／replace 选择。`useSourceContentLocation` 只负责 Router 与偏好读取适配；页面不再各自维护清理字段。来源栏查询保持独立，窗口返回保留内容筛选，显式 URL 排序优先于存储偏好；旧入口和 `expanded=book` 链接继续兼容。
+`catalog/state.ts` 解析来源视图与排序偏好，切换页签时清理内容查询，保留独立的来源栏条件。素材页对书籍和视频分别请求分页。显式 URL 排序优先于本地偏好，旧窗口链接通过 replace 归一为分组素材页，筛选、排序和对应类型的页码随来源保留。
 
 目录搜索共用 `catalog/SearchInput.tsx` 和 `catalog/search-draft.ts`：前者同步呈现本地草稿，后者管理组合状态、最终文本提交及去重，外部查询或路由变化重置草稿。组合结束读取输入框完整值，避免把组合事件的局部 `data` 当作查询。当前目录路由不依赖 Router loader，`useCatalogState` 对包含 `q` 的参数写入启用 `flushSync`，让 URL 回显在下一次输入前完成；应用与浏览器回归使用 `react-router/dom` 的 `RouterProvider` 提供同步更新实现。
 

@@ -15,7 +15,7 @@ export function useVideoImportFeedback() {
 		if (!result) return;
 		const url = `/materials/${CSS.escape(result.materialId)}`;
 		const links = document.querySelectorAll<HTMLAnchorElement>(
-			`a.book-main-link[href="${url}"]`,
+			`a:is(.video-card-link, .source-material-row)[href="${url}"]`,
 		);
 		const card = Array.from(links).find((link) => link.getClientRects().length);
 		(card ?? notice.current?.querySelector("a"))?.focus();

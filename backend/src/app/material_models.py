@@ -71,6 +71,7 @@ class TimedTextMaterial(Base):
     compiled_bundle: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     warnings: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    subtitle_tracks: Mapped[int | None] = mapped_column(Integer)
 
 
 class MediaFileBinding(Base):

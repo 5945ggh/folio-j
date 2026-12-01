@@ -257,11 +257,13 @@
 .app-shell.library-a1 .catalog-body {
 	padding-top: 26px;
 }
-.book-grid {
+.material-grid {
 	display: grid;
+	align-items: start;
+}
+.book-grid {
 	grid-template-columns: repeat(auto-fill, minmax(0, var(--card-width, 216px)));
 	gap: 32px;
-	align-items: start;
 }
 .book-card {
 	min-width: 0;

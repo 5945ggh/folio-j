@@ -1,309 +1,34 @@
-import {
-	keepPreviousData,
-	useQuery,
-	useQueryClient,
-} from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import type { Source } from "../content";
-import { ConfirmDialog, dateLabel, InlineError } from "../Shared";
+import { dateLabel, InlineError } from "../Shared";
 import { SegmentDeleteDialog } from "../segments/SegmentDeleteDialog";
 import {
 	type AnalysisQuery,
-	type Book,
-	type BookQuery,
 	type CatalogSegment,
 	catalogAnalyses,
-	catalogBooks,
 	catalogKeys,
 	catalogSegments,
 	type SegmentQuery,
 } from "./api";
-import { BookDeleteDialog } from "./BookDeleteDialog";
-import { BookEditDialog } from "./BookEditDialog";
-import { BookCatalog, BookGrid } from "./Books";
+
 import { CatalogToolbar, Pagination, Tabs } from "./Controls";
 import {
 	useCatalogScroll,
 	useCatalogState,
 	useSourceContentLocation,
 } from "./hooks";
-import { useImportTasks } from "./ImportCards";
-import { ImportDialog } from "./ImportDialog";
+
 import { Icon } from "./LibraryTools";
 import { sourceListState } from "./presentation";
 import { SegmentMenu } from "./SegmentMenu";
 import { SegmentMetadata } from "./SegmentMetadata";
+import { SourceImportAction } from "./SourceImportAction";
+import { SourceMaterialFilter, SourceMaterials } from "./SourceMaterials";
 import { SourceOverview } from "./SourceOverview";
 import { analysisDestination, lastCatalogPage } from "./state";
-import { useVideoImportFeedback } from "./VideoImportFeedback";
 
-function SourceBooks({
-	source,
-	expanded,
-	expandedType,
-	onExpandedChange,
-}: {
-	source: Source;
-	expanded: boolean;
-	expandedType: Book["type"];
-	onExpandedChange: (expanded: boolean, type?: Book["type"]) => void;
-}) {
-	const { feedback, onVideoImported } = useVideoImportFeedback();
-	const [adding, setAdding] = useState<Book["type"] | null>(null);
-	const [editing, setEditing] = useState<string | null>(null);
-	const [deleting, setDeleting] = useState<Book | null>(null);
-	const focusAfterEdit = useRef(false);
-	const client = useQueryClient();
-	const { state } = useCatalogState("books", `source-books-${source.id}`);
-	const query: BookQuery = {
-		source_id: source.id,
-		type: "book",
-		sort: state.sort as BookQuery["sort"],
-		order: state.order,
-		page_size: 6,
-	};
-	const books = useQuery({
-		queryKey: catalogKeys.books(query),
-		queryFn: () => catalogBooks(query),
-	});
-	const videoQuery: BookQuery = { ...query, type: "video" };
-	const videos = useQuery({
-		queryKey: catalogKeys.books(videoQuery),
-		queryFn: () => catalogBooks(videoQuery),
-	});
-	const renderedBooks = books.isSuccess ? books.data.items : [];
-	const imports = useImportTasks(
-		renderedBooks,
-		source.id,
-		books.isSuccess && !books.isFetching && !expanded,
-	);
-	useEffect(() => {
-		if (
-			editing !== null ||
-			deleting !== null ||
-			!focusAfterEdit.current ||
-			books.isFetching ||
-			books.data !== client.getQueryData(catalogKeys.books(query))
-		)
-			return;
-		focusAfterEdit.current = false;
-		const active = document.activeElement;
-		const container = document.getElementById("source-content-panel-materials");
-		if (
-			!active ||
-			active === document.body ||
-			!active.isConnected ||
-			active === container
-		)
-			(
-				container?.querySelector<HTMLElement>(
-					".book-menu-trigger, button:not(:disabled), a[href]",
-				) ?? container
-			)?.focus();
-	});
-	const empty =
-		books.isSuccess &&
-		books.data.total === 0 &&
-		videos.data?.total === 0 &&
-		!imports.length;
-	useCatalogScroll(
-		books.isSuccess && !expanded,
-		`source-materials-${source.id}`,
-	);
-	function close() {
-		onExpandedChange(false);
-	}
-	function expand() {
-		onExpandedChange(true);
-	}
-	return (
-		<>
-			{!empty && !books.isPending && (
-				<div className="section-heading">
-					<h2>
-						书籍{" "}
-						{books.data && books.data.total > 0 && (
-							<span>· {books.data.total}</span>
-						)}
-					</h2>
-					<div className="actions">
-						<button
-							className="button secondary"
-							type="button"
-							onClick={(event) => {
-								event.currentTarget.focus();
-								setAdding("book");
-							}}
-						>
-							导入书籍
-						</button>
-						<button
-							className="button secondary"
-							type="button"
-							onClick={(event) => {
-								event.currentTarget.focus();
-								expand();
-							}}
-						>
-							查看全部
-						</button>
-					</div>
-				</div>
-			)}
-			{(imports.length > 0 || renderedBooks.length > 0) && (
-				<BookGrid
-					books={renderedBooks}
-					imports={imports}
-					returnLabel={source.title}
-					onEdit={setEditing}
-					onDelete={setDeleting}
-				/>
-			)}
-			{books.isPending ? (
-				<p role="status">正在加载素材…</p>
-			) : books.isError ? (
-				<>
-					<InlineError error={books.error} />
-					<button
-						className="button secondary"
-						type="button"
-						onClick={() => void books.refetch()}
-					>
-						重试
-					</button>
-				</>
-			) : empty ? (
-				<div className="source-welcome">
-					<div className="source-welcome-icon">
-						<Icon name="book" />
-					</div>
-					<h2>导入第一份素材</h2>
-					<p>选择 EPUB 书籍或视频字幕。</p>
-					<div className="actions">
-						<button
-							className="button primary"
-							type="button"
-							onClick={(event) => {
-								event.currentTarget.focus();
-								setAdding("book");
-							}}
-						>
-							导入书籍
-						</button>
-						<button
-							className="button secondary"
-							type="button"
-							onClick={() => setAdding("video")}
-						>
-							导入视频
-						</button>
-					</div>
-				</div>
-			) : null}
-			{!empty && (
-				<section aria-label="来源视频">
-					<div className="section-heading">
-						<h2>
-							视频{" "}
-							{Boolean(videos.data?.total) && (
-								<span>· {videos.data?.total}</span>
-							)}
-						</h2>
-						<div className="actions">
-							<button
-								className="button secondary"
-								type="button"
-								onClick={() => setAdding("video")}
-							>
-								导入视频
-							</button>
-							{Boolean(videos.data?.total) && (
-								<button
-									className="button secondary"
-									type="button"
-									onClick={() => onExpandedChange(true, "video")}
-								>
-									查看全部视频
-								</button>
-							)}
-						</div>
-					</div>
-					{videos.isError ? (
-						<InlineError error={videos.error} />
-					) : videos.isPending ? (
-						<p role="status">正在加载视频…</p>
-					) : videos.data.items.length > 0 ? (
-						<BookGrid
-							books={videos.data.items}
-							returnLabel={source.title}
-							onEdit={setEditing}
-							onDelete={setDeleting}
-						/>
-					) : (
-						<p className="overview-empty-hint">尚未导入视频</p>
-					)}
-				</section>
-			)}
-			{expanded && (
-				<ConfirmDialog
-					className="scoped-material-dialog"
-					animateEntrance={false}
-					titleId="source-books-title"
-					restoreFocusId="source-content-tab-materials"
-					onClose={close}
-				>
-					<div className="section-heading">
-						<div>
-							<p className="eyebrow">{source.title}</p>
-							<h2 id="source-books-title">
-								{expandedType === "book" ? "全部书籍" : "全部视频"}
-							</h2>
-						</div>
-						<button
-							className="button secondary"
-							data-dialog-cancel
-							type="button"
-							onClick={close}
-						>
-							关闭
-						</button>
-					</div>
-					<BookCatalog type={expandedType} sourceId={source.id} internal />
-				</ConfirmDialog>
-			)}
-			{feedback}
-			{adding && (
-				<ImportDialog
-					onVideoImported={onVideoImported}
-					type={adding}
-					sourceId={source.id}
-					close={() => setAdding(null)}
-				/>
-			)}
-			{deleting !== null && (
-				<BookDeleteDialog
-					book={deleting}
-					close={() => {
-						focusAfterEdit.current = true;
-						setDeleting(null);
-					}}
-					restoreFocusId="source-content-panel-materials"
-				/>
-			)}
-			{editing !== null && (
-				<BookEditDialog
-					id={editing}
-					close={() => {
-						focusAfterEdit.current = true;
-						setEditing(null);
-					}}
-					restoreFocusId="source-content-panel-materials"
-				/>
-			)}
-		</>
-	);
-}
 function SourceSegments({
 	source,
 	onAddSegment,
@@ -625,27 +350,30 @@ export function SourceContent({
 	onAddSegment: () => void;
 	onShowInfo: () => void;
 }) {
-	const { view, expanded, expandedType, navigate } = useSourceContentLocation(
-		source.id,
-	);
-	function change(value: string) {
-		navigate({ type: "view", view: value });
-	}
+	const { view, search, navigate } = useSourceContentLocation(source.id);
 	return (
 		<>
-			<Tabs
-				id="source-content"
-				className="source-content-tabs"
-				label="来源内容"
-				items={[
-					{ value: "overview", label: "概览" },
-					{ value: "materials", label: "素材" },
-					{ value: "segments", label: "片段" },
-					{ value: "analyses", label: "讲解" },
-				]}
-				value={view}
-				onChange={change}
-			/>
+			<div className="source-content-heading">
+				<Tabs
+					id="source-content"
+					className="source-content-tabs"
+					label="来源内容"
+					items={[
+						{ value: "overview", label: "概览" },
+						{ value: "materials", label: "素材" },
+						{ value: "segments", label: "片段" },
+						{ value: "analyses", label: "讲解" },
+					]}
+					value={view}
+					onChange={(value) => navigate(value as typeof view)}
+				/>
+				{view === "materials" && (
+					<div className="source-material-tools">
+						<SourceMaterialFilter sourceId={source.id} />
+						<SourceImportAction key={source.id} sourceId={source.id} toolbar />
+					</div>
+				)}
+			</div>
 			{(["overview", "materials", "segments", "analyses"] as const).map(
 				(panel) => (
 					<section
@@ -661,29 +389,18 @@ export function SourceContent({
 							(panel === "overview" ? (
 								<SourceOverview
 									source={source}
-									onView={change}
+									onView={navigate}
 									onAddSegment={onAddSegment}
 									onShowInfo={onShowInfo}
 								/>
 							) : panel === "materials" ? (
-								<SourceBooks
-									source={source}
-									expanded={expanded}
-									expandedType={expandedType}
-									onExpandedChange={(open, materialType) =>
-										navigate(
-											open
-												? { type: "open-books", materialType }
-												: { type: "close-books" },
-										)
-									}
-								/>
+								<SourceMaterials source={source} search={search} />
 							) : panel === "segments" ? (
 								<SourceSegments source={source} onAddSegment={onAddSegment} />
 							) : (
 								<SourceAnalyses
 									source={source}
-									onViewSegments={() => change("segments")}
+									onViewSegments={() => navigate("segments")}
 								/>
 							))}
 					</section>

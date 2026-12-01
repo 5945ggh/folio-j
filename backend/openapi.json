@@ -3792,6 +3792,16 @@
             "title": "Version Id",
             "type": "string"
           },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoCatalogSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "warnings": {
             "items": {
               "type": "string"
@@ -4300,6 +4310,16 @@
           "version_id": {
             "title": "Version Id",
             "type": "string"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoCatalogSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "warnings": {
             "items": {
@@ -10349,6 +10369,54 @@
           "expected_binding_revision"
         ],
         "title": "VideoBindingPreferencesUpdate",
+        "type": "object"
+      },
+      "VideoCatalogSummary": {
+        "properties": {
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "position_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position Ms"
+          },
+          "subtitle_tracks": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Tracks"
+          }
+        },
+        "required": [
+          "duration_ms",
+          "position_ms",
+          "subtitle_tracks"
+        ],
+        "title": "VideoCatalogSummary",
         "type": "object"
       },
       "VideoDisplayPreferences": {

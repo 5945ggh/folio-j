@@ -1,19 +1,15 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 import type { Source } from "../content";
 import { dateLabel, InlineError } from "../Shared";
-import { type Book, sourceOverviewQueries } from "./api";
-import { BookDeleteDialog } from "./BookDeleteDialog";
-import { BookEditDialog } from "./BookEditDialog";
-import { BookCard } from "./Books";
+import { sourceOverviewQueries } from "./api";
 import { useCatalogScroll } from "./hooks";
 import { ImportCards, useImportTasks } from "./ImportCards";
-import { ImportDialog } from "./ImportDialog";
 import { Icon } from "./LibraryTools";
 import { SegmentMetadata } from "./SegmentMetadata";
-import { analysisDestination } from "./state";
-import { useVideoImportFeedback } from "./VideoImportFeedback";
+import { SourceImportAction } from "./SourceImportAction";
+import { SourceMaterialRow } from "./SourceMaterialRow";
+import { analysisDestination, type SourceView } from "./state";
 
 function Retry({ error, retry }: { error: Error; retry: () => void }) {
 	return (
@@ -25,6 +21,7 @@ function Retry({ error, retry }: { error: Error; retry: () => void }) {
 		</>
 	);
 }
+
 export function SourceOverview({
 	source,
 	onView,
@@ -32,59 +29,37 @@ export function SourceOverview({
 	onShowInfo,
 }: {
 	source: Source;
-	onView: (view: string) => void;
+	onView: (view: SourceView) => void;
 	onAddSegment: () => void;
 	onShowInfo: () => void;
 }) {
 	const location = useLocation();
-	const { feedback, onVideoImported } = useVideoImportFeedback();
-	const [adding, setAdding] = useState<Book["type"] | null>(null);
-	const [editing, setEditing] = useState<string | null>(null);
-	const [deleting, setDeleting] = useState<Book | null>(null);
-	const focusAfterEdit = useRef(false);
-	const client = useQueryClient();
 	const overview = sourceOverviewQueries(source.id);
 	const analyses = useQuery(overview.analyses);
 	const segments = useQuery(overview.segments);
 	const books = useQuery(overview.books);
 	const videos = useQuery(overview.videos);
-	const renderedVideos = videos.data?.items ?? [];
-	const renderedBooks = books.isSuccess ? books.data.items : [];
+	const videoItems = videos.isSuccess ? videos.data.items : [];
+	// Reserve space for both kinds when the four-row summary is full.
+	const renderedBooks = books.isSuccess
+		? books.data.items.slice(0, Math.max(2, 4 - videoItems.length))
+		: [];
+	const renderedVideos = videoItems.slice(0, 4 - renderedBooks.length);
 	const imports = useImportTasks(
 		renderedBooks,
 		source.id,
-		books.isSuccess && !books.isFetching,
+		books.isSuccess &&
+			!books.isFetching &&
+			videos.isSuccess &&
+			!videos.isFetching,
 	);
-	useEffect(() => {
-		if (
-			editing !== null ||
-			deleting !== null ||
-			!focusAfterEdit.current ||
-			books.isFetching ||
-			books.data !== client.getQueryData(overview.books.queryKey)
-		)
-			return;
-		focusAfterEdit.current = false;
-		const active = document.activeElement;
-		const container = document.getElementById("source-content-panel-overview");
-		if (
-			!active ||
-			active === document.body ||
-			!active.isConnected ||
-			active === container
-		)
-			(
-				container?.querySelector<HTMLElement>(
-					".book-menu-trigger, button:not(:disabled), a[href]",
-				) ?? container
-			)?.focus();
-	});
-	const settled =
+	useCatalogScroll(
 		!analyses.isPending &&
-		!segments.isPending &&
-		!books.isPending &&
-		!videos.isPending;
-	useCatalogScroll(settled, `source-overview-${source.id}`);
+			!segments.isPending &&
+			!books.isPending &&
+			!videos.isPending,
+		`source-overview-${source.id}`,
+	);
 	const returnTo = {
 		to: `${location.pathname}${location.search}`,
 		label: source.title,
@@ -94,13 +69,10 @@ export function SourceOverview({
 		segments.isSuccess &&
 		analyses.data.total === 0 &&
 		segments.data.total === 0;
-	const empty =
-		emptyLearning &&
-		books.isSuccess &&
-		books.data.total === 0 &&
-		videos.isSuccess &&
-		videos.data.total === 0 &&
-		imports.length === 0;
+	const materialCount =
+		books.isSuccess && videos.isSuccess
+			? books.data.total + videos.data.total
+			: null;
 	const note = source.note && (
 		<section className="overview-note">
 			<h2>来源备注</h2>
@@ -117,131 +89,34 @@ export function SourceOverview({
 			</button>
 		</section>
 	);
-	const materials = (
-		<section className="overview-materials" aria-label="所属素材">
-			<div className="overview-heading">
-				<h2>所属素材</h2>
-				<button
-					type="button"
-					className="source-text-button"
-					onClick={() => onView("materials")}
-				>
-					查看全部
-				</button>
-			</div>
-			{(imports.length > 0 ||
-				renderedBooks.length > 0 ||
-				renderedVideos.length > 0) && (
-				<div className="overview-books">
-					<ImportCards tasks={imports} returnLabel={source.title} />
-					{[...renderedBooks, ...renderedVideos].map((book) => (
-						<BookCard
-							key={book.id}
-							book={book}
-							returnLabel={source.title}
-							onEdit={setEditing}
-							onDelete={setDeleting}
-						/>
-					))}
-				</div>
-			)}
-			{books.isPending ? (
-				<p role="status">正在加载素材…</p>
-			) : books.isError ? (
-				<Retry error={books.error} retry={() => void books.refetch()} />
-			) : books.data.total === 0 &&
-				videos.data?.total === 0 &&
-				imports.length === 0 ? (
-				<p className="overview-empty-hint">尚未导入素材</p>
-			) : null}
-			{videos.isError && (
-				<Retry error={videos.error} retry={() => void videos.refetch()} />
-			)}
-			<button
-				type="button"
-				className="source-text-button overview-import"
-				onClick={(event) => {
-					event.currentTarget.focus();
-					setAdding("book");
-				}}
-			>
-				导入书籍
-			</button>{" "}
-			<button
-				type="button"
-				className="source-text-button overview-import"
-				onClick={() => setAdding("video")}
-			>
-				导入视频
-			</button>
-		</section>
-	);
+
 	return (
-		<>
-			{empty ? (
-				<div className="overview-empty">
-					<div className="source-welcome">
-						<div className="source-welcome-icon">
-							<Icon name="book" />
+		<div className="source-overview">
+			<div className="overview-learning">
+				{emptyLearning ? (
+					<section className="overview-section" aria-label="片段与讲解">
+						<div className="overview-heading">
+							<h2>片段与讲解</h2>
 						</div>
-						<h2>从第一段内容开始</h2>
-						<p>可以添加日文片段，也可以先导入素材。</p>
-						<div className="actions">
+						<div className="overview-learning-empty">
+							<Icon name="file-text" />
+							<p>还没有片段与讲解</p>
+							<small>可以先添加一段原文，也可以在阅读时摘录。</small>
 							<button
 								type="button"
-								className="button primary"
+								className="source-text-button"
 								onClick={(event) => {
 									event.currentTarget.focus();
 									onAddSegment();
 								}}
 							>
+								<Icon name="plus" />
 								添加片段
 							</button>
-							<button
-								type="button"
-								className="button secondary"
-								onClick={(event) => {
-									event.currentTarget.focus();
-									setAdding("book");
-								}}
-							>
-								导入书籍
-							</button>{" "}
-							<button
-								type="button"
-								className="button secondary"
-								onClick={() => setAdding("video")}
-							>
-								导入视频
-							</button>
 						</div>
-					</div>
-					{note}
-				</div>
-			) : emptyLearning && books.isSuccess ? (
-				<div className="overview-sparse">
-					{materials}
-					<section className="sparse-learning">
-						<h2>片段与讲解</h2>
-						<p className="overview-empty-hint">
-							还没有片段和讲解，阅读时可以随时摘录。
-						</p>
-						<button
-							type="button"
-							className="source-text-button"
-							onClick={(event) => {
-								event.currentTarget.focus();
-								onAddSegment();
-							}}
-						>
-							添加片段
-						</button>
 					</section>
-					{note}
-				</div>
-			) : (
-				<div className="source-overview">
-					<div className="overview-learning">
+				) : (
+					<>
 						<section className="overview-section" aria-label="最近更新的讲解">
 							<div className="overview-heading">
 								<h2>最近更新的讲解</h2>
@@ -332,42 +207,54 @@ export function SourceOverview({
 								))
 							)}
 						</section>
+					</>
+				)}
+			</div>
+			<aside className="overview-reference">
+				<section className="overview-materials" aria-label="所属素材">
+					<div className="overview-heading">
+						<h2>
+							所属素材
+							{materialCount !== null && materialCount > 0 && (
+								<span className="source-group-count">{materialCount}</span>
+							)}
+						</h2>
+						{materialCount !== 0 && (
+							<button
+								className="source-text-button"
+								type="button"
+								onClick={() => onView("materials")}
+							>
+								查看全部
+							</button>
+						)}
 					</div>
-					<aside className="overview-reference">
-						{materials}
-						{note}
-					</aside>
-				</div>
-			)}
-			{feedback}
-			{adding && (
-				<ImportDialog
-					onVideoImported={onVideoImported}
-					type={adding}
-					sourceId={source.id}
-					close={() => setAdding(null)}
-				/>
-			)}
-			{deleting !== null && (
-				<BookDeleteDialog
-					book={deleting}
-					close={() => {
-						focusAfterEdit.current = true;
-						setDeleting(null);
-					}}
-					restoreFocusId="source-content-panel-overview"
-				/>
-			)}
-			{editing !== null && (
-				<BookEditDialog
-					id={editing}
-					close={() => {
-						focusAfterEdit.current = true;
-						setEditing(null);
-					}}
-					restoreFocusId="source-content-panel-overview"
-				/>
-			)}
-		</>
+					<div className="overview-books">
+						<ImportCards tasks={imports} returnLabel={source.title} />
+						{[...renderedBooks, ...renderedVideos].map((material) => (
+							<SourceMaterialRow
+								key={material.id}
+								material={material}
+								returnTo={returnTo}
+							/>
+						))}
+					</div>
+					{(books.isPending || videos.isPending) && (
+						<p role="status">正在加载素材…</p>
+					)}
+					{books.isError && (
+						<Retry error={books.error} retry={() => void books.refetch()} />
+					)}
+					{videos.isError && (
+						<Retry error={videos.error} retry={() => void videos.refetch()} />
+					)}
+					{materialCount === 0 && imports.length === 0 && (
+						<p className="overview-empty-hint">尚未导入素材</p>
+					)}
+					<SourceImportAction sourceId={source.id} />
+				</section>
+				{note}
+			</aside>
+		</div>
 	);
 }

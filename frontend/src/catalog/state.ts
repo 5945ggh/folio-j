@@ -78,6 +78,10 @@ export type CatalogState = {
 	order: "asc" | "desc";
 	page: number;
 };
+export function catalogPage(value: string | null): number {
+	const page = Number(value);
+	return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
 export function readCatalogState(
 	search: string,
 	kind: CatalogKind,
@@ -92,7 +96,6 @@ export function readCatalogState(
 	const order =
 		params.get(`${prefix}order`) ?? saved.get("order") ?? defaults.order;
 	const status = params.get(`${prefix}status`);
-	const page = Number(params.get(`${prefix}page`) ?? "1");
 	return {
 		q: params.get(`${prefix}q`) ?? "",
 		source_id: params.get(`${prefix}source`) ?? "",
@@ -106,7 +109,7 @@ export function readCatalogState(
 			? (sort as CatalogSort)
 			: (defaults.sort as CatalogSort),
 		order: order === "desc" ? "desc" : "asc",
-		page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+		page: catalogPage(params.get(`${prefix}page`)),
 	};
 }
 export function updateCatalogSearch(
@@ -120,7 +123,11 @@ export function updateCatalogSearch(
 		if (value === "" || (key === "page" && value === 1)) params.delete(name);
 		else params.set(name, String(value));
 	}
-	if (!("page" in patch)) params.delete(`${prefix}page`);
+	if (!("page" in patch)) {
+		params.delete(`${prefix}page`);
+		if (!prefix && params.get("view") === "materials")
+			params.delete("videoPage");
+	}
 	return params.toString();
 }
 export function lastCatalogPage(total: number, pageSize = 50): number {
@@ -173,38 +180,35 @@ export function readSourceContentLocation(
 		params.set("sort", defaults.sort);
 		params.set("order", defaults.order);
 	}
-	return {
-		view,
-		expanded:
-			view === "materials" &&
-			["book", "video"].includes(params.get("expanded") ?? ""),
-		expandedType:
-			params.get("expanded") === "video"
-				? ("video" as const)
-				: ("book" as const),
-		search: params.toString(),
-	};
+	// Old links addressed a single material type in a modal. Preserve its page and filters.
+	if (
+		view === "materials" &&
+		params.get("expanded") === "video" &&
+		params.has("page")
+	) {
+		const page = catalogPage(params.get("page"));
+		if (page > 1) params.set("videoPage", String(page));
+		else params.delete("videoPage");
+		params.delete("page");
+	}
+	params.delete("expanded");
+	return { view, search: params.toString() };
 }
 
-export type SourceContentAction =
-	| { type: "view"; view: string }
-	| { type: "open-books"; materialType?: "book" | "video" }
-	| { type: "close-books" };
-
-/** User navigation owns both query cleanup and push/replace history semantics. */
-export function sourceContentTransition(
-	search: string,
-	action: SourceContentAction,
-) {
+export function sourceViewSearch(search: string, view: SourceView) {
 	const params = new URLSearchParams(search);
-	params.set("view", action.type === "view" ? action.view : "materials");
-	params.set("view", sourceView(params.toString()));
-	if (action.type === "open-books")
-		params.set("expanded", action.materialType ?? "book");
-	else
-		for (const key of ["expanded", "q", "status", "sort", "order", "page"])
-			params.delete(key);
-	return { search: params.toString(), replace: action.type === "close-books" };
+	params.set("view", view);
+	for (const key of [
+		"expanded",
+		"q",
+		"status",
+		"sort",
+		"order",
+		"page",
+		"videoPage",
+	])
+		params.delete(key);
+	return params.toString();
 }
 
 export function sourceOverviewDestination(id: string, search = ""): string {

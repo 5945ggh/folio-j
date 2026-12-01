@@ -167,11 +167,23 @@ export async function materialImport(
 			() =>
 				!!container.querySelector(
 					scoped
-						? "#source-content-panel-materials .book-grid"
+						? "#source-content-panel-materials button[aria-label=导入素材], #source-content-panel-materials .material-grid"
 						: "#library-empty-import, #library-add",
 				),
 			"Import entry must be available after route navigation",
 		);
+		if (scoped) {
+			action("导入素材").click();
+			await until(
+				() =>
+					[...container.querySelectorAll("button")].some(
+						(button) =>
+							button.textContent?.trim() === "导入书籍" &&
+							button.getClientRects().length > 0,
+					),
+				"The source import menu must offer books",
+			);
+		}
 		action("导入书籍").click();
 		await until(() => !!dialog(), "Import picker must open");
 		const picker =
@@ -255,10 +267,10 @@ export async function materialImport(
 			nodes.length === expectedCount,
 			`Source grid must contain ${expectedCount} cards`,
 		);
-		const grid = nodes[0]?.closest(".book-grid");
+		const grid = nodes[0]?.closest(".material-grid");
 		check(grid, "Source cards must belong to a book grid");
 		check(
-			nodes.every((node) => node.closest(".book-grid") === grid),
+			nodes.every((node) => node.closest(".material-grid") === grid),
 			"Source preparing and existing books must share one book grid",
 		);
 		const columns =

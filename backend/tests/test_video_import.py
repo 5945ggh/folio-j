@@ -71,6 +71,21 @@ async def test_preview_import_reuse_and_atomic_video_lifecycle(
         assert details["duration_ms"] == 2000
         assert details["binding"]["probe"]["status"] == "unavailable"
         assert details["binding"]["media_fingerprint"] == video_files.fingerprint(media)
+
+        async def catalog_video() -> dict[str, object]:
+            response = await client.get(
+                "/api/materials", params={"type": "video", "source_id": source}
+            )
+            assert response.status_code == 200
+            assert response.json()["total"] == 1
+            result: dict[str, object] = response.json()["items"][0]["video"]
+            return result
+
+        assert await catalog_video() == {
+            "duration_ms": None,
+            "position_ms": None,
+            "subtitle_tracks": 2,
+        }
         with sqlite3.connect(db) as conn:
             (payload,) = conn.execute(
                 "SELECT payload FROM material_readings_generations"
@@ -101,9 +116,36 @@ async def test_preview_import_reuse_and_atomic_video_lifecycle(
             await client.put(binding, headers=LOCAL, json={"media_path": str(tmp_path)})
         ).status_code == 422
         assert (await client.get(url + "/details")).json() == details
-        assert (
-            await client.put(binding, headers=LOCAL, json={"media_path": str(replacement)})
-        ).status_code == 204
+
+        def inspect_replacement(*_args: object) -> VideoProbeInfo:
+            return VideoProbeInfo(status="available", duration_ms=1440000)
+
+        with monkeypatch.context() as probing:
+            probing.setattr(
+                media_tools,
+                "inspect_video",
+                inspect_replacement,
+            )
+            assert (
+                await client.put(binding, headers=LOCAL, json={"media_path": str(replacement)})
+            ).status_code == 204
+        saved = await client.put(
+            f"/api/videos/{material}/playback-position",
+            headers=LOCAL,
+            json={
+                "version_id": details["version_id"],
+                "expected_revision": 0,
+                "position_ms": 512000,
+                "playback_rate": 1.0,
+                "display_prefs": {},
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert await catalog_video() == {
+            "duration_ms": 1440000,
+            "position_ms": 512000,
+            "subtitle_tracks": 2,
+        }
         rebound = (await client.get(url + "/details")).json()
         assert rebound["version_id"] == details["version_id"]
         assert rebound["binding"]["media_path"] == str(replacement)
@@ -114,6 +156,11 @@ async def test_preview_import_reuse_and_atomic_video_lifecycle(
         ).status_code == 204
         unbound = (await client.get(url + "/details")).json()
         assert unbound["binding"] is None and unbound["cover_url"] is None
+        assert await catalog_video() == {
+            "duration_ms": None,
+            "position_ms": 512000,
+            "subtitle_tracks": 2,
+        }
         player = (await client.get(f"/api/videos/{material}/player")).json()
         assert player["binding"] is None and player["version_id"] == details["version_id"]
         assert [cue["text"] for cue in player["primary_cues"]] == ["雨だ", "雨だ"]

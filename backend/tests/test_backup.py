@@ -365,7 +365,7 @@ def test_cli_restores_old_package_with_epub_before_migrating(
     command.upgrade(config, "head")
     after = _rows(restored_database)
     assert after["epub_materials"] == [("legacy-book", raw, compiled, json.dumps(book.warnings))]
-    assert after["alembic_version"] == [("0008_media_binding_revisions",)]
+    assert after["alembic_version"] == [("0009_video_catalog_subtitles",)]
     assert after["media_tool_settings"] == []
     assert _rows(database) == before
 
@@ -868,8 +868,8 @@ async def test_cli_does_not_revive_committed_dictionary_deletion_with_retained_c
 def test_cli_backup_protocol_survives_a_normal_forward_schema_migration(
     tmp_path: Path, database: Path, backup_cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    baseline = "0008_media_binding_revisions"
-    successor = "0009_test_backup_upgrade"
+    baseline = "0009_video_catalog_subtitles"
+    successor = "0010_test_backup_upgrade"
     installation = tmp_path / "new-installation"
     migrations = installation / "backend/alembic"
     shutil.copytree(

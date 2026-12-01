@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { NativeSelect } from "../NativeSelect";
 import type { Book } from "./api";
 import { statusLabels, Tabs, watchingLabels } from "./Controls";
+import { videoCardSizes } from "./presentation";
 import { SearchInput } from "./SearchInput";
 import {
 	type CatalogState,
@@ -9,6 +10,7 @@ import {
 	sortDirectionArrow,
 	sortFieldLabel,
 } from "./state";
+import { useCatalogPopover } from "./useCatalogPopover";
 export function Icon({
 	name,
 }: {
@@ -22,11 +24,16 @@ export function Icon({
 		| "book"
 		| "edit"
 		| "film"
+		| "file-text"
+		| "close"
 		| "captions"
 		| "chevron-right";
 }) {
 	const paths = {
-		film: "M3 4h18v16H3z M7 4v16m10-16v16M3 8h4m-4 8h4m10-8h4m-4 8h4",
+		"file-text":
+			"M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M9 10h5m-5 4h3",
+		close: "m6 6 12 12M18 6 6 18",
+		film: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M7 3v18m10-18v18M7 12h10M3 8h4m-4 8h4m10-8h4m-4 8h4",
 		captions: "M3 5h18v14H3z M6 12h3m3 0h6M6 15h7m2 0h3",
 		"chevron-right": "m9 5 7 7-7 7",
 		search: "M21 21l-5-5M19 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0",
@@ -68,6 +75,8 @@ export function Tool({
 	const id = useId();
 	const trigger = useRef<HTMLButtonElement>(null);
 	const keyboardOpen = useRef(false);
+	const panel = useRef<HTMLDivElement>(null);
+	useCatalogPopover(trigger, panel);
 	const [open, setOpen] = useState(false);
 	return (
 		<span className="library-tool">
@@ -94,6 +103,7 @@ export function Tool({
 				)}
 			</button>
 			<div
+				ref={panel}
 				id={id}
 				popover="auto"
 				className="library-popover library-panel popover-motion"
@@ -103,13 +113,10 @@ export function Tool({
 					const opening = event.newState === "open";
 					setOpen(opening);
 					if (!opening) return;
-					const box = trigger.current?.getBoundingClientRect();
-					if (!box) return;
-					const panel = event.currentTarget;
-					panel.style.top = `${Math.max(12, Math.min(box.bottom + 8, window.innerHeight - panel.offsetHeight - 12))}px`;
-					panel.style.right = `${Math.max(12, Math.min(window.innerWidth - box.right, window.innerWidth - panel.offsetWidth - 12))}px`;
 					if (keyboardOpen.current)
-						panel.querySelector<HTMLElement>("select, input")?.focus();
+						event.currentTarget
+							.querySelector<HTMLElement>("select, input")
+							?.focus({ preventScroll: true });
 					keyboardOpen.current = false;
 				}}
 			>
@@ -273,8 +280,8 @@ export function LibraryTools({
 								</span>
 								<input
 									type="range"
-									min="140"
-									max="280"
+									min={type === "video" ? videoCardSizes.min : 140}
+									max={type === "video" ? videoCardSizes.max : 280}
 									value={size}
 									aria-label="卡片宽度"
 									onChange={(e) => setSize(Number(e.target.value))}

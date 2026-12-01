@@ -1,5 +1,6 @@
 import { dateLabel } from "../Shared";
 import type { CatalogSegment } from "./api";
+import { Icon } from "./LibraryTools";
 import { segmentOriginParts } from "./segment-origin";
 
 export function SegmentMetadata({ segment }: { segment: CatalogSegment }) {
@@ -9,6 +10,9 @@ export function SegmentMetadata({ segment }: { segment: CatalogSegment }) {
 		<small className="segment-meta">
 			<span className="segment-meta-layout">
 				<span className="segment-origin-label" title={origin}>
+					{segment.provenance_summary?.status === "resolved" && (
+						<Icon name="book" />
+					)}
 					{parts.map((part, index) => (
 						<span
 							className={`segment-origin-part segment-origin-${part.kind}`}

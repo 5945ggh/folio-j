@@ -59,7 +59,8 @@ TRANSLATION_REMOVAL = "0004_translation_reader_removal"
 ANKI_SETTINGS = "0005_anki_settings"
 MULTIMODAL = "0006_multimodal_materials"
 MEDIA_TOOLS = "0007_media_tool_settings"
-HEAD = "0008_media_binding_revisions"
+BINDING_REVISIONS = "0008_media_binding_revisions"
+HEAD = "0009_video_catalog_subtitles"
 SCRIPTS = Path(__file__).resolve().parents[1] / "alembic"
 EPUB = Path(__file__).with_name("fixtures") / "epub" / "synthetic-reading.epub"
 
@@ -156,6 +157,7 @@ def test_empty_database_rebuilds_current_schema(
     revisions = list(scripts.walk_revisions())
     assert [revision.revision for revision in revisions] == [
         HEAD,
+        BINDING_REVISIONS,
         MEDIA_TOOLS,
         MULTIMODAL,
         ANKI_SETTINGS,
@@ -165,6 +167,7 @@ def test_empty_database_rebuilds_current_schema(
         BASELINE,
     ]
     assert [revision.down_revision for revision in revisions] == [
+        BINDING_REVISIONS,
         MEDIA_TOOLS,
         MULTIMODAL,
         ANKI_SETTINGS,
@@ -654,11 +657,65 @@ def test_binding_revision_migration_preserves_an_existing_binding(
         )
     before, schema = _rows(database), _schema(database)
 
-    command.upgrade(config, HEAD)
+    command.upgrade(config, BINDING_REVISIONS)
     after = _rows(database)
     assert after.pop("media_binding_revisions") == []
-    assert after == {**before, "alembic_version": [(HEAD,)]}
+    assert after == {**before, "alembic_version": [(BINDING_REVISIONS,)]}
 
     command.downgrade(config, MEDIA_TOOLS)
     assert _rows(database) == before
     assert _schema(database) == schema
+
+
+def test_video_catalog_subtitle_backfill_preserves_old_bundles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import timed_text_storage as storage
+
+    database = tmp_path / "video-catalog-upgrade.db"
+    config = _config(database, monkeypatch)
+    command.upgrade(config, BINDING_REVISIONS)
+    cue = storage.TimedTextCue(cue_id="cue", start_ms=0, end_ms=1000, text="雨")
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO sources (id,title,description,note,created_at,updated_at) "
+            "VALUES ('source','動画','','','2026-01-01','2026-01-01')"
+        )
+        for material_id, secondary in (
+            ("single", ()),
+            ("dual", (cue,)),
+            ("damaged", (cue,)),
+            ("text_payload", (cue,)),
+            ("text_duration", (cue,)),
+            ("blob_digest", (cue,)),
+        ):
+            payload, digest = storage.encode(
+                storage.TimedTextBundle(
+                    contract="timed-text-v1", primary_cues=(cue,), secondary_cues=secondary
+                )
+            )
+            stored_payload = {
+                "damaged": b"broken",
+                "text_payload": "not a blob",
+            }.get(material_id, payload)
+            stored_duration = "not an integer" if material_id == "text_duration" else 1000
+            stored_digest = digest.encode() if material_id == "blob_digest" else digest
+            connection.execute(
+                "INSERT INTO materials (id,source_id,material_type,title,source_sha256,version_id,"
+                "product_sha256,contract_version,created_at,metadata_revision) "
+                "VALUES (?,'source','video','動画',?,?,?,'timed-text-v1','2026-01-01',0)",
+                (material_id, material_id, material_id, stored_digest),
+            )
+            connection.execute(
+                "INSERT INTO timed_text_materials "
+                "(material_id,raw_bundle,compiled_bundle,warnings,duration_ms)"
+                " VALUES (?, ?, ?, '[]', ?)",
+                (material_id, b"raw", stored_payload, stored_duration),
+            )
+    before = _rows(database)
+    command.upgrade(config, HEAD)
+    after = _rows(database)
+    assert [row[-1] for row in after["timed_text_materials"]] == [1, 2, None, None, None, None]
+    assert [row[:-1] for row in after["timed_text_materials"]] == before["timed_text_materials"]
+    command.downgrade(config, BINDING_REVISIONS)
+    assert _rows(database) == before

@@ -249,14 +249,14 @@ export async function catalogToolbarRegression(
 		await until(
 			() =>
 				!!container.querySelector(
-					'.book-main-link[href="/materials/toolbar-video"]',
+					'.video-card-link[href="/materials/toolbar-video"]',
 				),
 			"Video cards open the video player",
 		);
 		await queryValue("type", "video");
 		check(
 			!container.querySelector(
-				'.book-main-link[href="/materials/toolbar-video/details"]',
+				'.video-card-link[href="/materials/toolbar-video/details"]',
 			),
 			"Video cards must link to /materials/:id directly",
 		);
@@ -457,7 +457,7 @@ export async function catalogToolbarRegression(
 				return <App />;
 			}
 			const videoList = "/materials?type=video";
-			const videoCard = `.book-main-link[href="${videoPath}"]`;
+			const videoCard = `.video-card-link[href="${videoPath}"]`;
 			const confirmDelete = "dialog.book-delete-dialog[open] button.danger";
 			for (const scenario of ["stay", "leave", "return"] as const) {
 				dispose();

@@ -217,6 +217,7 @@ async def import_video(
                     raw_bundle=compiled.raw_bundle,
                     compiled_bundle=compiled.compiled_bundle,
                     duration_ms=compiled.duration_ms,
+                    subtitle_tracks=2 if compiled.bundle.secondary_cues else 1,
                     warnings=list(compiled.warnings),
                 )
             )

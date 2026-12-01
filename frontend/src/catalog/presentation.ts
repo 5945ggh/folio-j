@@ -2,6 +2,15 @@ export function cardWidth(value: string): number {
 	const width = Number(value);
 	return Number.isFinite(width) && width >= 140 && width <= 280 ? width : 216;
 }
+export const videoCardSizes = { min: 200, max: 360, initial: 272 };
+
+export function videoCardWidth(value: string): number {
+	const width = Number(value);
+	return width >= videoCardSizes.min && width <= videoCardSizes.max
+		? width
+		: videoCardSizes.initial;
+}
+
 export function bookListState(
 	total: number,
 	count: number,

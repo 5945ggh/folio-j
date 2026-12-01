@@ -165,6 +165,16 @@ export async function overviewImportRegression(
 	const dialog = () =>
 		container.querySelector<HTMLDialogElement>(".import-dialog[open]");
 	async function start(filename: string) {
+		action("导入素材").click();
+		await until(
+			() =>
+				[...container.querySelectorAll("button")].some(
+					(button) =>
+						button.textContent?.trim() === "导入书籍" &&
+						button.getClientRects().length > 0,
+				),
+			"The unified source import entry must show the book choice",
+		);
 		action("导入书籍").click();
 		await until(() => !!dialog(), "Overview import dialog must open");
 		// The modal opens before its independent sources query necessarily settles.
@@ -229,7 +239,10 @@ export async function overviewImportRegression(
 		);
 		const cover = node.querySelector(".book-cover")?.getBoundingClientRect();
 		check(
-			cover && cover.width === 55 && cover.height === 77,
+			cover &&
+				cover.width > 0 &&
+				cover.width / cover.height < 0.8 &&
+				cover.height <= 64,
 			"Overview import must retain compact cover geometry",
 		);
 	}
@@ -250,7 +263,7 @@ export async function overviewImportRegression(
 	);
 	try {
 		await until(
-			() => !!container.querySelector(".source-welcome"),
+			() => !!container.querySelector(".overview-learning-empty"),
 			"Zero-content source must open its default overview",
 		);
 		const failed = await start("失敗.epub");
@@ -259,7 +272,14 @@ export async function overviewImportRegression(
 			return "overview import: compact pending preview in zero-content default overview";
 		action("其他来源").click();
 		await until(
-			() => !!container.querySelector(".source-welcome"),
+			() =>
+				container
+					.querySelector("[data-test-path]")
+					?.textContent?.startsWith(`/sources/${other.id}`) === true &&
+				container
+					.querySelector(".overview-materials")
+					?.textContent?.includes("尚未导入素材") === true &&
+				Boolean(container.querySelector(".overview-learning-empty")),
 			"Other source overview must settle",
 		);
 		check(!card("失敗"), "Import from another source must not appear here");
@@ -296,8 +316,12 @@ export async function overviewImportRegression(
 		check(removable, "Missing removable card");
 		action("移除", removable).click();
 		await until(
-			() => !card("失敗") && !!container.querySelector(".source-welcome"),
-			"Removing last failure must restore empty welcome",
+			() =>
+				!card("失敗") &&
+				container
+					.querySelector(".overview-materials")
+					?.textContent?.includes("尚未导入素材") === true,
+			"Removing the last failed import must restore the empty materials message",
 		);
 		const success = await start("新しい本.epub");
 		await pending("新しい本");
@@ -333,18 +357,44 @@ export async function overviewImportRegression(
 		);
 		action("其他来源").click();
 		await until(
-			() => !!container.querySelector(".source-welcome"),
+			() =>
+				container
+					.querySelector("[data-test-path]")
+					?.textContent?.startsWith(`/sources/${other.id}`) === true &&
+				container
+					.querySelector(".overview-materials")
+					?.textContent?.includes("尚未导入素材") === true &&
+				Boolean(container.querySelector(".overview-learning-empty")),
 			"The other source must remain empty",
 		);
 		action("原来源").click();
 		await until(
-			() => !!container.querySelector(".overview-reference .overview-books"),
+			() =>
+				!!container.querySelector(".overview-materials .source-material-row"),
 			"Overview with learning content must show compact reference sidebar",
+		);
+		const main = container
+			.querySelector(".overview-learning")
+			?.getBoundingClientRect();
+		const reference = container
+			.querySelector(".overview-materials")
+			?.getBoundingClientRect();
+		check(
+			main &&
+				reference &&
+				(innerWidth < 800
+					? main.top <= reference.top
+					: main.left < reference.left),
+			"Overview must place learning content before its source materials",
+		);
+		check(
+			!container.querySelector(".source-material-row .book-menu-trigger"),
+			"Overview material rows should open readers without management menus",
 		);
 		const compact = await start("側欄.epub");
 		await pending("側欄");
 		check(
-			card("側欄")?.closest(".overview-reference"),
+			card("側欄")?.closest(".overview-materials"),
 			"Pending import must appear beside existing overview materials",
 		);
 		uploads[compact]?.finish(

@@ -341,7 +341,7 @@
 		gap: 10px;
 	}
 }
-.sources-s2 .source-detail-content > .source-content-tabs {
+.source-content-heading .source-content-tabs {
 	--source-tab-index: 0;
 	--source-tab-gap: 2px;
 	--source-tab-padding: 3px;
@@ -354,8 +354,18 @@
 	padding: var(--source-tab-padding);
 	border-radius: 8px;
 	background: var(--color-surface-muted);
-	margin-bottom: 20px;
+	margin: 0;
 }
+@media (max-width: 600px) {
+	.source-content-heading .source-content-tabs {
+		grid-template-columns: repeat(4, 44px);
+	}
+	.sources-s2 .source-content-heading .source-content-tabs > button {
+		min-width: 0;
+		padding-inline: 5px;
+	}
+}
+
 .source-content-tabs::before {
 	content: "";
 	position: absolute;

@@ -3152,6 +3152,7 @@ export interface components {
             usage_revision: number;
             /** Version Id */
             version_id: string;
+            video?: components["schemas"]["VideoCatalogSummary"] | null;
             /** Warnings */
             warnings: string[];
         };
@@ -3337,6 +3338,7 @@ export interface components {
             usage_revision: number;
             /** Version Id */
             version_id: string;
+            video?: components["schemas"]["VideoCatalogSummary"] | null;
             /** Warnings */
             warnings: string[];
         };
@@ -5447,6 +5449,15 @@ export interface components {
              * @default 0
              */
             sync_offset_ms: number;
+        };
+        /** VideoCatalogSummary */
+        VideoCatalogSummary: {
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Position Ms */
+            position_ms: number | null;
+            /** Subtitle Tracks */
+            subtitle_tracks: (1 | 2) | null;
         };
         /** VideoDisplayPreferences */
         VideoDisplayPreferences: {

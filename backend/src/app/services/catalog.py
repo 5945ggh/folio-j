@@ -2,7 +2,7 @@
 
 from typing import Literal, cast
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Integer, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analysis_models import Analysis
@@ -16,6 +16,7 @@ from app.catalog_schemas import (
     SegmentCatalogPage,
     SourceCatalogItem,
     SourceCatalogPage,
+    VideoCatalogSummary,
 )
 from app.material_models import (
     EpubMaterial,
@@ -24,6 +25,7 @@ from app.material_models import (
     MaterialCustomCover,
     MaterialUsage,
     MediaFileBinding,
+    MediaPlaybackPosition,
     TimedTextMaterial,
 )
 from app.material_schemas import MaterialType
@@ -102,7 +104,17 @@ async def material_catalog(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
-    rows = (await session.execute(statement)).all()
+    if material_type == "video":
+        duration = MediaFileBinding.probe_json["duration_ms"].as_integer()
+        statement_with_video = statement.add_columns(
+            case((MediaFileBinding.probe_json["status"].as_string() == "available", duration)),
+            MediaPlaybackPosition.position_ms,
+            TimedTextMaterial.subtitle_tracks,
+        ).outerjoin(MediaPlaybackPosition, MediaPlaybackPosition.material_id == Material.id)
+    else:
+        unknown = literal(None, type_=Integer())
+        statement_with_video = statement.add_columns(unknown, unknown, unknown)
+    rows = (await session.execute(statement_with_video)).all()
     items: list[MaterialCatalogItem] = []
     for (
         material,
@@ -116,6 +128,9 @@ async def material_catalog(
         cover_version,
         custom_id,
         binding_updated_at,
+        duration_ms,
+        position_ms,
+        subtitle_tracks,
     ) in rows:
         items.append(
             MaterialCatalogItem(
@@ -133,6 +148,17 @@ async def material_catalog(
                 status=cast(ReadingStatus, usage_status or "not_started"),
                 usage_revision=revision or 0,
                 last_opened_at=as_utc(opened) if opened else None,
+                video=(
+                    VideoCatalogSummary(
+                        duration_ms=duration_ms
+                        if type(duration_ms) is int and duration_ms > 0
+                        else None,
+                        position_ms=position_ms,
+                        subtitle_tracks=subtitle_tracks if subtitle_tracks in (1, 2) else None,
+                    )
+                    if material_type == "video"
+                    else None
+                ),
             )
         )
     return MaterialCatalogPage(items=items, total=count, page=page, page_size=page_size)

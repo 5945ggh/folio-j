@@ -1,38 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	type CSSProperties,
-	useCallback,
-	useEffect,
-	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import { RequestError } from "../content";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import { InlineError } from "../Shared";
-import {
-	type Book,
-	type BookQuery,
-	catalogBooks,
-	catalogKeys,
-	updateUsage,
-} from "./api";
+import { type Book, type BookQuery, catalogBooks, catalogKeys } from "./api";
 import { BookCoverPlaceholder } from "./BookCoverPlaceholder";
 import { BookDeleteDialog } from "./BookDeleteDialog";
 import { BookEditDialog } from "./BookEditDialog";
-import {
-	type BookMenuPage,
-	bookMenuPageForKey,
-	nextBookMenuIndex,
-} from "./book-menu";
-import "./book-menu.css";
-import {
-	CatalogToolbar,
-	Pagination,
-	statusLabels,
-	watchingLabels,
-} from "./Controls";
+import { Pagination } from "./Controls";
 import {
 	readPreference,
 	savePreference,
@@ -42,82 +16,23 @@ import {
 import { ImportCards, useImportTasks } from "./ImportCards";
 import type { ImportTask } from "./import-state";
 import { Icon, LibraryTools } from "./LibraryTools";
-import { bookListState, cardWidth } from "./presentation";
+import {
+	MaterialCardMenu,
+	type MaterialCardProps,
+	useMaterialCardCover,
+	useMaterialCardReturnTo,
+} from "./MaterialCardMenu";
+import { bookListState, cardWidth, videoCardWidth } from "./presentation";
 import { lastCatalogPage } from "./state";
+import { VideoCard } from "./VideoCard";
 export function BookCard({
 	book,
 	returnLabel,
 	onEdit,
 	onDelete,
-}: {
-	book: Book;
-	returnLabel: string;
-	onEdit: (id: string) => void;
-	onDelete: (book: Book) => void;
-}) {
-	const location = useLocation();
-	const navigate = useNavigate();
-	const trigger = useRef<HTMLButtonElement>(null);
-	const client = useQueryClient();
-	const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
-	const failedCover = Boolean(
-		book.cover_url && failedCoverUrl === book.cover_url,
-	);
-	const [coverAttempt, setCoverAttempt] = useState(0);
-	const menuId = useId();
-	const menu = useRef<HTMLDivElement>(null);
-	const [menuOpen, setMenuOpen] = useState(false);
-	const [menuPage, setMenuPage] = useState<BookMenuPage>("main");
-	const returnToStatus = useRef(false);
-	const positionMenu = useCallback(() => {
-		const element = menu.current;
-		const box = trigger.current?.getBoundingClientRect();
-		if (!element || !box) return;
-		const bounds = element.getBoundingClientRect();
-		element.style.top = `${Math.max(12, Math.min(box.bottom + 6, window.innerHeight - bounds.height - 12))}px`;
-		element.style.right = `${Math.max(12, Math.min(window.innerWidth - bounds.width - 12, window.innerWidth - box.right))}px`;
-	}, []);
-	useLayoutEffect(() => {
-		if (!menuOpen) return;
-		positionMenu();
-		const element = menu.current;
-		const selector =
-			menuPage === "status"
-				? '[aria-checked="true"]:not(:disabled)'
-				: returnToStatus.current
-					? "[data-status-trigger]"
-					: "button:not(:disabled)";
-		(
-			element?.querySelector<HTMLButtonElement>(selector) ??
-			element?.querySelector<HTMLButtonElement>("button:not(:disabled)")
-		)?.focus();
-	}, [menuOpen, menuPage, positionMenu]);
-	useEffect(() => {
-		if (!menuOpen) return;
-		window.addEventListener("resize", positionMenu);
-		return () => window.removeEventListener("resize", positionMenu);
-	}, [menuOpen, positionMenu]);
-
-	const usage = useMutation({
-		mutationFn: (status: Book["status"]) =>
-			updateUsage(book.id, status, book.usage_revision),
-		onSuccess: () => {
-			void client.invalidateQueries({ queryKey: catalogKeys.all });
-		},
-		onError: (error) => {
-			if (error instanceof RequestError && error.status === 409) {
-				void client.invalidateQueries({ queryKey: catalogKeys.all });
-			}
-		},
-	});
-	const video = book.material_type === "video";
-	const noun = video ? "视频" : "书籍";
-	const statusLabel = video ? "观看状态" : "阅读状态";
-	const labels = video ? watchingLabels : statusLabels;
-	const returnTo = {
-		to: `${location.pathname}${location.search}`,
-		label: returnLabel,
-	};
+}: MaterialCardProps) {
+	const returnTo = useMaterialCardReturnTo(returnLabel);
+	const cover = useMaterialCardCover(book.cover_url);
 	return (
 		<article className="book-card">
 			<Link
@@ -126,17 +41,13 @@ export function BookCard({
 				state={{ returnTo }}
 			>
 				<div className="book-cover">
-					{book.cover_url && !failedCover ? (
+					{cover.src ? (
 						<img
-							key={`${book.cover_url}:${coverAttempt}`}
-							src={
-								coverAttempt
-									? `${book.cover_url}${book.cover_url.includes("?") ? "&" : "?"}retry=${coverAttempt}`
-									: book.cover_url
-							}
+							key={cover.src}
+							src={cover.src}
 							alt=""
 							loading="lazy"
-							onError={() => setFailedCoverUrl(book.cover_url)}
+							onError={cover.onError}
 						/>
 					) : (
 						<BookCoverPlaceholder title={book.title} />
@@ -146,207 +57,44 @@ export function BookCard({
 					{book.title}
 				</h3>
 			</Link>
-			<div className="book-actions">
-				<button
-					type="button"
-					ref={trigger}
-					className="library-icon book-menu-trigger"
-					aria-label={`《${book.title}》的更多操作`}
-					title="更多操作"
-					aria-haspopup="menu"
-					popoverTarget={menuId}
-				>
-					<Icon name="more" />
-				</button>
-			</div>
-			<div
-				ref={menu}
-				id={menuId}
-				popover="auto"
-				onToggle={(event) => {
-					setMenuOpen(event.newState === "open");
-					if (event.newState === "open") {
-						returnToStatus.current = false;
-						setMenuPage("main");
-					}
-				}}
-				className="library-popover book-menu popover-motion"
-				role="menu"
-				aria-label={
-					menuPage === "status" ? statusLabel : `《${book.title}》的更多操作`
-				}
-				onKeyDown={(event) => {
-					const page = bookMenuPageForKey(
-						menuPage,
-						event.key,
-						document.activeElement?.hasAttribute("data-status-trigger") ??
-							false,
-					);
-					if (page !== menuPage) {
-						event.preventDefault();
-						event.stopPropagation();
-						returnToStatus.current = page === "main";
-						setMenuPage(page);
-						return;
-					}
-					if (event.key === "Escape" || event.key === "Tab") {
-						if (event.key === "Escape") event.preventDefault();
-						menu.current?.hidePopover();
-						trigger.current?.focus();
-						return;
-					}
-					const controls = Array.from(
-						event.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
-					);
-					const current = controls.indexOf(
-						document.activeElement as HTMLButtonElement,
-					);
-					const next = nextBookMenuIndex(
-						controls.map((control) => control.disabled),
-						current,
-						event.key,
-					);
-					if (next !== null) {
-						event.preventDefault();
-						controls[next]?.focus();
-					}
-				}}
-			>
-				{menuPage === "main" ? (
-					<>
-						<button
-							type="button"
-							role="menuitem"
-							tabIndex={-1}
-							onClick={() => {
-								menu.current?.hidePopover();
-								navigate(`/materials/${book.id}/details`, {
-									state: { returnTo },
-								});
-							}}
-						>
-							{noun}详情
-						</button>
-						<button
-							type="button"
-							role="menuitem"
-							tabIndex={-1}
-							onClick={() => {
-								menu.current?.hidePopover();
-								trigger.current?.focus();
-								onEdit(book.id);
-							}}
-						>
-							编辑{noun}信息
-						</button>
-						<button type="button" role="menuitem" tabIndex={-1} disabled>
-							移动到其他来源… <small>暂未开放</small>
-						</button>
-						<button
-							type="button"
-							role="menuitem"
-							tabIndex={-1}
-							aria-haspopup="menu"
-							data-status-trigger
-							onClick={() => setMenuPage("status")}
-						>
-							{statusLabel}
-							<span className="book-menu-meta">
-								<small>{labels[book.status]}</small>
-								<span className="book-menu-arrow" aria-hidden="true">
-									›
-								</span>
-							</span>
-						</button>
-						{failedCover && (
-							<button
-								type="button"
-								role="menuitem"
-								tabIndex={-1}
-								onClick={() => {
-									setFailedCoverUrl(null);
-									setCoverAttempt((v) => v + 1);
-									menu.current?.hidePopover();
-								}}
-							>
-								重新加载封面
-							</button>
-						)}
-						<hr />
-						<button
-							type="button"
-							role="menuitem"
-							className="text-danger"
-							tabIndex={-1}
-							onClick={() => {
-								menu.current?.hidePopover();
-								trigger.current?.focus();
-								onDelete(book);
-							}}
-						>
-							删除{noun}…
-						</button>
-					</>
-				) : (
-					<>
-						<button
-							type="button"
-							role="menuitem"
-							tabIndex={-1}
-							aria-label="返回更多操作"
-							onClick={() => {
-								returnToStatus.current = true;
-								setMenuPage("main");
-							}}
-						>
-							<span className="book-menu-arrow" aria-hidden="true">
-								←
-							</span>
-							返回更多操作
-						</button>
-						<hr />
-						{Object.entries(labels).map(([value, label]) => (
-							<button
-								key={value}
-								type="button"
-								role="menuitemradio"
-								tabIndex={-1}
-								aria-checked={book.status === value}
-								disabled={usage.isPending}
-								onClick={() => {
-									usage.mutate(value as Book["status"]);
-									menu.current?.hidePopover();
-								}}
-							>
-								{label}
-								{book.status === value && <span aria-hidden="true">✓</span>}
-							</button>
-						))}
-					</>
-				)}
-			</div>
-			<InlineError error={usage.error} />
+			<MaterialCardMenu
+				book={book}
+				returnLabel={returnLabel}
+				onEdit={onEdit}
+				onDelete={onDelete}
+				actionsClassName="book-actions"
+				onRetryCover={cover.onRetryCover}
+			/>
 		</article>
 	);
 }
-export function BookGrid({
+export function MaterialGrid({
 	books,
 	returnLabel,
 	onEdit,
 	onDelete,
 	imports = [],
+	type = "book",
 }: {
 	books: readonly Book[];
 	returnLabel: string;
 	onEdit: (id: string) => void;
 	onDelete: (book: Book) => void;
 	imports?: readonly ImportTask[];
+	type?: Book["type"];
 }) {
+	const Card = type === "video" ? VideoCard : BookCard;
 	return (
-		<div className="book-grid">
+		<div
+			className={
+				type === "video"
+					? "material-grid video-grid"
+					: "material-grid book-grid"
+			}
+		>
 			<ImportCards tasks={imports} returnLabel={returnLabel} />
 			{books.map((book) => (
-				<BookCard
+				<Card
 					key={book.id}
 					book={book}
 					returnLabel={returnLabel}
@@ -360,30 +108,23 @@ export function BookGrid({
 export function BookCatalog({
 	type = "book",
 	onTypeChange,
-	sourceId,
 	sources,
-	internal = false,
 	add,
 }: {
 	type?: Book["type"];
-	onTypeChange?: (value: Book["type"]) => void;
-	sourceId?: string;
+	onTypeChange: (value: Book["type"]) => void;
 	sources?: readonly { id: string; title: string }[];
-	internal?: boolean;
-	add?: () => void;
+	add: () => void;
 }) {
 	const catalogId = useId();
 	const [editing, setEditing] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<Book | null>(null);
 	const focusAfterEdit = useRef(false);
 	const client = useQueryClient();
-	const { state, change } = useCatalogState(
-		"books",
-		sourceId ? `source-books-${sourceId}` : "books",
-	);
+	const { state, change } = useCatalogState("books", "books");
 	const query: BookQuery = {
 		type,
-		source_id: sourceId || state.source_id || undefined,
+		source_id: state.source_id || undefined,
 		q: state.q,
 		status: state.status || undefined,
 		sort: state.sort as BookQuery["sort"],
@@ -398,7 +139,7 @@ export function BookCatalog({
 	const renderedBooks = books.isSuccess ? books.data.items : [];
 	const epubImports = useImportTasks(
 		renderedBooks,
-		sourceId,
+		undefined,
 		type === "book" && books.isSuccess && !books.isFetching,
 	);
 	useEffect(() => {
@@ -427,11 +168,7 @@ export function BookCatalog({
 				) ?? container
 			)?.focus();
 	});
-	const scroll = useCatalogScroll(
-		books.isSuccess,
-		sourceId ?? "books",
-		internal,
-	);
+	const scroll = useCatalogScroll(books.isSuccess, "books");
 	const lastPage = books.data
 		? lastCatalogPage(books.data.total, books.data.page_size)
 		: null;
@@ -446,9 +183,13 @@ export function BookCatalog({
 		)
 			change({ page: lastPage });
 	}, [editing, deleting, lastPage, state.page, change]);
-	const [size, setSize] = useState(() =>
+	const [bookSize, setBookSize] = useState(() =>
 		cardWidth(readPreference("card-width")),
 	);
+	const [videoSize, setVideoSize] = useState(() =>
+		videoCardWidth(readPreference("video-card-width")),
+	);
+	const size = type === "video" ? videoSize : bookSize;
 	const filtered = Boolean(state.q || state.status || state.source_id);
 	const view = books.data
 		? bookListState(
@@ -462,44 +203,44 @@ export function BookCatalog({
 		books.isSuccess && !books.isFetching && view === "empty" && !imports.length;
 	return (
 		<>
-			{add && onTypeChange ? (
-				<LibraryTools
-					type={type}
-					onTypeChange={onTypeChange}
-					state={state}
-					change={change}
-					sources={sources}
-					size={size}
-					setSize={(value) => {
-						setSize(value);
+			<LibraryTools
+				type={type}
+				onTypeChange={onTypeChange}
+				state={state}
+				change={change}
+				sources={sources}
+				size={size}
+				setSize={(value) => {
+					if (type === "video") {
+						setVideoSize(value);
+						savePreference("video-card-width", String(value));
+					} else {
+						setBookSize(value);
 						savePreference("card-width", String(value));
-					}}
-					empty={trueEmpty}
-					add={add}
-				/>
-			) : (
-				<CatalogToolbar
-					materialType={type}
-					kind="books"
-					state={state}
-					change={change}
-					sources={sourceId ? undefined : sources}
-				/>
-			)}
+					}
+				}}
+				empty={trueEmpty}
+				add={add}
+			/>
+
 			<div
 				id={catalogId}
 				tabIndex={-1}
 				style={
-					add ? ({ "--card-width": `${size}px` } as CSSProperties) : undefined
+					{
+						[type === "video" ? "--video-card-width" : "--card-width"]:
+							`${size}px`,
+					} as CSSProperties
 				}
 				ref={scroll}
-				className={internal ? "dialog-scroll" : "catalog-body"}
+				className="catalog-body"
 			>
 				{(imports.length > 0 || renderedBooks.length > 0) && (
-					<BookGrid
+					<MaterialGrid
 						books={renderedBooks}
+						type={type}
 						imports={imports}
-						returnLabel={sourceId ? `全部${noun}` : "素材库"}
+						returnLabel="素材库"
 						onEdit={setEditing}
 						onDelete={setDeleting}
 					/>
@@ -518,7 +259,7 @@ export function BookCatalog({
 						</button>
 					</>
 				) : imports.length &&
-					books.data.items.length === 0 ? null : trueEmpty && add ? (
+					books.data.items.length === 0 ? null : trueEmpty ? (
 					<button
 						id="library-empty-import"
 						type="button"
@@ -529,7 +270,7 @@ export function BookCatalog({
 							add();
 						}}
 					>
-						<Icon name="book" />
+						<Icon name={type === "video" ? "film" : "book"} />
 						<span className="library-empty-title">
 							{type === "book" ? "导入第一本书" : "导入第一个视频"}
 						</span>

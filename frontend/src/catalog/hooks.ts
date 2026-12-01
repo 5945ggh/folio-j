@@ -6,9 +6,9 @@ import {
 	catalogScrollSearch,
 	readCatalogState,
 	readSourceContentLocation,
-	type SourceContentAction,
-	sourceContentTransition,
+	type SourceView,
 	sourceListSearch,
+	sourceViewSearch,
 	updateCatalogSearch,
 } from "./state";
 export function readPreference(key: string) {
@@ -57,9 +57,9 @@ export function useSourceContentLocation(sourceId: string) {
 		if (search !== canonicalSearch)
 			setParams(canonicalSearch, { replace: true });
 	}, [search, canonicalSearch, setParams]);
-	function navigate(action: SourceContentAction) {
-		const next = sourceContentTransition(search, action);
-		setParams(next.search, { replace: next.replace });
+	function navigate(view: SourceView) {
+		if (view === location.view) return;
+		setParams(sourceViewSearch(search, view));
 	}
 	return { ...location, navigate };
 }

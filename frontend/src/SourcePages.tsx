@@ -1,12 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-	type ReactNode,
-	useEffect,
-	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api } from "./api/client";
 import {
@@ -14,6 +7,7 @@ import {
 	catalogSources,
 	type SourceQuery,
 	seedSourceQueryData,
+	sourceOverviewQueries,
 } from "./catalog/api";
 import { readPreference, savePreference } from "./catalog/hooks";
 import { forgetSourceImports } from "./catalog/import-state";
@@ -28,6 +22,7 @@ import {
 	sourceEntrySearch,
 	sourceOverviewDestination,
 } from "./catalog/state";
+import { useCatalogPopover } from "./catalog/useCatalogPopover";
 import {
 	errorMessage,
 	getDeleteImpact,
@@ -43,6 +38,24 @@ import { SegmentForm, SourceForm } from "./Forms";
 import { ConfirmDialog, InlineError, Shell } from "./Shared";
 
 const sourceDrawerFocus = ["source-drawer-trigger", "source-welcome-create"];
+
+function SourceCounts({ source }: { source: Source }) {
+	const overview = sourceOverviewQueries(source.id);
+	const books = useQuery({ ...overview.books, select: (page) => page.total });
+	const videos = useQuery({ ...overview.videos, select: (page) => page.total });
+	const analyses = useQuery({
+		...overview.analyses,
+		select: (page) => page.total,
+	});
+	if (!books.isSuccess || !videos.isSuccess) return null;
+	const counts: string[] = [];
+	if (books.data) counts.push(`${books.data} 本书`);
+	if (videos.data) counts.push(`${videos.data} 个视频`);
+	if (!counts.length) counts.push("0 项素材");
+	if (source.segment_count) counts.push(`${source.segment_count} 个片段`);
+	if (analyses.data) counts.push(`${analyses.data} 份讲解`);
+	return <p className="source-counts">{counts.join(" · ")}</p>;
+}
 
 function SourceFrame({
 	children,
@@ -392,67 +405,7 @@ export function SourceDetail() {
 		queryFn: () => getSource(id),
 	});
 	const hasSource = source.isSuccess;
-	useLayoutEffect(() => {
-		if (!hasSource) return;
-		const panel = menu.current;
-		const button = menuTrigger.current;
-		const content = button?.closest(".source-detail-content");
-		if (!panel || !button || !content) return;
-
-		const positionMenu = () => {
-			if (!panel.matches(":popover-open")) return;
-			const anchor = button.getBoundingClientRect();
-			const scrollArea = content.getBoundingClientRect();
-			if (
-				anchor.bottom <= Math.max(0, scrollArea.top) ||
-				anchor.top >= Math.min(innerHeight, scrollArea.bottom)
-			) {
-				panel.hidePopover();
-				return;
-			}
-			panel.style.right = `${Math.max(12, Math.min(innerWidth - anchor.right, innerWidth - panel.offsetWidth - 12))}px`;
-			const panelHeight = panel.offsetHeight;
-			const below = anchor.bottom + 6;
-			const above = anchor.top - panelHeight - 6;
-			const bottomLimit = innerHeight - panelHeight - 12;
-			const placeAbove = below > bottomLimit && above >= 12;
-			panel.style.top = placeAbove
-				? "auto"
-				: `${Math.max(12, Math.min(below, bottomLimit))}px`;
-			panel.style.bottom = placeAbove
-				? `${innerHeight - anchor.top + 6}px`
-				: "auto";
-		};
-		const layout = new ResizeObserver(positionMenu);
-		const stopTracking = () => {
-			layout.disconnect();
-			content.removeEventListener("scroll", positionMenu);
-			window.removeEventListener("scroll", positionMenu);
-			window.removeEventListener("resize", positionMenu);
-		};
-		const onToggle = () => {
-			if (!panel.matches(":popover-open")) {
-				stopTracking();
-				return;
-			}
-			positionMenu();
-			if (!panel.matches(":popover-open")) return;
-			layout.observe(content);
-			layout.observe(button);
-			content.addEventListener("scroll", positionMenu, { passive: true });
-			window.addEventListener("scroll", positionMenu, { passive: true });
-			window.addEventListener("resize", positionMenu);
-			panel.querySelector<HTMLButtonElement>("button")?.focus({
-				preventScroll: true,
-			});
-		};
-
-		panel.addEventListener("toggle", onToggle);
-		return () => {
-			panel.removeEventListener("toggle", onToggle);
-			stopTracking();
-		};
-	}, [hasSource]);
+	useCatalogPopover(menuTrigger, menu, "end", hasSource);
 	useEffect(() => {
 		if (source.isSuccess) savePreference("last-source", id);
 	}, [id, source.isSuccess]);
@@ -525,6 +478,7 @@ export function SourceDetail() {
 						<div>
 							<h1>{source.data.title}</h1>
 							{source.data.description && <p>{source.data.description}</p>}
+							<SourceCounts source={source.data} />
 						</div>
 						<button
 							id="source-menu-trigger"
@@ -542,6 +496,12 @@ export function SourceDetail() {
 							id={menuId}
 							ref={menu}
 							className="library-popover s2-source-menu popover-motion"
+							onToggle={(e) => {
+								if (e.currentTarget.matches(":popover-open"))
+									e.currentTarget
+										.querySelector("button")
+										?.focus({ preventScroll: true });
+							}}
 							role="menu"
 							popover="auto"
 							onKeyDown={(e) => {

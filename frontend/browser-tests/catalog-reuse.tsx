@@ -213,6 +213,18 @@ export async function reusedImportRegression(
 				`${label}: cached book must load before reimport`,
 			);
 			readingLink(`${label}: initial catalog`);
+			if (scoped) {
+				action("导入素材").click();
+				await until(
+					() =>
+						[...container.querySelectorAll("button")].some(
+							(button) =>
+								button.textContent?.trim() === "导入书籍" &&
+								button.getClientRects().length > 0,
+						),
+					"The source import menu must offer books",
+				);
+			}
 			action("导入书籍").click();
 			await until(
 				() => !!container.querySelector(".import-dialog[open]"),
@@ -342,15 +354,15 @@ export async function reusedImportRegression(
 		uploadCount === 2,
 		"Each surface must reimport the same EPUB exactly once",
 	);
-	await expandedImportRegression(h);
+	await scopedImportRegression(h);
 	return `catalog reuse: expanded filtered source retention and ${results.join(" and ")} verified delayed refresh, unique readable fallback, stopped preparation, reader click, retry, recovery and consumed success at ${innerWidth}px (${uploadCount} offline uploads)`;
 }
 
-async function expandedImportRegression(h: BrowserHarness): Promise<void> {
+async function scopedImportRegression(h: BrowserHarness): Promise<void> {
 	const { SourceContent } = await import("../src/catalog/SourceViews");
 	const { container, mock, mount, until, inputValue } = h;
 	const check: BrowserHarness["check"] = h.check;
-	const added: Book = { ...book, id: "expanded-new-book", title: "新しい物語" };
+	const added: Book = { ...book, id: "scoped-new-book", title: "新しい物語" };
 	const selector = `.book-main-link[href="/materials/${added.id}"]`;
 	const requests: { pageSize: number; query: string }[] = [];
 	const upload: { finish?: (response: Response) => void } = {};
@@ -375,8 +387,8 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 			const pageSize = Number(url.searchParams.get("page_size"));
 			const query = url.searchParams.get("q") ?? "";
 			check(
-				pageSize === 6 || pageSize === 50,
-				"Expanded regression must request preview or full catalog size",
+				pageSize === 50,
+				"Source materials must directly request the full catalog page size",
 			);
 			requests.push({ pageSize, query });
 			const available = completed ? [book, added] : [book];
@@ -394,14 +406,14 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 		) {
 			check(
 				url.searchParams.get("filename") === `${added.title}.epub`,
-				"Expanded regression must upload its selected EPUB",
+				"Source regression must upload its selected EPUB",
 			);
 			return new Promise<Response>((resolve) => {
 				upload.finish = resolve;
 			});
 		}
 		throw new Error(
-			`Unexpected expanded import request ${request.method} ${url}`,
+			`Unexpected source import request ${request.method} ${url}`,
 		);
 	});
 	function SuccessProbe() {
@@ -410,7 +422,7 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 			select: (mutation) => mutation.mutationId,
 		});
 		return (
-			<output data-expanded-successes hidden>
+			<output data-scoped-successes hidden>
 				{successes.length}
 			</output>
 		);
@@ -418,11 +430,12 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 	function action(label: string, scope: ParentNode = container) {
 		const button = [
 			...scope.querySelectorAll<HTMLButtonElement>("button"),
-		].find((node) => node.textContent?.trim() === label);
-		check(
-			button && !button.disabled,
-			`Missing expanded import action ${label}`,
+		].find(
+			(node) =>
+				node.textContent?.trim() === label ||
+				node.getAttribute("aria-label") === label,
 		);
+		check(button && !button.disabled, `Missing source import action ${label}`);
 		return button;
 	}
 	localStorage.clear();
@@ -447,7 +460,7 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 			},
 			{
 				path: "materials/:id",
-				element: <p data-expanded-reader>展开目录书籍阅读器</p>,
+				element: <p data-scoped-reader>来源素材页书籍阅读器</p>,
 			},
 		],
 	);
@@ -457,12 +470,22 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 				!!container.querySelector(
 					"#source-content-panel-materials .book-main-link",
 				),
-			"Expanded regression must first load source preview",
+			"Source regression must first load source preview",
+		);
+		action("导入素材").click();
+		await until(
+			() =>
+				[...container.querySelectorAll("button")].some(
+					(button) =>
+						button.textContent?.trim() === "导入书籍" &&
+						button.getClientRects().length > 0,
+				),
+			"The source import menu must offer books",
 		);
 		action("导入书籍").click();
 		await until(
 			() => !!container.querySelector(".import-dialog[open]"),
-			"Expanded regression must open the import picker",
+			"Source regression must open the import picker",
 		);
 		const pickerDialog = container.querySelector<HTMLDialogElement>(
 			".import-dialog[open]",
@@ -471,11 +494,11 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 			pickerDialog?.querySelector<HTMLInputElement>('input[type="file"]');
 		check(
 			pickerDialog && picker,
-			"Expanded regression needs the EPUB file input",
+			"Source regression needs the EPUB file input",
 		);
 		const transfer = new DataTransfer();
 		transfer.items.add(
-			new File(["expanded-epub-contents"], `${added.title}.epub`, {
+			new File(["scoped-epub-contents"], `${added.title}.epub`, {
 				type: "application/epub+zip",
 			}),
 		);
@@ -486,40 +509,39 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 				[...pickerDialog.querySelectorAll<HTMLButtonElement>("button")].some(
 					(node) => node.textContent?.trim() === "导入" && !node.disabled,
 				),
-			"Expanded regression must enable import",
+			"Source regression must enable import",
 		);
 		action("导入", pickerDialog).click();
 		await until(
 			() => !!upload.finish && !pickerDialog.open,
-			"Expanded regression must leave upload pending after closing picker",
+			"Source regression must leave upload pending after closing picker",
 		);
-		action("查看全部").click();
+		const group = () =>
+			container.querySelector('.source-material-group[data-type="book"]');
+		action("筛选素材").click();
+		function search() {
+			return container.querySelector<HTMLInputElement>(
+				'input[aria-label="搜索素材"], input[placeholder="素材标题"]',
+			);
+		}
 		await until(
-			() => !!container.querySelector(".scoped-material-dialog[open]"),
-			"View all must open the full source catalog",
+			() => Boolean(search()?.getClientRects().length),
+			"Source filters must expose their shared search",
 		);
-		const modal = container.querySelector<HTMLDialogElement>(
-			".scoped-material-dialog[open]",
-		);
-		check(modal, "Missing expanded source catalog dialog");
-		const search = modal.querySelector<HTMLInputElement>(
-			'input[type="search"]',
-		);
-		check(search, "Expanded catalog must expose its real search toolbar");
-		inputValue(search, "unmatched");
+		const term = search();
+		check(term, "Missing source search");
+		inputValue(term, "unmatched");
 		await until(
 			() =>
-				requests.some(
-					(request) => request.pageSize === 50 && request.query === "unmatched",
-				) && modal.textContent?.includes("共 0 项") === true,
-			"Expanded catalog must apply an unmatched search while import is pending",
+				requests.some((request) => request.query === "unmatched") &&
+				group()?.querySelectorAll(".book-import-card[aria-busy='true']")
+					.length === 1 &&
+				!group()?.querySelector(
+					`.book-main-link[href="/materials/${book.id}"]`,
+				),
+			"The unmatched search must retain a single pending import and hide nonmatching books",
 		);
-		check(
-			modal.querySelectorAll(".book-import-card[aria-busy='true']").length ===
-				1,
-			"Filtered modal must retain exactly one pending import card",
-		);
-		check(upload.finish, "Missing expanded import resolver");
+		check(upload.finish, "Missing source import resolver");
 		completed = true;
 		upload.finish(
 			Response.json({
@@ -528,83 +550,56 @@ async function expandedImportRegression(h: BrowserHarness): Promise<void> {
 			} satisfies components["schemas"]["MaterialImportResponse"]),
 		);
 		await until(
-			() =>
-				[...container.querySelectorAll<HTMLAnchorElement>(selector)].some(
-					(node) =>
-						!node.closest(".scoped-material-dialog") &&
-						!node.closest(".book-import-card"),
-				),
-			"Completed book must enter the background six-book preview",
+			() => !!group()?.querySelector(`.book-import-card ${selector}`),
+			"The filtered source group must retain the successful import entry",
 		);
 		await renderFrames();
-		const links = modal.querySelectorAll<HTMLAnchorElement>(selector);
-		check(
-			links.length === 1,
-			`Filtered modal must retain one successful import entry despite background preview, got ${links.length}`,
-		);
+		const links = group()?.querySelectorAll<HTMLAnchorElement>(selector);
+		check(links?.length === 1, "Only one successful import link may appear");
 		const link = links[0];
-		check(link, "Missing filtered modal successful reading entry");
+		check(link, "Missing filtered source reading entry");
 		check(
-			link.closest(".book-import-card"),
-			"Filtered modal must keep its temporary successful reading entry",
-		);
-		check(
-			!modal.querySelector(
+			!group()?.querySelector(
 				".import-preparation-indicator, .book-import-card[aria-busy='true']",
-			),
-			"Completed filtered modal import must stop spinning",
-		);
-		check(
-			container.querySelector("[data-expanded-successes]")?.textContent === "1",
-			"Background preview must not consume success while the modal owns visible reading",
-		);
-		check(
-			requests.some(
-				(request) => request.pageSize === 6 && request.query === "",
 			) &&
-				requests.filter(
-					(request) => request.pageSize === 50 && request.query === "unmatched",
-				).length >= 2,
-			"Preview and filtered full catalog must refresh independently after upload",
+				container.querySelector("[data-scoped-successes]")?.textContent === "1",
+			"Filtered completion must leave the available success intact and stop preparing",
 		);
-		// Probe actual browser click hit testing without leaving the modal before its close/consumption check.
+		if (search()?.getClientRects().length) action("筛选素材").click();
 		link.scrollIntoView({ block: "center" });
 		await renderFrames(2);
 		const rect = link.getBoundingClientRect();
-		check(
-			rect.width > 0 &&
-				rect.height > 0 &&
-				rect.left >= 0 &&
-				rect.right <= innerWidth + 1,
-			"Filtered modal success entry must fit the viewport",
-		);
 		const target = document.elementFromPoint(
 			rect.left + rect.width / 2,
 			rect.top + rect.height / 2,
 		);
 		check(
-			target && link.contains(target),
-			"Filtered modal success entry must be the browser click target",
+			rect.width > 0 &&
+				rect.height > 0 &&
+				rect.left >= 0 &&
+				rect.right <= innerWidth + 1 &&
+				target &&
+				link.contains(target),
+			"The temporary success link must be a usable click target",
 		);
-		action("关闭", modal).click();
+		action("清空筛选").click();
 		await until(
 			() =>
-				!container.querySelector(".scoped-material-dialog[open]") &&
-				container.querySelector("[data-expanded-successes]")?.textContent ===
-					"0",
-			"Closing full catalog must allow the visible source preview to consume successful import state",
+				Boolean(group()?.querySelector(selector)) &&
+				!group()?.querySelector(".book-import-card") &&
+				container.querySelector("[data-scoped-successes]")?.textContent === "0",
+			"Clearing search must let the real catalog consume the successful import state",
 		);
 		check(
-			container.querySelectorAll(selector).length === 1 &&
-				!container.querySelector(".book-import-card"),
-			"Visible preview must retain exactly one real reading entry after consuming success",
+			group()?.querySelectorAll(selector).length === 1,
+			"The restored group must contain one real reading link",
 		);
-		const finalLink = container.querySelector<HTMLAnchorElement>(selector);
-		check(finalLink, "Missing final preview reader link");
+		const finalLink = group()?.querySelector<HTMLAnchorElement>(selector);
+		check(finalLink, "Missing final source reading link");
 		finalLink.click();
 		await until(
-			() => !!container.querySelector("[data-expanded-reader]"),
-			"Recovered visible preview must open the imported book reader",
+			() => !!container.querySelector("[data-scoped-reader]"),
+			"The restored group must open the imported book reader",
 		);
 	} finally {
 		dispose();

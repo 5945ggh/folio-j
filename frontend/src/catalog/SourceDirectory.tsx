@@ -350,8 +350,11 @@ export function SourceDirectory({
 									>
 										<strong>{source.title}</strong>
 										<span>
-											{source.material_count} 本书 · {source.segment_count}{" "}
-											个片段 · {source.analysis_count} 份讲解
+											{source.material_count} 项素材
+											{source.segment_count > 0 &&
+												` · ${source.segment_count} 片段`}
+											{source.analysis_count > 0 &&
+												` · ${source.analysis_count} 讲解`}
 										</span>
 									</Link>
 									{onEdit && (
