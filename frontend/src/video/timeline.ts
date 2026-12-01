@@ -13,15 +13,25 @@ export type LoopWindow = {
 	endMs: number;
 };
 
-/**
- * Binary-search the active primary cue for a subtitle-timeline timestamp
- * (`mediaTimeMs - syncOffsetMs`).
- */
-export function findActiveCueIndex(
+const maximumEndByTrack = new WeakMap<readonly TimedTextCue[], number[]>();
+
+function maximumCueEnds(cues: readonly TimedTextCue[]): number[] {
+	const cached = maximumEndByTrack.get(cues);
+	if (cached) return cached;
+	let maximumEnd = 0;
+	const ends = cues.map((cue) => {
+		maximumEnd = Math.max(maximumEnd, cue.end_ms);
+		return maximumEnd;
+	});
+	maximumEndByTrack.set(cues, ends);
+	return ends;
+}
+
+function lastCueStartingBefore(
 	cues: readonly TimedTextCue[],
-	subtitleTimeMs: number,
-): number | null {
-	if (cues.length === 0) return null;
+	timeMs: number,
+	includeEqual: boolean,
+): number {
 	let low = 0;
 	let high = cues.length - 1;
 	let candidate = -1;
@@ -29,26 +39,36 @@ export function findActiveCueIndex(
 		const mid = (low + high) >> 1;
 		const cue = cues[mid];
 		if (!cue) break;
-		if (cue.start_ms <= subtitleTimeMs) {
+		if (cue.start_ms < timeMs || (includeEqual && cue.start_ms === timeMs)) {
 			candidate = mid;
 			low = mid + 1;
 		} else {
 			high = mid - 1;
 		}
 	}
+	return candidate;
+}
+
+/**
+ * Find the latest-starting primary cue covering `mediaTimeMs - syncOffsetMs`.
+ * Track arrays are immutable and sorted by start time.
+ */
+export function findActiveCueIndex(
+	cues: readonly TimedTextCue[],
+	subtitleTimeMs: number,
+): number | null {
+	const candidate = lastCueStartingBefore(cues, subtitleTimeMs, true);
 	if (candidate < 0) return null;
 	const exact = cues[candidate];
 	if (exact && subtitleTimeMs < exact.end_ms) {
 		return candidate;
 	}
-	// Check earlier overlapping cues that may still cover subtitleTimeMs.
+	const ends = maximumCueEnds(cues);
 	for (let i = candidate - 1; i >= 0; i--) {
+		const maximumEnd = ends[i];
+		if (maximumEnd === undefined || maximumEnd <= subtitleTimeMs) break;
 		const cue = cues[i];
-		if (!cue) continue;
-		if (cue.start_ms <= subtitleTimeMs && subtitleTimeMs < cue.end_ms) {
-			return i;
-		}
-		if (cue.end_ms <= subtitleTimeMs - 60_000) break;
+		if (cue && subtitleTimeMs < cue.end_ms) return i;
 	}
 	return null;
 }
@@ -58,32 +78,8 @@ export function findActiveCues(
 	cues: readonly TimedTextCue[],
 	subtitleTimeMs: number,
 ): TimedTextCue[] {
-	if (cues.length === 0) return [];
-	let low = 0;
-	let high = cues.length - 1;
-	let upper = -1;
-	while (low <= high) {
-		const mid = (low + high) >> 1;
-		const cue = cues[mid];
-		if (!cue) break;
-		if (cue.start_ms <= subtitleTimeMs) {
-			upper = mid;
-			low = mid + 1;
-		} else {
-			high = mid - 1;
-		}
-	}
-	if (upper < 0) return [];
-	const matches: TimedTextCue[] = [];
-	for (let i = upper; i >= 0; i--) {
-		const cue = cues[i];
-		if (!cue) continue;
-		if (cue.start_ms <= subtitleTimeMs && subtitleTimeMs < cue.end_ms) {
-			matches.push(cue);
-		}
-		if (cue.end_ms <= subtitleTimeMs - 120_000) break;
-	}
-	return matches.reverse();
+	const upper = lastCueStartingBefore(cues, subtitleTimeMs, true);
+	return cuesEndingAfter(cues, upper, subtitleTimeMs);
 }
 
 /** Map all secondary cues overlapping a primary cue's [start_ms, end_ms) interval. */
@@ -91,37 +87,26 @@ export function findOverlappingSecondaryCues(
 	secondaryCues: readonly TimedTextCue[],
 	primaryCue: TimedTextCue,
 ): TimedTextCue[] {
-	if (secondaryCues.length === 0) return [];
-	const pStart = primaryCue.start_ms;
-	const pEnd = primaryCue.end_ms;
-	let low = 0;
-	let high = secondaryCues.length - 1;
-	let upper = -1;
-	const cutoff = pEnd > pStart ? pEnd : pStart + 1;
-	while (low <= high) {
-		const mid = (low + high) >> 1;
-		const cue = secondaryCues[mid];
-		if (!cue) break;
-		if (cue.start_ms < cutoff) {
-			upper = mid;
-			low = mid + 1;
-		} else {
-			high = mid - 1;
-		}
+	if (primaryCue.end_ms <= primaryCue.start_ms) {
+		return findActiveCues(secondaryCues, primaryCue.start_ms);
 	}
+	const upper = lastCueStartingBefore(secondaryCues, primaryCue.end_ms, false);
+	return cuesEndingAfter(secondaryCues, upper, primaryCue.start_ms);
+}
+
+function cuesEndingAfter(
+	cues: readonly TimedTextCue[],
+	upper: number,
+	timeMs: number,
+): TimedTextCue[] {
 	if (upper < 0) return [];
+	const ends = maximumCueEnds(cues);
 	const matches: TimedTextCue[] = [];
 	for (let i = upper; i >= 0; i--) {
-		const cue = secondaryCues[i];
-		if (!cue) continue;
-		const overlaps =
-			pEnd > pStart
-				? cue.start_ms < pEnd && cue.end_ms > pStart
-				: cue.start_ms <= pStart && pStart < cue.end_ms;
-		if (overlaps) {
-			matches.push(cue);
-		}
-		if (cue.end_ms <= pStart - 120_000) break;
+		const maximumEnd = ends[i];
+		if (maximumEnd === undefined || maximumEnd <= timeMs) break;
+		const cue = cues[i];
+		if (cue && cue.end_ms > timeMs) matches.push(cue);
 	}
 	return matches.reverse();
 }
@@ -146,7 +131,7 @@ export function computeLoopWindow(
 	cue: TimedTextCue,
 	syncOffsetMs: number,
 	mediaDurationMs?: number | null,
-): LoopWindow {
+): LoopWindow | null {
 	const max =
 		mediaDurationMs !== null &&
 		mediaDurationMs !== undefined &&
@@ -158,8 +143,11 @@ export function computeLoopWindow(
 		0,
 		Math.min(max, cue.start_ms + syncOffsetMs - LOOP_PADDING_BEFORE_MS),
 	);
-	const rawEnd = Math.max(0, cue.end_ms + syncOffsetMs + LOOP_PADDING_AFTER_MS);
-	const endMs = Math.max(startMs, Math.min(max, rawEnd));
+	const endMs = Math.min(
+		max,
+		cue.end_ms + syncOffsetMs + LOOP_PADDING_AFTER_MS,
+	);
+	if (endMs <= startMs) return null;
 	return {
 		cueId: cue.cue_id,
 		startMs,

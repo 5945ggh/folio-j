@@ -1,6 +1,6 @@
 # 第一轮 MVP 实施基线
 
-> 状态核对：2026-11-29，本轮基于本地主线 `384695ad` 核对 V2-A 后端与 V2-B 播放器交付。已包含视频 V0-A／V0-B／V1、原生路径选择、启动页／视频导入调整、后端播放接口及前端视频工作区；各项验证的实际版本、环境与限制见下表，未完成的真实设备验证不因合入而视为通过。
+> 状态核对：2026-12-01，已核对 V2-A 后端、V2-B 播放器与素材目录。已包含视频 V0-A／V0-B／V1、原生路径选择、启动页／视频导入调整、后端播放接口及前端视频工作区；各项验证的实际版本、环境与限制见下表，未完成的真实设备验证不因合入而视为通过。
 
 产品规则见 [PRD](../PRD.md)与[领域术语](../GLOSSARY.md)，实现机制见[架构](../ARCHITECTURE.md)，具体交互见[阅读与导航](../INFORMATION_ARCHITECTURE.md)。后续安排从 [EPUB 阶段](epub-reading/README.md)和[阅读评测计划](reading-practice/PLAN.md)进入；重要历史设计与验证结论见[主题索引](README.md#archived)，普通执行记录通过 Git 提交说明追溯。
 
@@ -12,7 +12,7 @@ beta.1 至 beta.3 的正式附件与各版实际验收范围统一见[发布记�
 | --- | --- | --- |
 | Anki 单向导出 | 已实现离线配置、类型与字段核验、附件和单次发送，阅读器接入制卡浮窗、设置与连接探测。词义回忆 v2 分开保存词汇释义与可选例句释义，现存个人配置可继续指定 v1。2026-11-24 后端 v1 与本机插件的 v6 兼容端点已在临时集合中完成实机读写；尚缺从阅读器发送到真实卡面与媒体播放的完整实机验收记录 | [使用步骤](../USAGE.md#在阅读器中制作-anki-卡片)、[后端阶段验收](anki/BACKEND_ACCEPTANCE.md)、[架构契约](../ARCHITECTURE.md#anki-单向导出接口)、[后续验收](anki/READER_EXPORT.md#后续实机验收) |
 | 视频素材 V1 | 已合入本地主线（`a9c8a287` 及后续 6 项审查修复）：双语字幕预览与导入、首代分词、本机绑定、封面重试及素材管理与删除闭环已完成，真实 MKV／ASS 流程已验证。新建入口要求选择本机视频，字幕在独立视图确认，详见[视频导入](../INFORMATION_ARCHITECTURE.md#添加视频)。历史未绑定素材仍可阅读 | [V1 验收](video-modality/VALIDATION.md#v1-字幕与素材管理)、[审查修复复验](video-modality/VALIDATION.md#审查中保留的回归边界) |
-| 视频播放与查词 V2-A／V2-B | V2-A 已实现能力决策、原文件 Range、完整 MP4 代理、作业取消与租约 LRU，以及字幕／注音、绑定偏好与播放位置接口；V2-B 已实现 `/materials/:id` 模态分发、视频学习工作区与纯字幕工作区、DOM 双语字幕与逐句侧栏、串行 CAS 队列及 `Dictionary`／Sudachi 即时查词。macOS 合成短视频与隔离 Chrome（1280px 浅／深色、390px 窄屏）回归通过；真实 1080p HEVC + FLAC MKV 实机观看（CR 收口后验收）、Safari／Firefox 及 Windows／Linux 实机待验 | [后端契约](../ARCHITECTURE.md#视频播放与代理缓存)、[播放器契约](../INFORMATION_ARCHITECTURE.md#视频播放器与纯字幕工作区)、[后续计划](video-modality/PLAN.md) |
+| 视频播放与查词 V2-A／V2-B | V2-A 已实现能力决策、原文件 Range、完整 MP4 代理、作业取消与租约 LRU，以及字幕／注音、绑定偏好与播放位置接口；V2-B 已实现 `/materials/:id` 模态分发、视频学习工作区与纯字幕工作区、DOM 双语字幕与逐句侧栏、串行 CAS 队列及 `Dictionary`／Sudachi 即时查词。macOS 合成短视频与隔离 Chrome（1280px 浅／深色、390px 窄屏）回归通过；真实 1080p HEVC + FLAC MKV 观看、Safari／Firefox 及 Windows／Linux 实机待验 | [后端契约](../ARCHITECTURE.md#视频播放与代理缓存)、[播放器契约](../INFORMATION_ARCHITECTURE.md#视频播放器与纯字幕工作区)、[后续计划](video-modality/PLAN.md) |
 | 本机目录与媒体工具 | 启动页与主应用已接入系统选择窗口。字幕配置可从已选视频查找同目录同名字幕；启动页、工具配置与详情绑定也支持手动输入路径。设置提供 FFmpeg／FFprobe 路径、版本与编码器能力探测 | [原生选择验收](video-modality/NATIVE_PICKER_ACCEPTANCE.md)、[V0-B 验收](video-modality/VALIDATION.md#v0-b-媒体工具与故障恢复)、[设置契约](../PRD.md#本机目录与媒体工具) |
 | 本地运行与发行 | 源码启动、备份恢复及数据位置选择已实现；首次启动预填默认目录并提供「开始使用」，已有学习库从次要入口打开。跨程序更新记住学习库，记忆写入失败不阻断本次使用，损坏或失效位置进入恢复。PyInstaller 目录包仍为实验，不替代正式源码 ZIP；没有自动全盘扫描或搬迁 | [使用指南](../USAGE.md#应用配置)、[升级与备份](../UPGRADING.md)、[源码包验收](RELEASE_VALIDATION.md#beta2-跨版本备份往返)、[目录包试做](archived/ENGINEERING_HISTORY.md#冻结包试做)、[数据位置验收](archived/ENGINEERING_HISTORY.md#数据位置与启动恢复) |
 | Windows 支持 | 实验性支持 PowerShell 源码运行与原生冻结包。已有源码 CI 和特定提交的冻结包构建、原目录及 ZIP 冒烟证据，本地主线已调整 Windows 默认目录、目录权限、首次建库发布及启动阶段反馈，Windows 11 解压 EXE 后的浏览器选库、权限与恢复仍待复验 | [当前清单](WINDOWS_ACCEPTANCE.md)、[源码 CI](archived/ENGINEERING_HISTORY.md#windows-源码与进程生命周期)、[冻结包验收](archived/ENGINEERING_HISTORY.md#windows-冻结包) |

@@ -61,6 +61,7 @@ export function Dictionary({
 	ref,
 	onActivate,
 	onClear,
+	onOpenChange,
 	behindPanel,
 	portal,
 	mode,
@@ -76,11 +77,13 @@ export function Dictionary({
 	onManage,
 	triggerClassName = "dict-trigger",
 	triggerChildren,
+	triggerPortal,
 	storageFailed = false,
 }: {
 	ref: Ref<DictionaryControl>;
 	onActivate: () => void;
 	onClear?: () => void;
+	onOpenChange?: (open: boolean) => void;
 	behindPanel: boolean;
 	portal: HTMLElement | null;
 	mode: DictionaryMode;
@@ -96,6 +99,8 @@ export function Dictionary({
 	onManage: () => void;
 	triggerClassName?: string;
 	triggerChildren?: ReactNode;
+	/** Omit for inline rendering. Null hides the trigger while the dictionary stays mounted. */
+	triggerPortal?: HTMLElement | null;
 	storageFailed?: boolean;
 }) {
 	const client = useQueryClient();
@@ -116,6 +121,11 @@ export function Dictionary({
 	options.current = { mode, autoExpand, assistedRanking };
 	const trigger = useRef<HTMLButtonElement>(null);
 	const config = useRef<HTMLElement>(null);
+	const open = menu || levels.length > 0;
+	const reportOpenChange = useEffectEvent((value: boolean) => {
+		onOpenChange?.(value);
+	});
+	useEffect(() => reportOpenChange(open), [open]);
 	const menuPresence = useReaderPresence(
 		menu ? true : null,
 		DICTIONARY_POPOVER_MOTION_MS,
@@ -128,7 +138,7 @@ export function Dictionary({
 	}, [menu]);
 	const status = useQuery({
 		...statusQuery,
-		enabled: menu || mode !== "off" || levels.length > 0,
+		enabled: open || mode !== "off",
 		refetchOnWindowFocus: true,
 	});
 	const selection = status.isError
@@ -176,7 +186,8 @@ export function Dictionary({
 	};
 	const closeMenu = () => {
 		setMenu(false);
-		trigger.current?.focus({ preventScroll: true });
+		if (trigger.current) trigger.current.focus({ preventScroll: true });
+		else restoreFocus();
 	};
 	const back = () => {
 		if (menu) {
@@ -388,43 +399,48 @@ export function Dictionary({
 		close();
 		restoreFocus();
 	};
+	const triggerButton = (
+		<button
+			type="button"
+			ref={trigger}
+			className={triggerClassName}
+			aria-label="即时查词"
+			data-tooltip={
+				mode === "off"
+					? "即时查词"
+					: mode === "click"
+						? "点击查词已开启"
+						: "Shift 悬停查词已开启"
+			}
+			aria-pressed={ready && mode !== "off"}
+			aria-expanded={menu}
+			onClick={() => {
+				onActivate();
+				setMenu(!menu);
+			}}
+		>
+			{triggerChildren ?? (
+				<svg
+					viewBox="0 0 24 24"
+					width="22"
+					height="22"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1.5"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M3 4.5c3.4-1 6.2-.4 9 1.5 2.8-1.9 5.6-2.5 9-1.5v14c-3.4-1-6.2-.4-9 1.5-2.8-1.9-5.6-2.5-9-1.5zM12 6v14M6 8l3 1M6 11l3 1" />
+				</svg>
+			)}
+		</button>
+	);
 	return (
 		<>
-			<button
-				type="button"
-				ref={trigger}
-				className={triggerClassName}
-				aria-label="即时查词"
-				data-tooltip={
-					mode === "off"
-						? "即时查词"
-						: mode === "click"
-							? "点击查词已开启"
-							: "Shift 悬停查词已开启"
-				}
-				aria-pressed={ready && mode !== "off"}
-				aria-expanded={menu}
-				onClick={() => {
-					onActivate();
-					setMenu(!menu);
-				}}
-			>
-				{triggerChildren ?? (
-					<svg
-						viewBox="0 0 24 24"
-						width="22"
-						height="22"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="1.5"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M3 4.5c3.4-1 6.2-.4 9 1.5 2.8-1.9 5.6-2.5 9-1.5v14c-3.4-1-6.2-.4-9 1.5-2.8-1.9-5.6-2.5-9-1.5zM12 6v14M6 8l3 1M6 11l3 1" />
-					</svg>
-				)}
-			</button>
+			{triggerPortal === undefined
+				? triggerButton
+				: triggerPortal && createPortal(triggerButton, triggerPortal)}
 			{portal &&
 				createPortal(
 					<>

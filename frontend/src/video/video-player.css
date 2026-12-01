@@ -10,6 +10,11 @@
 	--reader-accent-soft: var(--color-accent-soft);
 	--reader-selection-bg: var(--color-selection);
 	--reader-error: var(--color-danger);
+	--video-frame-bg: #0d0f13;
+	--video-fullscreen-bg: #000;
+	--video-media-surface: #12151b;
+	--video-media-text: #f3f5f8;
+	--video-media-accent: #6da3ff;
 	--video-ja-sans:
 		"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI",
 		"Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif;
@@ -162,6 +167,10 @@
 		overflow: hidden;
 	}
 
+	.video-player-root[data-subtitle-only="true"] {
+		overflow-y: auto;
+	}
+
 	.video-workspace[data-sidebar="open"] {
 		grid-template-columns: minmax(0, 1fr) 1px var(--video-sidebar-width, 360px);
 	}
@@ -209,7 +218,7 @@
 	position: relative;
 	width: 100%;
 	aspect-ratio: var(--video-aspect, 16 / 9);
-	background: #0d0f13;
+	background: var(--video-frame-bg);
 	overflow: hidden;
 }
 
@@ -224,7 +233,7 @@
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
-	background: #0d0f13;
+	background: var(--video-frame-bg);
 }
 
 .video-stage-state {
@@ -240,8 +249,8 @@
 }
 
 .video-stage-dark {
-	background: #12151b;
-	color: #eef1f6;
+	background: var(--video-media-surface);
+	color: var(--video-media-text);
 }
 
 .video-stage-recovery {
@@ -296,13 +305,13 @@
 	flex: 1;
 	height: 4px;
 	border-radius: 999px;
-	background: rgb(255 255 255 / 18%);
+	background: color-mix(in srgb, var(--video-media-text) 18%, transparent);
 	overflow: hidden;
 }
 
 .video-prep-fill {
 	height: 100%;
-	background: #6da3ff;
+	background: var(--video-media-accent);
 	transition: width 180ms ease-out;
 }
 
@@ -343,12 +352,12 @@
 }
 
 .video-focus-exit {
-	border: 1px solid rgb(255 255 255 / 20%);
+	border: 1px solid color-mix(in srgb, var(--video-media-text) 20%, transparent);
 	border-radius: 999px;
 	padding: 6px 14px;
 	font-size: 12px;
-	background: rgb(18 21 27 / 82%);
-	color: #f3f5f8;
+	background: color-mix(in srgb, var(--video-media-surface) 82%, transparent);
+	color: var(--video-media-text);
 	backdrop-filter: blur(8px);
 }
 
@@ -379,35 +388,11 @@
 .video-stage-column[data-fullscreen="true"],
 .video-stage-column:fullscreen {
 	color-scheme: dark;
-	--color-canvas: #0f1216;
-	--color-surface: #181c23;
-	--color-surface-subtle: #1e232b;
-	--color-surface-muted: #242a34;
-	--color-surface-hover: #2b323e;
-	--color-surface-active: #293c58;
-	--color-text: #e4e8ef;
-	--color-text-strong: #f5f7fa;
-	--color-text-secondary: #bcc4d0;
-	--color-text-muted: #98a2b2;
-	--color-border: #363f4d;
-	--color-border-subtle: #2b333f;
-	--color-accent: #8db7ff;
-	--color-accent-soft: #273a54;
-	--color-shadow: rgb(0 0 0 / 50%);
-	--reader-bg: #181c23;
-	--reader-fg: #e4e8ef;
-	--reader-muted: #98a2b2;
-	--reader-line: #363f4d;
-	--reader-soft: #242a34;
-	--reader-shadow: rgb(0 0 0 / 50%);
-	--reader-accent: #8db7ff;
-	--reader-on-accent-soft: #8db7ff;
-	--reader-accent-soft: #273a54;
 	position: fixed;
 	inset: 0;
 	z-index: 90;
 	padding: 0;
-	background: #000;
+	background: var(--video-fullscreen-bg);
 }
 
 .video-stage-column[data-fullscreen="true"] .video-stage-inner,
@@ -422,7 +407,7 @@
 	flex: 1 1 auto;
 	aspect-ratio: auto;
 	height: 100%;
-	background: #000;
+	background: var(--video-fullscreen-bg);
 }
 
 .video-stage-column[data-fullscreen="true"] .video-controls,
@@ -432,7 +417,10 @@
 	right: 0;
 	bottom: 0;
 	z-index: 25;
-	background: linear-gradient(transparent, rgb(0 0 0 / 82%) 42%);
+	background: linear-gradient(
+		transparent,
+		color-mix(in srgb, var(--video-fullscreen-bg) 82%, transparent) 42%
+	);
 	padding: 18px 16px 12px;
 	transition: opacity 200ms ease-out;
 }
@@ -468,10 +456,11 @@
 	max-width: min(92%, 78ch);
 	padding: 6px 14px;
 	border-radius: 6px;
-	background: rgb(14 16 20 / 74%);
-	color: #f7f8fa;
+	background: color-mix(in srgb, var(--video-frame-bg) 74%, transparent);
+	color: var(--video-media-text);
 	text-align: center;
-	text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+	text-shadow: 0 1px 2px
+		color-mix(in srgb, var(--video-fullscreen-bg) 55%, transparent);
 }
 
 .video-subtitle-overlay .video-subtitle-primary {
@@ -1089,7 +1078,7 @@
 	margin: 3px 0 0;
 	font-size: calc(clamp(13px, 1.45vw, 17px) * var(--subtitle-scale, 1));
 	line-height: 1.45;
-	color: rgb(235 240 248 / 88%);
+	color: color-mix(in srgb, var(--video-media-text) 88%, transparent);
 }
 
 @media (max-width: 480px) {

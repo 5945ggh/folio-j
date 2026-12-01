@@ -24,6 +24,7 @@ export type VideoPositionQueueOptions = {
 	}>;
 	onStatus?: (status: VideoPositionQueueStatus, error?: unknown) => void;
 	onSynced?: (saved: VideoPlaybackPosition) => void;
+	onConflict?: (position: VideoPlaybackPosition) => void;
 };
 
 function sameDisplayPrefs(
@@ -66,11 +67,11 @@ function isConflictError(error: unknown): boolean {
  */
 export class VideoPositionQueue {
 	revision: number;
-	private versionId: string;
+	private readonly versionId: string;
 	private latestValue: VideoPositionSnapshot;
 	private committedValue: VideoPositionSnapshot;
 	private dirty = false;
-	private stopped = false;
+	private closed = false;
 	private flight: Promise<void> | null = null;
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private readonly debounceMs: number;
@@ -81,6 +82,7 @@ export class VideoPositionQueue {
 		error?: unknown,
 	) => void;
 	private readonly onSynced: (saved: VideoPlaybackPosition) => void;
+	private readonly onConflict: (position: VideoPlaybackPosition) => void;
 
 	constructor(options: VideoPositionQueueOptions) {
 		this.versionId = options.versionId;
@@ -98,11 +100,12 @@ export class VideoPositionQueue {
 		this.resyncFn = options.resync;
 		this.onStatus = options.onStatus ?? (() => {});
 		this.onSynced = options.onSynced ?? (() => {});
+		this.onConflict = options.onConflict ?? (() => {});
 	}
 
 	/** Queue a partial update. Use `immediate = true` for prefs/rate/seek/pause. */
 	schedule(patch: Partial<VideoPositionSnapshot>, immediate = false): void {
-		if (this.stopped) return;
+		if (this.closed) return;
 		const next: VideoPositionSnapshot = {
 			position_ms:
 				patch.position_ms !== undefined
@@ -127,7 +130,7 @@ export class VideoPositionQueue {
 			void this.flush();
 			return;
 		}
-		if (this.timer === null) {
+		if (!this.flight && this.timer === null) {
 			this.timer = setTimeout(() => {
 				this.timer = null;
 				void this.flush();
@@ -138,15 +141,15 @@ export class VideoPositionQueue {
 	flush(): Promise<void> {
 		this.clearTimer();
 		if (this.flight) return this.flight;
-		if (this.stopped || !this.dirty) return Promise.resolve();
-		this.flight = this.drain();
+		if (!this.dirty) return Promise.resolve();
+		this.flight = Promise.resolve().then(() => this.drain());
 		return this.flight;
 	}
 
-	stop(): void {
-		this.stopped = true;
-		this.clearTimer();
-		this.dirty = false;
+	/** Close the session to new samples while letting its accepted writes finish. */
+	dispose(): Promise<void> {
+		this.closed = true;
+		return this.flush();
 	}
 
 	private clearTimer(): void {
@@ -158,13 +161,10 @@ export class VideoPositionQueue {
 
 	private async drain(): Promise<void> {
 		try {
-			while (this.dirty && !this.stopped) {
-				const snapshot: VideoPositionSnapshot = {
-					...this.latestValue,
-					display_prefs: { ...this.latestValue.display_prefs },
-				};
+			while (this.dirty) {
+				const snapshot = this.latestValue;
 				this.dirty = false;
-				this.onStatus("saving");
+				if (!this.closed) this.onStatus("saving");
 				try {
 					const saved = await this.saveFn({
 						version_id: this.versionId,
@@ -173,49 +173,53 @@ export class VideoPositionQueue {
 						playback_rate: snapshot.playback_rate,
 						display_prefs: snapshot.display_prefs,
 					});
-					this.revision = saved.revision;
-					this.committedValue = {
-						position_ms: saved.position_ms,
-						playback_rate: saved.playback_rate,
-						display_prefs: { ...saved.display_prefs },
-					};
-					this.onSynced(saved);
+					this.acceptSaved(saved);
 				} catch (error) {
-					if (isConflictError(error)) {
-						try {
-							const fresh = await this.resyncFn();
-							if (fresh.versionId !== this.versionId) {
-								this.stopped = true;
-								this.dirty = false;
-								this.onStatus(
-									"error",
-									new Error("字幕版本已变化，请重新打开视频。"),
-								);
-								return;
-							}
-							this.revision = fresh.position.revision;
-							this.committedValue = {
-								position_ms: fresh.position.position_ms,
-								playback_rate: fresh.position.playback_rate,
-								display_prefs: { ...fresh.position.display_prefs },
-							};
-							this.onSynced(fresh.position);
-							this.onStatus("error", error);
-							return;
-						} catch (resyncError) {
-							this.onStatus("error", resyncError);
-							return;
-						}
+					if (this.closed) {
+						this.dirty = false;
+					} else if (isConflictError(error)) {
+						await this.resyncAfterConflict(error);
+					} else {
+						// Retain edits for the next action after an ordinary write failure.
+						this.dirty = true;
+						this.onStatus("error", error);
 					}
-					// Keep latest dirty state so user can retry on next action, but stop automatic drain loop.
-					this.dirty = true;
-					this.onStatus("error", error);
 					return;
 				}
 			}
-			if (!this.stopped) this.onStatus("saved");
+			if (!this.closed) this.onStatus("saved");
 		} finally {
 			this.flight = null;
+		}
+	}
+
+	private acceptSaved(saved: VideoPlaybackPosition): void {
+		this.revision = saved.revision;
+		this.committedValue = {
+			position_ms: saved.position_ms,
+			playback_rate: saved.playback_rate,
+			display_prefs: { ...saved.display_prefs },
+		};
+		if (!this.closed) this.onSynced(saved);
+	}
+
+	private async resyncAfterConflict(error: unknown): Promise<void> {
+		try {
+			const fresh = await this.resyncFn();
+			this.dirty = false;
+			if (this.closed) return;
+			if (fresh.versionId !== this.versionId) {
+				this.closed = true;
+				this.onStatus("error", new Error("字幕版本已变化，请重新打开视频。"));
+				return;
+			}
+			this.acceptSaved(fresh.position);
+			this.latestValue = this.committedValue;
+			this.onConflict(fresh.position);
+			this.onStatus("error", error);
+		} catch (resyncError) {
+			this.dirty = false;
+			if (!this.closed) this.onStatus("error", resyncError);
 		}
 	}
 }

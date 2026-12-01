@@ -1,6 +1,6 @@
 # 视频模态实施计划（Timed-Text 与多模态底座）
 
-> 状态：V0-A、V0-B、V1 与 V2-A 后端播放契约已进入本地主线 `384695ad`，V2-B 播放器界面与字幕即时查词已在分支 `codex/video-v2b-player-ui` 完成实施与隔离浏览器回归；真实 1080p HEVC + FLAC MKV 实机观看将在 CR 收口后单独验收，下一切片为 V3。已完成范围与限制见[底座及导入验证](VALIDATION.md)和[原生选择实测](NATIVE_PICKER_ACCEPTANCE.md)。
+> 状态：V0-A 至 V2-B 已实现视频导入、播放与字幕即时查词。下一切片为 V3，真实 1080p HEVC + FLAC MKV 观看仍待实机验收。已完成范围与限制见[底座及导入验证](VALIDATION.md)和[原生选择实测](NATIVE_PICKER_ACCEPTANCE.md)。
 > 产品行为以 [PRD](../../PRD.md) 与 [领域术语](../../GLOSSARY.md) 为准；各切片完成后，将已落地的契约回写至 [架构设计](../../ARCHITECTURE.md)、[阅读与导航](../../INFORMATION_ARCHITECTURE.md)、[技术选型](../../TECH_STACK.md) 与 [MVP 实施基线](../MVP_IMPLEMENTATION_BASELINE.md)。
 
 本计划指导 Folio-J 引入本地视频模态，并在底层模型、文本分析、精确出处与播放控制上建立面向多模态（EPUB、视频及后续音频／漫画）的清晰接缝。
@@ -102,7 +102,7 @@
 | --- | --- | --- |
 | **V0-A／V0-B／V1（已完成）** | 多模态底座、本机工具与字幕导入 | 现行契约见架构；迁移、备份、媒体探测和字幕导入结论见[验证摘要](VALIDATION.md)。V0-B 当时的 Web 目录浏览器已退出，系统选择窗口的验证单独见[实测记录](NATIVE_PICKER_ACCEPTANCE.md)。 |
 | **V2-A（已实现）** | 后端播放引擎与播放器契约 | 能力驱动 A／C、代理作业与租约 LRU、Range 输出、字幕读取及偏好／位置 CAS；现行契约见[视频播放与代理缓存](../../ARCHITECTURE.md#视频播放与代理缓存)。浏览器与长片验收随 V2-B 进行。 |
-| **V2-B（已实现）** | 播放器与字幕即时查词 | 已接入 V2-A 播放契约与前端 `/materials/:id` 模态分发，实现 DOM 双语字幕、逐句侧栏、按句跳转、单句复读、`sync_offset_ms` 微调、播放进度记忆、一等纯字幕工作区与失联重绑，以及 `Dictionary` + Sudachi 即时查词；现行界面契约见[视频播放器与纯字幕工作区](../../INFORMATION_ARCHITECTURE.md#视频播放器与纯字幕工作区)，真实长片实机验收在 CR 收口后补齐。 |
+| **V2-B（已实现）** | 播放器与字幕即时查词 | 已接入 V2-A 播放契约与前端 `/materials/:id` 模态分发，实现 DOM 双语字幕、逐句侧栏、按句跳转、单句复读、`sync_offset_ms` 微调、播放进度记忆、一等纯字幕工作区与失联重绑，以及 `Dictionary` + Sudachi 即时查词；现行界面契约见[视频播放器与纯字幕工作区](../../INFORMATION_ARCHITECTURE.md#视频播放器与纯字幕工作区)，真实长片观看仍待实机验收。 |
 | **V3** | 多态精确出处、Segment 保存与选句翻译 | 落实 `epub_ranges_v1`／`timed_text_v1` 判别联合与兼容边界；支持单句／跨相邻连续字幕保存 Segment、前后句自动语境预装、字幕参考译文可选预填、片段详情返回原视频时间戳；打通视频选句翻译与历史回看。 |
 | **V4** | 视频 Anki 制卡（MP3 + JPEG + 可选短 MP4） | 解耦前端 `AnkiComposer` 对 EPUB 章节的依赖；实现后端按 `material_id` + 字幕区间截取 MP3（可调 padding）、JPEG 截帧（可调时刻）及按需短 MP4 切片；在播放器内打通制卡浮窗预览与 AnkiConnect 发送。 |
 | **V5** | 文本统计、材料词表与剧内字幕搜索 | 打通视频详情的文本统计与覆盖曲线、材料词汇页（点击出现项直跳视频对应字幕时间戳并高亮）及剧内字幕／片段／译文搜索；补齐整套长期规范文档与实施基线更新。 |

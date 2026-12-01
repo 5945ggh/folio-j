@@ -56,6 +56,7 @@ export function VideoStage({
 	onVideoSeeked,
 	onVideoRateChange,
 	onVideoError,
+	onVideoEnded,
 	onVideoClick,
 	subtitleProps,
 	controlsProps,
@@ -86,13 +87,14 @@ export function VideoStage({
 	onCancelJob: (jobId: string) => void;
 	onFallbackTranscode: () => void;
 	onClearMediaError: () => void;
-	onVideoMetadata: () => void;
-	onVideoTimeUpdate: () => void;
-	onVideoPlay: () => void;
-	onVideoPause: () => void;
-	onVideoSeeked: () => void;
-	onVideoRateChange: () => void;
-	onVideoError: () => void;
+	onVideoMetadata: (video: HTMLVideoElement) => void;
+	onVideoTimeUpdate: (video: HTMLVideoElement) => void;
+	onVideoPlay: (video: HTMLVideoElement) => void;
+	onVideoPause: (video: HTMLVideoElement) => void;
+	onVideoSeeked: (video: HTMLVideoElement) => void;
+	onVideoRateChange: (video: HTMLVideoElement) => void;
+	onVideoError: (video: HTMLVideoElement) => void;
+	onVideoEnded: (video: HTMLVideoElement) => void;
 	onVideoClick: () => void;
 	subtitleProps: {
 		placement: SubtitlePlacement;
@@ -174,13 +176,14 @@ export function VideoStage({
 							src={streamUrl}
 							preload="metadata"
 							playsInline
-							onLoadedMetadata={onVideoMetadata}
-							onTimeUpdate={onVideoTimeUpdate}
-							onPlay={onVideoPlay}
-							onPause={onVideoPause}
-							onSeeked={onVideoSeeked}
-							onRateChange={onVideoRateChange}
-							onError={onVideoError}
+							onLoadedMetadata={(event) => onVideoMetadata(event.currentTarget)}
+							onTimeUpdate={(event) => onVideoTimeUpdate(event.currentTarget)}
+							onPlay={(event) => onVideoPlay(event.currentTarget)}
+							onPause={(event) => onVideoPause(event.currentTarget)}
+							onSeeked={(event) => onVideoSeeked(event.currentTarget)}
+							onRateChange={(event) => onVideoRateChange(event.currentTarget)}
+							onError={(event) => onVideoError(event.currentTarget)}
+							onEnded={(event) => onVideoEnded(event.currentTarget)}
 							onClick={onVideoClick}
 						/>
 					) : mediaError ? (
@@ -226,7 +229,7 @@ export function VideoStage({
 										style={
 											jobProgress !== null && jobProgress !== undefined
 												? {
-														width: `${Math.max(0, Math.min(100, jobProgress))}%`,
+														width: `${Math.max(0, Math.min(100, jobProgress * 100))}%`,
 													}
 												: undefined
 										}
@@ -234,7 +237,7 @@ export function VideoStage({
 								</div>
 								<span className="video-prep-pct">
 									{jobProgress !== null && jobProgress !== undefined
-										? `${Math.round(jobProgress)}%`
+										? `${Math.round(jobProgress * 100)}%`
 										: "处理中"}
 								</span>
 							</div>
@@ -314,6 +317,7 @@ export function VideoStage({
 								plan.reason === "transcode_unavailable") && (
 								<div className="video-stage-actions">
 									<SettingsLink
+										materialType="video"
 										className="button primary"
 										to="/settings?section=media-tools"
 									>
@@ -338,6 +342,7 @@ export function VideoStage({
 										重新检测
 									</button>
 									<SettingsLink
+										materialType="video"
 										className="button secondary"
 										to="/settings?section=media-tools"
 									>

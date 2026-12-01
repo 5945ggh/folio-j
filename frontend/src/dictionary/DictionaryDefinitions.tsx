@@ -84,10 +84,7 @@ export function DictionaryText({
 	const candidate = useRef<Range | null>(null);
 	const lastLookup = useRef<Range | null>(null);
 	const [inside, setInside] = useState(false);
-	const insideRef = useRef(false);
-	insideRef.current = inside;
 	const requirePointerMove = useRef(false);
-	const lastMovedCoords = useRef<{ x: number; y: number } | null>(null);
 	const pointer = useRef<{ x: number; y: number; buttons: number } | null>(
 		null,
 	);
@@ -226,7 +223,7 @@ export function DictionaryText({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Replacing a definition invalidates its DOM hit identity even when React reuses a text node.
 	useEffect(() => {
 		lastLookup.current = null;
-		if (ignoreStationaryContentChange && insideRef.current) {
+		if (ignoreStationaryContentChange && pointer.current) {
 			requirePointerMove.current = true;
 		}
 		return cancel;
@@ -261,14 +258,9 @@ export function DictionaryText({
 			) >= FOCUS_TIMING.drag
 		)
 			press.current.blocked = true;
-		const previous = lastMovedCoords.current;
-		const moved =
-			!previous || previous.x !== event.clientX || previous.y !== event.clientY;
-		if (event.pointerType === "mouse") {
-			lastMovedCoords.current = { x: event.clientX, y: event.clientY };
-		}
 		if (requirePointerMove.current) {
-			if (!moved) {
+			const previous = pointer.current;
+			if (previous?.x === event.clientX && previous.y === event.clientY) {
 				track(event);
 				return;
 			}
@@ -350,14 +342,12 @@ export function DictionaryText({
 			onPointerUp={track}
 			onPointerLeave={() => {
 				pointer.current = null;
-				lastMovedCoords.current = null;
 				requirePointerMove.current = false;
 				setInside(false);
 				cancel();
 			}}
 			onPointerCancel={() => {
 				pointer.current = null;
-				lastMovedCoords.current = null;
 				requirePointerMove.current = false;
 				setInside(false);
 				cancel();

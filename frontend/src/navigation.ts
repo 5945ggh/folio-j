@@ -57,6 +57,7 @@ export type ReturnDestination = {
 	state?: { returnTo: ReturnTarget };
 };
 const CATALOG_FALLBACK = { to: "/materials", label: "素材库" };
+const VIDEO_CATALOG_FALLBACK = { to: "/materials?type=video", label: "素材库" };
 const MAX_RETURN_TARGETS = 4;
 const MAX_RETURN_INSPECTIONS = 12;
 const CATALOG_ROUTE = /^\/(?:materials|sources(?:\/[A-Za-z0-9_-]+)?)$/;
@@ -234,25 +235,26 @@ export function settingsReadingReturn(
 	return null;
 }
 
-export function settingsReturnState(location: {
-	pathname: string;
-	search: string;
-	hash: string;
-	state: unknown;
-}): ReturnDestination["state"] {
+export function settingsReturnState(
+	location: { pathname: string; search: string; hash: string; state: unknown },
+	materialType?: "video",
+): ReturnDestination["state"] {
 	if (
 		/^\/(?:materials|segments)\/[A-Za-z0-9_-]+\/?$/i.test(location.pathname)
 	) {
 		const isReader = /^\/materials\//i.test(location.pathname);
+		const isVideo = isReader && materialType === "video";
+		const fallback = isReader
+			? isVideo
+				? VIDEO_CATALOG_FALLBACK
+				: CATALOG_FALLBACK
+			: { to: "/sources", label: "来源目录" };
 		return returnState(
 			{
 				to: `${location.pathname.replace(/\/$/, "").replace(/^\/(materials|segments)/i, (path) => path.toLowerCase())}${location.search}${location.hash}`,
-				label: isReader ? "阅读" : "片段",
+				label: isVideo ? "观看" : isReader ? "阅读" : "片段",
 			},
-			returnDestination(
-				location.state,
-				isReader ? CATALOG_FALLBACK : { to: "/sources", label: "来源目录" },
-			),
+			returnDestination(location.state, fallback),
 			"/settings",
 		);
 	}

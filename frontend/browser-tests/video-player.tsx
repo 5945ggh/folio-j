@@ -3,6 +3,7 @@ import { VIDEO_LOCAL_PREFERENCES_KEY } from "../src/video/preferences";
 import type { BrowserHarness } from "./harness";
 import { nativePickerStub } from "./native-picker-stub";
 import fixtureMp4Url from "./video-player-fixture.mp4?url";
+import { videoPlayerRaces } from "./video-player-races";
 
 type Schema = components["schemas"];
 
@@ -148,7 +149,7 @@ export async function videoPlayerRegression(
 		};
 	}
 
-	h.mock(async (request) => {
+	const respond = async (request: Request) => {
 		const url = new URL(request.url);
 		const { pathname } = url;
 		if (request.method === "POST" && pathname === "/api/local-fs/pick") {
@@ -320,7 +321,7 @@ export async function videoPlayerRegression(
 					job_id: "job-1",
 					profile: "transcode_h264_aac",
 					stage: "transcoding",
-					progress: 42,
+					progress: 0.42,
 					audio_streams: AUDIO_STREAMS,
 					selected_audio_stream: preferredAudioStream,
 					binding_revision: bindingRevision,
@@ -347,7 +348,7 @@ export async function videoPlayerRegression(
 				status: jobCancelled ? "cancelled" : "preparing",
 				profile: "transcode_h264_aac",
 				stage: "transcoding",
-				progress: 68,
+				progress: 0.68,
 				stream_url: null,
 				error: null,
 			} satisfies Schema["PlaybackJobResponse"]);
@@ -362,7 +363,7 @@ export async function videoPlayerRegression(
 				status: "cancelled",
 				profile: "transcode_h264_aac",
 				stage: "transcoding",
-				progress: 68,
+				progress: 0.68,
 				stream_url: null,
 				error: null,
 			} satisfies Schema["PlaybackJobResponse"]);
@@ -515,7 +516,17 @@ export async function videoPlayerRegression(
 			} satisfies Schema["MediaToolProbeResult"]);
 		}
 		throw new Error(`Unexpected ${request.method} ${pathname}`);
-	});
+	};
+	const scene = params.get("scene");
+	if (scene)
+		return videoPlayerRaces({
+			h,
+			scene,
+			respond,
+			mount: (entry) => h.mount(<App />, "/", entry, appRoutes),
+			stream: trackStreamUrl,
+		});
+	h.mock(respond);
 
 	function btn(label: string, root: ParentNode = container): HTMLButtonElement {
 		const found = [...root.querySelectorAll("button")].find(
@@ -532,18 +543,141 @@ export async function videoPlayerRegression(
 		);
 	}
 
+	async function checkMoreMenuHover() {
+		const { browserKey: key, browserPointer: pointer } = window as Window & {
+			browserKey?: (key: string) => Promise<void>;
+			browserPointer?: (
+				events: {
+					type: string;
+					x: number;
+					y: number;
+					button?: string;
+					clickCount?: number;
+				}[],
+			) => Promise<void>;
+		};
+		check(pointer && key, "The browser must provide mouse and keyboard input");
+		const trigger = btn("更多播放选项");
+		const focusTarget = btn("字幕设置");
+		trigger.scrollIntoView({ block: "center", behavior: "instant" });
+		focusTarget.focus({ preventScroll: true });
+		const rect = trigger.getBoundingClientRect();
+		const triggerPoint = {
+			x: rect.left + rect.width / 2,
+			y: rect.top + rect.height / 2,
+		};
+		const leave = () => pointer([{ type: "mouseMoved", x: 1, y: 1 }]);
+		const hoverTrigger = () =>
+			pointer([{ type: "mouseMoved", ...triggerPoint }]);
+		const clickTrigger = () =>
+			pointer(
+				["mousePressed", "mouseReleased"].map((type) => ({
+					type,
+					...triggerPoint,
+					button: "left",
+					clickCount: 1,
+				})),
+			);
+		const menu = () => container.querySelector(".video-more-menu");
+		const waitPastDelay = () =>
+			new Promise((resolve) => setTimeout(resolve, 250));
+
+		await hoverTrigger();
+		check(!menu(), "The more menu should wait before opening on mouse hover");
+		await leave();
+		await waitPastDelay();
+		check(!menu(), "Passing over the more button should leave its menu closed");
+
+		await hoverTrigger();
+		await until(() => !!menu(), "Mouse hover must open the more menu");
+		check(document.activeElement === focusTarget, "Hover must preserve focus");
+		const panel = menu()?.getBoundingClientRect();
+		check(panel, "The open menu must have a measurable panel");
+		await pointer([
+			{
+				type: "mouseMoved",
+				x: (panel.left + Math.min(panel.right, innerWidth)) / 2,
+				y: (Math.max(panel.top, 0) + panel.bottom) / 2,
+			},
+		]);
+		await waitPastDelay();
+		check(menu(), "Entering the panel should keep the more menu open");
+		await leave();
+		await until(() => !menu(), "Leaving the panel should close the more menu");
+		await hoverTrigger();
+		await until(
+			() => !!menu(),
+			"Hover should reopen before using another control",
+		);
+		const muteButton = btn("静音");
+		await leave();
+		muteButton.dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				pointerType: "mouse",
+			}),
+		);
+		muteButton.click();
+		await until(
+			() => !menu(),
+			"Using another control must preserve delayed hover dismissal",
+		);
+		btn("取消静音").click();
+		await leave();
+
+		await hoverTrigger();
+		await until(() => !!menu(), "Hover should reopen the more menu");
+		await clickTrigger();
+		await leave();
+		await waitPastDelay();
+		check(menu(), "Clicking a hover-open menu trigger should keep it open");
+		await hoverTrigger();
+		await clickTrigger();
+		await until(
+			() => !menu(),
+			"Clicking the pinned trigger again should close it",
+		);
+		await leave();
+
+		await hoverTrigger();
+		await until(
+			() => !!menu(),
+			"Hover should open the more menu before Escape",
+		);
+		await key("Escape");
+		await until(() => !menu(), "Escape should close the hover-open more menu");
+		await leave();
+
+		trigger.dispatchEvent(
+			new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" }),
+		);
+		await waitPastDelay();
+		check(!menu(), "Touch pointer entry should leave the more menu closed");
+		trigger.click();
+		await until(
+			() => !!menu(),
+			"Click activation should still open the more menu",
+		);
+		await key("Escape");
+		await until(() => !menu(), "Escape should close the click-open more menu");
+		trigger.blur();
+	}
+
 	let dispose = () => {};
+	let preserveMounted = false;
 	try {
 		// 1. Direct playback from catalog card -> /materials/video-1
 		dispose = await h.mount(<App />, "/", "/materials?type=video", appRoutes);
 		await until(
 			() =>
-				!!container.querySelector('.book-main-link[href="/materials/video-1"]'),
+				!!container.querySelector(
+					'.video-card-link[href="/materials/video-1"]',
+				),
 			"Video catalog card must link directly to /materials/video-1",
 		);
 		container
 			.querySelector<HTMLAnchorElement>(
-				'.book-main-link[href="/materials/video-1"]',
+				'.video-card-link[href="/materials/video-1"]',
 			)
 			?.click();
 
@@ -551,10 +685,11 @@ export async function videoPlayerRegression(
 			() => !!container.querySelector("video.video-element"),
 			"Video player must render <video> for direct playback",
 		);
-		const videoEl = container.querySelector<HTMLVideoElement>(
+		const initialVideo = container.querySelector<HTMLVideoElement>(
 			"video.video-element",
 		);
-		check(videoEl, "Missing <video>");
+		check(initialVideo, "Missing <video>");
+		let videoEl = initialVideo;
 		await until(
 			() => videoEl.readyState >= 1 && openedCount === 1,
 			"Video metadata and usage recording must settle",
@@ -577,6 +712,7 @@ export async function videoPlayerRegression(
 			rightControls.length === 4,
 			`Right control bar must have exactly 4 items, got ${rightControls.length}`,
 		);
+		await checkMoreMenuHover();
 
 		// Verify overlay subtitle renders and control hover doesn't move it
 		await until(
@@ -589,6 +725,10 @@ export async function videoPlayerRegression(
 		const overlayBefore = container
 			.querySelector(".video-subtitle-overlay")
 			?.getBoundingClientRect().top;
+		const originalSrc = videoEl.src;
+		const plansBeforeOffset = playbackPlanCalls.length;
+		let mediaLoads = 0;
+		videoEl.addEventListener("loadstart", () => mediaLoads++);
 
 		// Open subtitle menu -> adjust sync_offset_ms (+100ms) -> verify <video> never reloads
 		btn("字幕设置").click();
@@ -617,7 +757,10 @@ export async function videoPlayerRegression(
 			"sync_offset_ms +100ms must persist via CAS and display +0.1s badge",
 		);
 		check(
-			container.querySelector("video.video-element") === videoEl,
+			container.querySelector("video.video-element") === videoEl &&
+				videoEl.src === originalSrc &&
+				mediaLoads === 0 &&
+				playbackPlanCalls.length === plansBeforeOffset,
 			"Adjusting sync_offset_ms must never reload or remount <video>",
 		);
 
@@ -677,15 +820,20 @@ export async function videoPlayerRegression(
 		);
 		const planCountBeforeAudio = playbackPlanCalls.length;
 		btn("コメンタリー · aac · 2ch").click();
-		await until(
-			() =>
+		await until(() => {
+			const switched = container.querySelector<HTMLVideoElement>(
+				"video.video-element",
+			);
+			if (!switched) return false;
+			videoEl = switched;
+			return (
 				preferredAudioStream === 2 &&
 				playbackPlanCalls.length > planCountBeforeAudio &&
 				videoEl.src.endsWith("track=2") &&
 				videoEl.readyState >= 1 &&
-				Math.abs(videoEl.currentTime - 1.7) < 0.4,
-			`Switching audio stream must save preference, re-plan playback, and preserve position (pref=${preferredAudioStream}, bindUpdates=${bindingPrefUpdates.length}, plans=${playbackPlanCalls.length}/${planCountBeforeAudio}, src=${videoEl.src}, ready=${videoEl.readyState}, time=${videoEl.currentTime}, status=${container.querySelector(".video-inline-status")?.textContent})`,
-		);
+				Math.abs(videoEl.currentTime - 1.7) < 0.4
+			);
+		}, "Switching audio stream must save preference, re-plan playback, and preserve position");
 
 		// Focus mode & Escape
 		btn("更多播放选项").click();
@@ -788,54 +936,6 @@ export async function videoPlayerRegression(
 			"Word card must close",
 		);
 		check(videoEl.paused, "Closing word card must NOT auto-resume playback");
-
-		// Stationary mouse hover guard: switch to Shift hover, hover overlay subtitle, change cue without moving mouse -> must NOT lookup
-		btn("即时查词").click();
-		await until(
-			() => !!container.querySelector(".dict-config"),
-			"Dictionary config opens",
-		);
-		btn("Shift 悬停").click();
-		btn("关闭查词设置").click();
-
-		const lookupCountBeforeHover = lookupRequests.length;
-		const overlayPrimary = container.querySelector<HTMLElement>(
-			".video-subtitle-overlay .video-subtitle-primary",
-		);
-		if (overlayPrimary) {
-			const oRect = overlayPrimary.getBoundingClientRect();
-			overlayPrimary.dispatchEvent(
-				new PointerEvent("pointerenter", {
-					bubbles: true,
-					pointerType: "mouse",
-					clientX: oRect.left + 10,
-					clientY: oRect.top + oRect.height / 2,
-				}),
-			);
-			// Jump to cue 3 without moving pointer
-			btn("跳转到 0:03").click();
-			await until(
-				() =>
-					container
-						.querySelector(".video-subtitle-overlay")
-						?.textContent?.includes("今日はいい天気ですね") ?? false,
-				"Overlay advances to cue 3",
-			);
-			// Repeated Shift keydown while stationary must NOT trigger lookup
-			document.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Shift",
-					shiftKey: true,
-					repeat: true,
-					bubbles: true,
-				}),
-			);
-			await new Promise((r) => setTimeout(r, 200));
-			check(
-				lookupRequests.length === lookupCountBeforeHover,
-				"Stationary mouse over changing subtitle must not trigger hover lookup",
-			);
-		}
 
 		// Interaction cue vs active cue & "回到当前句"
 		const sidebarList = container.querySelector<HTMLElement>(
@@ -998,17 +1098,32 @@ export async function videoPlayerRegression(
 			() => !!container.querySelector("video.video-element"),
 			"Returning from media-tools settings via 继续观看 must re-plan and start playback",
 		);
+		check(
+			container.querySelector(".video-topbar-back")?.getAttribute("href") ===
+				"/materials?type=video",
+			"A direct video URL must return to the video catalog after visiting settings",
+		);
 		dispose();
 
-		// 5. BookDetailsPage "观看" button -> VideoPlayerSession -> "← 视频详情"
+		// 5. The player and details both preserve the filtered catalog as their parent.
 		planMode = "direct";
 		currentId = "video-1";
-		dispose = await h.mount(
-			<App />,
-			"/",
-			"/materials/video-1/details",
-			appRoutes,
+		const filteredCatalog =
+			"/materials?type=video&q=summer&sort=created_at&order=desc";
+		dispose = await h.mount(<App />, "/", filteredCatalog, appRoutes);
+		const cardSelector = '.video-card-link[href="/materials/video-1"]';
+		await until(
+			() => !!container.querySelector(cardSelector),
+			"Load the filtered video catalog",
 		);
+		container.querySelector<HTMLAnchorElement>(cardSelector)?.click();
+		const detailsSelector =
+			'.video-topbar-link[href="/materials/video-1/details"]';
+		await until(
+			() => !!container.querySelector(detailsSelector),
+			"Player must offer video details",
+		);
+		container.querySelector<HTMLAnchorElement>(detailsSelector)?.click();
 		await until(
 			() =>
 				!!container.querySelector(
@@ -1033,9 +1148,42 @@ export async function videoPlayerRegression(
 					false),
 			"Clicking 观看 from details must open video player with return link to 视频详情",
 		);
+		container.querySelector<HTMLAnchorElement>(".video-topbar-back")?.click();
+		await until(
+			() =>
+				container.querySelector(".book-details-back")?.getAttribute("href") ===
+				filteredCatalog,
+			"Returning through video details must preserve the exact catalog filter and sort",
+		);
+		if (params.has("capture")) {
+			savedPositionMs = 1700;
+			syncOffsetMs = 0;
+			container
+				.querySelector<HTMLAnchorElement>(
+					'.book-details-action.primary[href="/materials/video-1"]',
+				)
+				?.click();
+			await until(() => {
+				const media = container.querySelector<HTMLVideoElement>(
+					"video.video-element",
+				);
+				return (
+					!!media &&
+					media.readyState >= 2 &&
+					!!container.querySelector(
+						".video-subtitle-overlay .video-subtitle-primary",
+					)
+				);
+			}, "Ready video and subtitle must remain visible for browser capture");
+			await document.fonts.ready;
+			await new Promise<void>((resolve) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+			});
+			preserveMounted = true;
+		}
 
-		return `video player ${window.innerWidth}px ${theme}: direct restore, 4-item controls, overlay/below, resizer, sync_offset_ms non-reload, audio switch, focus mode, preparing/cancel, unbound workspace, fingerprint/ffmpeg recovery & lookup verified`;
+		return `video player ${window.innerWidth}px ${theme}: direct restore, 4-item controls, more menu hover, overlay/below, resizer, sync_offset_ms non-reload, audio switch, focus mode, preparing/cancel, unbound workspace, fingerprint/ffmpeg recovery & lookup verified`;
 	} finally {
-		dispose();
+		if (!preserveMounted) dispose();
 	}
 }

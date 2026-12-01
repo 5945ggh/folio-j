@@ -47,6 +47,14 @@ export const videoKeys = {
 
 export async function getVideoPlayer(id: string, signal?: AbortSignal) {
 	await waitForPositionWrites(id);
+	return getVideoPlayerForResync(id, signal);
+}
+
+/** A writer handling a CAS conflict must read without waiting on its own write. */
+export async function getVideoPlayerForResync(
+	id: string,
+	signal?: AbortSignal,
+) {
 	const { data, error, response } = await api.GET(
 		"/api/videos/{material_id}/player",
 		{

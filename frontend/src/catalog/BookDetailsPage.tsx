@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { BookImportWarnings } from "../materials/BookImportWarnings";
-import { returnDestination } from "../navigation";
+import { returnDestination, returnState } from "../navigation";
 import { dateLabel, InlineError, Shell } from "../Shared";
 import { type Book, bookDetailsKey, getBookDetails } from "./api";
 import { BookCoverPlaceholder } from "./BookCoverPlaceholder";
@@ -29,6 +29,7 @@ function BookDetails({ id }: { id: string }) {
 	const [coverAttempt, setCoverAttempt] = useState(0);
 	const book = details.data;
 	const video = book?.material_type === "video";
+	const readerPath = `/materials/${id}`;
 	const noun = book ? (video ? "视频" : "书籍") : "素材";
 	const [deleting, setDeleting] = useState<Book | null>(null);
 	const back = returnDestination(location.state, {
@@ -97,14 +98,15 @@ function BookDetails({ id }: { id: string }) {
 							<div className="book-details-actions">
 								<Link
 									className="book-details-action primary"
-									to={`/materials/${book.id}`}
-									state={{
-										returnTo: {
-											to: `/materials/${book.id}/details`,
+									to={readerPath}
+									state={returnState(
+										{
+											to: `${readerPath}/details`,
 											label: video ? "视频详情" : "书籍详情",
-											parent: { to: back.to, label: back.label },
 										},
-									}}
+										back,
+										readerPath,
+									)}
 								>
 									{video ? "观看" : "阅读"}
 								</Link>

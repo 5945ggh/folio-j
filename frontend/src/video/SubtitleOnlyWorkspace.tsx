@@ -4,7 +4,7 @@ import { videoExtensions, videoTime } from "../catalog/video-files";
 import type { DictionaryMode } from "../dictionary/preferences";
 import { ManualPath } from "../local-fs/ManualPath";
 import type { useNativePicker } from "../local-fs/native-picker";
-import type { ReturnDestination } from "../navigation";
+import type { ReturnDestination, returnState } from "../navigation";
 import { InlineError } from "../Shared";
 import { SettingsLink } from "../settings/SettingsNavigation";
 import type { MaterialReadingToken, TimedTextCue } from "./api";
@@ -13,6 +13,7 @@ import { type VideoLookupHandler, VideoLookupText } from "./VideoLookupText";
 
 export function SubtitleOnlyWorkspace({
 	materialId,
+	detailsState,
 	title,
 	returnTo,
 	primaryCues,
@@ -29,6 +30,7 @@ export function SubtitleOnlyWorkspace({
 	onBindPath,
 }: {
 	materialId: string;
+	detailsState: ReturnType<typeof returnState>;
 	title: string;
 	returnTo: ReturnDestination;
 	primaryCues: readonly TimedTextCue[];
@@ -94,17 +96,12 @@ export function SubtitleOnlyWorkspace({
 					<Link
 						className="video-topbar-link"
 						to={`/materials/${materialId}/details`}
-						state={{
-							returnTo: {
-								to: `/materials/${materialId}`,
-								label: title,
-								parent: { to: returnTo.to, label: returnTo.label },
-							},
-						}}
+						state={detailsState}
 					>
 						视频详情
 					</Link>
 					<SettingsLink
+						materialType="video"
 						className="video-topbar-icon"
 						to="/settings"
 						aria-label="全局设置"

@@ -79,6 +79,30 @@ test("findOverlappingSecondaryCues and findActiveCues map overlapping secondary 
 	);
 });
 
+test("long overlapping cues remain active across much earlier short cue endings", () => {
+	const long = { cue_id: "long", start_ms: 0, end_ms: 180_000, text: "長い" };
+	const brief = { cue_id: "short", start_ms: 1000, end_ms: 1500, text: "短い" };
+	const recent = {
+		cue_id: "recent",
+		start_ms: 140_000,
+		end_ms: 141_000,
+		text: "直前",
+	};
+	const cues = [long, brief, recent];
+	assert.equal(findActiveCueIndex(cues, 150_000), 0);
+	assert.deepEqual(findActiveCues(cues, 150_000), [long]);
+	assert.deepEqual(
+		findOverlappingSecondaryCues(cues, {
+			...c1,
+			start_ms: 150_000,
+			end_ms: 152_000,
+		}),
+		[long],
+	);
+	assert.equal(findActiveCueIndex(cues, 180_000), null);
+	assert.deepEqual(findActiveCues(cues, 180_000), []);
+});
+
 test("computeLoopWindow applies 250/350ms padding, sync_offset_ms, and clamps to [0, mediaDurationMs]", () => {
 	const earlyCue: TimedTextCue = {
 		cue_id: "early",
@@ -103,10 +127,21 @@ test("computeLoopWindow applies 250/350ms padding, sync_offset_ms, and clamps to
 
 	// Wrap and seek separation
 	const win = computeLoopWindow(c1, 0, 10000);
+	assert.ok(win);
 	assert.equal(shouldWrapLoop(win, 2849), false);
 	assert.equal(shouldWrapLoop(win, 2850), true);
 	assert.equal(shouldClearLoopOnSeek(win, 1500), false);
 	assert.equal(shouldClearLoopOnSeek(win, 4500), true);
+});
+
+test("a loop wholly outside the playable media has no window", () => {
+	assert.equal(computeLoopWindow(c1, -3000, 10000), null);
+	assert.equal(computeLoopWindow(c3, 1000, 6000 - 250), null);
+	assert.deepEqual(computeLoopWindow(c3, 0, 6000), {
+		cueId: "c3",
+		startMs: 4750,
+		endMs: 6000,
+	});
 });
 
 test("loop-locked next/previous navigation does not drift into adjacent cue during post-padding", () => {

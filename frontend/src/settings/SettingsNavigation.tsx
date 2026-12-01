@@ -13,9 +13,14 @@ import {
 import "./settings-reading-return.css";
 
 /** Preserve the learning page's return trail while moving between settings sections. */
-export function SettingsLink(props: Omit<LinkProps, "state">) {
+export function SettingsLink({
+	materialType,
+	...props
+}: Omit<LinkProps, "state"> & { materialType?: "video" }) {
 	const location = useLocation();
-	return <Link {...props} state={settingsReturnState(location)} />;
+	return (
+		<Link {...props} state={settingsReturnState(location, materialType)} />
+	);
 }
 
 export function SettingsReadingReturn() {

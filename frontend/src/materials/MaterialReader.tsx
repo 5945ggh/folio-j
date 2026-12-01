@@ -3708,22 +3708,40 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 	});
 	if (videoMaterial)
 		return (
-			<Suspense
-				fallback={
+			<ViewActivityProvider
+				value={{ active: ready, activation: host.activation }}
+			>
+				<div
+					hidden={!ready}
+					inert={!ready}
+					style={!ready ? { display: "none" } : undefined}
+				>
+					<Suspense
+						fallback={
+							<main className="reader-opening">
+								<p className="reader-pending-message" role="status">
+									正在打开视频…
+								</p>
+							</main>
+						}
+					>
+						<VideoPlayerSession
+							key={`${id}:${videoMaterial.version_id}`}
+							id={id}
+							initialMaterial={videoMaterial}
+							returnTo={back}
+							location={location}
+						/>
+					</Suspense>
+				</div>
+				{host.active && !ready && (
 					<main className="reader-opening">
 						<p className="reader-pending-message" role="status">
-							正在打开视频…
+							正在核验视频…
 						</p>
 					</main>
-				}
-			>
-				<VideoPlayerSession
-					id={id}
-					initialMaterial={videoMaterial}
-					returnTo={back}
-					location={location}
-				/>
-			</Suspense>
+				)}
+			</ViewActivityProvider>
 		);
 	return (
 		<ReaderLeaveProvider active={host.active} dialogHost={dialogHost}>

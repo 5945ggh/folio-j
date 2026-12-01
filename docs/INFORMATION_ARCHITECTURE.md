@@ -433,12 +433,12 @@ Segment 讲解区提供新建入口，直接输入或粘贴 Markdown；表单只
 
 ### 视频播放器与纯字幕工作区
 
-`/materials/:id` 在 `material_type === "video"` 时挂载独立视频学习工作区，并接入 `ViewActivityProvider` 会话保活：暂离进入 `/settings` 或 `/segments/:id` 时自动暂停视频并立即刷盘待保存的播放位置，返回保留进度与侧栏位置并在媒体工具变更后重新请求播放计划；`POST /api/materials/{id}/opened` 仅在首次打开就绪时记录一次。
+`/materials/:id` 在 `material_type === "video"` 时挂载独立视频学习工作区，并接入 `ViewActivityProvider` 会话保活：暂离进入 `/settings` 或 `/segments/:id` 时自动暂停视频并立即刷盘待保存的播放位置，撤销待执行的续播。返回先等待位置与音轨偏好写入完成、核验材料可用性，再恢复工作区并重新请求播放计划；保留进度与侧栏位置，保持暂停。`POST /api/materials/{id}/opened` 仅在首次打开就绪时记录一次。
 
 - **布局与色彩**：无主侧导航；顶栏约 48px，依次为首页、返回来处、视频标题，以及查词触发器、视频详情、全局设置、专注观看与收起／展开字幕侧栏。桌面（≥ 960px）锁定 `100dvh` 左右分栏，侧栏宽度默认 360px、可拖拽或用方向键在 280–520px 间调整并存于本机；窄屏（< 960px）上下纵向排布。视频画幅外沿用应用主题（`theme/tokens.css`），只在画幅内保留深色底，控制条位于画幅及外置字幕下方且与画幅等宽；容器级全屏在全屏宿主内显式应用 `color-scheme: dark` 与深色表面别名，静置约 2.5 秒自动淡出控制条（暂停、查词、打开菜单或存在文本选区时锁定可见）。
 - **DOM 双语字幕与控制条**：主／副字幕支持画面内（`overlay`，固定底部安全距，不随控制条显隐跳动）与画面外（`below`，应用背景可读阅读面，可选无衬线／衬线）。`show_primary`、`show_secondary`、`show_sidebar`、`focus_mode` 四态完全正交；位置、倍速与同步显示偏好经串行 CAS 写入数据库，界面布局、音量与专注态保存于当前浏览器。右区控制保留字幕菜单（含同步偏移 `-500 / -100 / +100 / +500 ms`、手动输入与归零，不重载 `<video>`）、倍速、`⋯` 更多菜单（多音轨切换、查词自动暂停开关、专注观看与兼容转码回退）和全屏四项；高频快捷键支持 `Space`、`←`/`→`、`Shift+←`/`→`、`R`、`L`、`C`、`V`、`F` 与按层关闭的 `Escape`。
-- **逐句侧栏与即时查词**：侧栏只通过时间戳与悬停／聚焦播放图标跳转播放，单击或划选日文正文不误跳。`activeCue` 按 `currentTimeMs - syncOffsetMs` 二分查找，与 `interactionCue`、`loopTarget`（前后缓冲 `250 / 350 ms`，裁剪至媒体时长，手动大幅拖离或关循环时清除）和温和自动跟随 `followPlayback` 分离；手动滚动暂停跟随后底部浮现 `↓ 回到当前句`。字幕表面与侧栏复用 `Dictionary` 及 Sudachi 词法提示，`pause_on_lookup` 开启时触发查词即暂停且关闭词卡后保持暂停；播放切句时静止光标不因字幕替换或按住修饰键重复误触发。
-- **非播放态与准备态**：`GET /player` 与 `GET /readings` 就绪后立即可阅读字幕与查词，不阻塞等待播放计划。`unbound` 呈一等纯字幕学习工作区（顶部单行关联条 + 居中宽敞双语阅读文档）；`file_missing`、`fingerprint_mismatch`、`ffmpeg_unavailable`／`transcode_unavailable` 与 `unsupported_media` 在画幅区提供就地重绑、确认当前文件、媒体工具设置往返及重测；`preparing` 展示阶段、百分比进度与取消按钮，轮询就绪后自动起播；运行时解码失败在支持兼容转码时提供一键回退。
+- **逐句侧栏与即时查词**：侧栏只通过时间戳与悬停／聚焦播放图标跳转播放，单击或划选日文正文不误跳。`activeCue` 按 `currentTimeMs - syncOffsetMs` 二分查找，与 `interactionCue`、`loopTarget`（前后缓冲 `250 / 350 ms`，裁剪至媒体时长；空区间不开启循环，片尾有效区间继续回绕；手动大幅拖离或关循环时清除）和温和自动跟随 `followPlayback` 分离；手动滚动暂停跟随后底部浮现 `↓ 回到当前句`。字幕表面与侧栏复用 `Dictionary` 及 Sudachi 词法提示，`pause_on_lookup` 开启时触发查词即暂停且关闭词卡后保持暂停；播放切句时静止光标不因字幕替换或按住修饰键重复误触发。
+- **非播放态与准备态**：`GET /player` 与 `GET /readings` 就绪后立即可阅读字幕与查词，不阻塞等待播放计划。`unbound` 呈一等纯字幕学习工作区（顶部单行关联条 + 居中宽敞双语阅读文档），空格可滚动正文。播放快捷键仅在媒体可播放时生效，Escape 仍可关闭词卡。`file_missing`、`fingerprint_mismatch`、`ffmpeg_unavailable`／`transcode_unavailable` 与 `unsupported_media` 在画幅区提供就地重绑、确认当前文件、媒体工具设置往返及重测；`preparing` 展示阶段、百分比进度与取消按钮，轮询就绪后自动起播；运行时解码失败在支持兼容转码时提供一键回退。
 
 ## 后续方向与未决事项
 

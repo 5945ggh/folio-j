@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { videoTime } from "../catalog/video-files";
+import { useHoverMenu } from "../use-hover-menu";
 import type { PlaybackAudioStream, VideoDisplayPreferences } from "./api";
 import type { BelowSubtitleFont, SubtitlePlacement } from "./preferences";
 import type { LoopWindow } from "./timeline";
@@ -320,6 +321,14 @@ export function VideoControls({
 	}
 	const offsetInputId = useId();
 	const scaleInputId = useId();
+	const moreMenuHover = useHoverMenu({
+		open: openMenu === "more",
+		onOpen: () => {
+			onPointerActivity?.();
+			onOpenMenuChange("more");
+		},
+		onClose: () => onOpenMenuChange(null),
+	});
 
 	useEffect(() => {
 		if (!openMenu) return;
@@ -371,7 +380,13 @@ export function VideoControls({
 	};
 
 	const toggleMenu = (menu: Exclude<OpenMenu, null>) => {
+		const keepMoreOpen =
+			menu === "more" &&
+			openMenu === "more" &&
+			moreMenuHover.openedByHover.current;
+		moreMenuHover.interact();
 		onPointerActivity?.();
+		if (keepMoreOpen) return;
 		onOpenMenuChange(openMenu === menu ? null : menu);
 	};
 
@@ -768,6 +783,7 @@ export function VideoControls({
 							aria-label="更多播放选项"
 							title="更多播放选项"
 							aria-expanded={openMenu === "more"}
+							{...moreMenuHover.triggerProps}
 							onClick={() => toggleMenu("more")}
 						>
 							<ControlIcon name="more" />
@@ -777,6 +793,7 @@ export function VideoControls({
 								className="video-ctrl-popover video-more-menu"
 								role="dialog"
 								aria-label="更多播放选项"
+								{...moreMenuHover.panelProps}
 							>
 								{audioStreams.length >= 2 && (
 									<div className="video-menu-group">
