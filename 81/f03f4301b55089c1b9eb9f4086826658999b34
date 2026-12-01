@@ -1,0 +1,60 @@
+docs/INFORMATION_ARCHITECTURE.md
+  s_0193ba32e0d369::t_ae88e5d434815a 47
+frontend/browser-tests/video-native-picker.tsx
+  s_0193ba32e0d369::t_522ddb539e7c55 433-441,443-444,637,688,818,842,915,1001
+  s_0193ba32e0d369::t_f22b1b6f5cf507 505,696
+  s_0193ba32e0d369::t_de83458ae14577 1090-1099,1102-1103,1115-1124,1131
+  s_0193ba32e0d369::t_a973e95e11bb04 883,1075-1081,1130,1132-1135
+  s_0193ba32e0d369::t_39ae42484d15ca 398,456,478,830-835,869-870,872-873,879-882,931-934,1140
+  s_0193ba32e0d369::t_d9867960456498 428-432,841,945,983,1000
+  s_0193ba32e0d369::t_926574ccecefb5 183-199,203,226,229,1047-1074,1082-1089,1125-1129,1136
+  s_0193ba32e0d369::t_fcd7ce6f567e7f 1100-1101,1104-1114
+frontend/src/catalog/SubtitleImportSettings.tsx
+  s_0193ba32e0d369::t_926574ccecefb5 90,116
+  s_0193ba32e0d369::t_de83458ae14577 20,25,35-39,227,230,232,235,311-313,322-324
+  s_0193ba32e0d369::t_ae88e5d434815a 5,89,92-100,102-114,117-121,255-259,297,301-304
+  s_0193ba32e0d369::t_cee559e8825773 115
+frontend/src/catalog/VideoSubtitleEditor.tsx
+  s_0193ba32e0d369::t_522ddb539e7c55 244-246
+  s_0193ba32e0d369::t_39ae42484d15ca 360,397,401-406,449-451,509-513
+  s_0193ba32e0d369::t_07dc3a6222b57a 112,117-124,333,425-426
+  s_0193ba32e0d369::t_498a6a5632c00e 9,27,66,209,228,230,243,247,336-337,342-343,349,352-353,355,363,367,391-396,398-400,407-421,522
+frontend/src/catalog/video-subtitle-editor.css
+  s_0193ba32e0d369::t_39ae42484d15ca 15-16,20,23-27,29-31,36-46,48-55,60-61,63-70,74,81,90-91,94-96,99-100
+docs/USAGE.md
+  s_0193ba32e0d369::t_39ae42484d15ca 148
+frontend/src/catalog/video.css
+  s_0193ba32e0d369::t_ae88e5d434815a 64-65,82,85-87,89-104,157-158,190-193,195-197,199-222,334
+  s_0193ba32e0d369::t_de83458ae14577 173,177-179
+  s_0193ba32e0d369::t_fcd7ce6f567e7f 167
+  s_0193ba32e0d369::t_07dc3a6222b57a 331-333
+backend/tests/test_subtitles.py
+  s_575f7520a25c8f::t_af44782a1f9540 441,443
+  s_575f7520a25c8f::t_59c8de230ff54a 440,442,444-475
+backend/src/app/services/subtitles.py
+  s_575f7520a25c8f::t_009bad67a145a2 10,556-573,591,595-596
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "81f03f4301b55089c1b9eb9f4086826658999b34",
+  "prompts": {},
+  "sessions": {
+    "s_0193ba32e0d369": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f1c-d7ba-7f01-bebf-3fec0288a743",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_575f7520a25c8f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2300b-1e6e-7aa2-a7f4-87bd2b9e7c11",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
