@@ -180,10 +180,27 @@ export async function videoNativePicker(h: BrowserHarness) {
 						(lineSample && splitPair)
 					? [chinese]
 					: [];
+			const nextEpisode = primaryName === filename(nextBilingualAss);
+			if (nextEpisode && japaneseRole === "primary") {
+				primaryCues.push({
+					cue_id: "p2",
+					start_ms: 1400,
+					end_ms: 2600,
+					text: "また明日。",
+				});
+			}
+			if (nextEpisode && chineseRole === "secondary") {
+				secondaryCues.push({
+					cue_id: "cn2",
+					start_ms: 1400,
+					end_ms: 2600,
+					text: "明天见。",
+				});
+			}
 			const overBudget = secondaryName === filename(largeSecondary);
 			return Response.json({
 				can_import: !(needsEncoding || mainEmpty || overBudget),
-				duration_ms: 1234,
+				duration_ms: nextEpisode ? 2600 : 1234,
 				primary_count: primaryCues.length,
 				primary_cues: primaryCues,
 				primary_file: {
@@ -206,10 +223,10 @@ export async function videoNativePicker(h: BrowserHarness) {
 												samples: ["中文"],
 											},
 											{
-												cue_count: 0,
+												cue_count: nextEpisode ? 1 : 0,
 												default_role: "ignore" as const,
 												name: "Default",
-												samples: [],
+												samples: nextEpisode ? ["制作"] : [],
 											},
 										]
 									: []),
@@ -378,9 +395,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 		}
 	).browserKey;
 	const subtitleInput = () =>
-		container.querySelector<HTMLInputElement>(
-			'input[aria-label="选择字幕文件"]',
-		);
+		container.querySelector<HTMLInputElement>('input[aria-label="添加字幕"]');
 	const configOpen = () =>
 		Boolean(container.querySelector(".video-subtitle-editor"));
 	async function configure() {
@@ -410,12 +425,23 @@ export async function videoNativePicker(h: BrowserHarness) {
 		pickerInput.files = files.files;
 		pickerInput.dispatchEvent(new Event("change", { bubbles: true }));
 	}
-	function upload(...paths: string[]) {
-		const pickerInput = subtitleInput();
-		check(
-			pickerInput?.multiple,
-			"Subtitle upload must accept two files in one choice",
+	async function removeFile(path: string) {
+		const label = `移除 ${filename(path)}`;
+		click(label);
+		await until(() => !button(label), `Waiting to remove ${filename(path)}`);
+	}
+	async function upload(...paths: string[]) {
+		await until(
+			() => {
+				const input = subtitleInput();
+				return Boolean(
+					input && !input.disabled && (paths.length === 1 || input.multiple),
+				);
+			},
+			`Waiting for space to add ${paths.map(filename).join(", ")}`,
 		);
+		const pickerInput = subtitleInput();
+		check(pickerInput, "Missing subtitle chooser");
 		populateFiles(pickerInput, paths);
 	}
 
@@ -427,7 +453,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 		);
 	}
 	const styleRole = (name: string) => labeledSelect(`${name} 分轨`);
-	const configReady = () => chooserEnabled("使用此配置");
+	const configReady = () => chooserEnabled("确认配置");
 	const importReady = () => chooserEnabled("导入");
 	const candidate = (path: string) => `使用同名字幕 · ${filename(path)}`;
 	const sourceField = () => {
@@ -449,7 +475,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 	}
 	async function confirmConfig() {
 		await until(configReady, "Waiting for a usable subtitle configuration");
-		click("使用此配置");
+		click("确认配置");
 		await until(
 			() => !configOpen() && importReady(),
 			"Confirmed subtitles should enable import",
@@ -476,7 +502,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 				</button>
 				<Link to="/materials/video-local/details">打开测试视频详情</Link>
 				{imports.length > 0 && (
-					<Link className="book-main-link" to="/materials/video-local">
+					<Link className="video-card-link" to="/materials/video-local">
 						测试视频卡片
 					</Link>
 				)}
@@ -608,7 +634,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 			"Using the config only updates the main form and returns focus",
 		);
 		await configure();
-		upload(bilingualLines);
+		await upload(bilingualLines);
 		await until(
 			() =>
 				previews.some(
@@ -659,7 +685,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 			!configReady() && subtitleInput()?.multiple,
 			"An unavailable directory must leave ordinary subtitle upload usable",
 		);
-		upload(srt);
+		await upload(srt);
 		await confirmConfig();
 
 		click("导入");
@@ -667,7 +693,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 			() =>
 				!importOpen() &&
 				shows("已导入《夏の動画》") &&
-				document.activeElement === container.querySelector(".book-main-link"),
+				document.activeElement === container.querySelector(".video-card-link"),
 			"A successful import closes the dialog, reports the new title, and focuses the card",
 		);
 		const watch = container.querySelector<HTMLAnchorElement>(
@@ -789,7 +815,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 		await selectVideo(mp4);
 		selectValue(sourceField(), source.id);
 		await configure();
-		upload(badPath, chosenSecondary);
+		await upload(badPath, chosenSecondary);
 		await until(
 			() => visible(labeledSelect(`${filename(chosenSecondary)} 用途`)),
 			"Two uploaded subtitles must offer explicit file roles",
@@ -801,12 +827,19 @@ export async function videoNativePicker(h: BrowserHarness) {
 			selectValue(mainRole, "primary");
 			selectValue(refRole, "secondary");
 		}
+		check(
+			!subtitleInput() &&
+				!configReady() &&
+				labeledSelect(`${filename(chosenSecondary)} 用途`)?.value === "",
+			"Two new files must wait for a role choice",
+		);
 		assign(chosenSecondary, badPath);
 		await until(
 			() => shows("找不到此字幕。") && !configReady(),
 			"An invalid subtitle must show its server error and block confirmation",
 		);
-		upload(chosenSecondary, secondaryPath);
+		await removeFile(badPath);
+		await upload(secondaryPath);
 		await until(
 			() => visible(labeledSelect(`${filename(secondaryPath)} 用途`)),
 			"Replacing the selected files should update the role controls",
@@ -832,23 +865,21 @@ export async function videoNativePicker(h: BrowserHarness) {
 		await configure();
 		const removeReference = `移除 ${filename(secondaryPath)}`;
 		click(removeReference);
-		const addReference = () =>
-			container.querySelector<HTMLInputElement>(
-				'input[aria-label="添加译文文件"]',
-			);
 		await until(
-			() => Boolean(addReference()),
-			"A single subtitle should support appending a reference file",
+			() => Boolean(subtitleInput()),
+			"Removing one file restores the add action",
 		);
-		const append = addReference();
-		check(
-			append && !append.multiple,
-			"The supplementary control must accept one translation",
-		);
+		const append = subtitleInput();
+		check(append && !append.multiple, "Only one slot remains in this draft");
 		populateFiles(append, [largeSecondary]);
 		await until(
 			() => visible(labeledSelect(`${filename(largeSecondary)} 用途`)),
 			"Replacing a confirmed pair should stay within the configuration draft",
+		);
+		check(
+			labeledSelect(`${filename(largeSecondary)} 用途`)?.value === "" &&
+				!configReady(),
+			"Appending must preserve the original and leave the added file unassigned",
 		);
 		assign(chosenSecondary, largeSecondary);
 		await until(
@@ -881,7 +912,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 			await configure();
 		}
 		async function chooseAss(path: string) {
-			upload(path);
+			await upload(path);
 			await until(
 				() => visible(styleRole("JP")) && visible(styleRole("CN")),
 				"Conflicting ASS styles must open their role controls",
@@ -897,6 +928,10 @@ export async function videoNativePicker(h: BrowserHarness) {
 
 		await reopen(mp4, source.id);
 		const firstRoles = await chooseAss(bilingualAss);
+		check(
+			shows("ASS · 3 种样式"),
+			"The file row must summarize the parsed ASS styles",
+		);
 		check(!configReady(), "Ambiguous ASS styles must block confirmation");
 		selectValue(firstRoles.cn, "secondary");
 		selectValue(firstRoles.jp, "ignore");
@@ -907,6 +942,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 		selectValue(firstRoles.jp, "primary");
 		await confirmConfig();
 		await configure();
+		await removeFile(bilingualAss);
 		const abandoned = await chooseAss(nextBilingualAss);
 		check(
 			abandoned.cn.value !== "secondary" && !configReady(),
@@ -944,6 +980,7 @@ export async function videoNativePicker(h: BrowserHarness) {
 			"A successful prior import should prefill the source's next episode",
 		);
 		check(importCount() === 3, "Prefilling roles must not submit a video");
+		await removeFile(nextBilingualAss);
 		const changed = await chooseAss(extraStyleAss);
 		await until(
 			() => visible(styleRole("Signs")) && !configReady(),
@@ -960,7 +997,8 @@ export async function videoNativePicker(h: BrowserHarness) {
 			configReady,
 			"Resolving the new style should allow configuration confirmation",
 		);
-		upload(bilingualLines);
+		await removeFile(extraStyleAss);
+		await upload(bilingualLines);
 		const lineSplitSelect = () =>
 			container.querySelector<HTMLSelectElement>(
 				'select:has(option[value="first_primary_second_secondary"])',
@@ -1006,10 +1044,100 @@ export async function videoNativePicker(h: BrowserHarness) {
 			() => afterReuse.cn.value === "secondary" && configReady(),
 			"A reused import must not replace the earlier confirmed source preference",
 		);
+		const preview = container.querySelector(".video-preview");
+		const progress = () => preview?.querySelector("nav span")?.textContent;
+		await until(
+			() => progress() === "1 / 2",
+			"Preview must show its navigable sample count",
+		);
+		check(
+			button("上一组字幕")?.disabled,
+			"Previous is unavailable at the first sample",
+		);
+		click("下一组字幕");
+		await until(
+			() =>
+				progress() === "2 / 2" &&
+				preview?.querySelector("p[lang=ja]")?.textContent === "また明日。" &&
+				preview?.querySelector(".video-sample-reference")?.textContent ===
+					"明天见。",
+			"Paging must update both lines for the same interval",
+		);
+		check(
+			button("下一组字幕")?.disabled,
+			"Next is unavailable at the last sample",
+		);
+		click("上一组字幕");
+		await until(
+			() => progress() === "1 / 2",
+			"Previous restores the first sample",
+		);
+		const disclosures =
+			container.querySelectorAll<HTMLDetailsElement>(".video-disclosure");
+		check(
+			disclosures.length === 2,
+			"Both ignored styles and advanced settings must be available",
+		);
+		for (const disclosure of disclosures) {
+			const summary = disclosure.querySelector("summary");
+			check(summary && !disclosure.open, "The disclosure must start collapsed");
+			summary.focus();
+			await browserKey("Enter");
+			await until(
+				() => disclosure.open,
+				"Native keyboard activation must expand the disclosure",
+			);
+			if (disclosure.classList.contains("video-advanced")) {
+				const fields = disclosure.querySelectorAll<HTMLSelectElement>(
+					".video-setting-row select",
+				);
+				check(
+					fields.length === 2 &&
+						fields[0]?.selectedOptions[0]?.text === "不拆分" &&
+						fields[1]?.selectedOptions[0]?.text === "自动 · UTF-8",
+					"Advanced fields must show the current split mode and detected encoding",
+				);
+				const context = document.createElement("canvas").getContext("2d");
+				check(context, "Option width measurement requires a canvas context");
+				for (const field of fields) {
+					const css = getComputedStyle(field);
+					context.font = `${css.fontSize} ${css.fontFamily}`;
+					const textWidth =
+						field.clientWidth -
+						parseFloat(css.paddingLeft) -
+						parseFloat(css.paddingRight);
+					check(
+						Array.from(field.options).every(
+							(option) => context.measureText(option.text).width <= textWidth,
+						),
+						"Every option must fit beside the arrow when selected",
+					);
+					const textHeight =
+						field.clientHeight -
+						parseFloat(css.paddingTop) -
+						parseFloat(css.paddingBottom);
+					check(
+						textHeight >= parseFloat(css.lineHeight),
+						"The full option line must fit vertically inside the closed select",
+					);
+				}
+			}
+			await browserKey("Enter");
+			await until(
+				() => !disclosure.open,
+				"Native keyboard activation must collapse the disclosure",
+			);
+		}
+		if (new URLSearchParams(location.search).has("capture")) {
+			container
+				.querySelector<HTMLDetailsElement>(".video-advanced")
+				?.querySelector("summary")
+				?.click();
+		}
 		return `video native picker ${innerWidth}px: video-first import, independent subtitle draft, single and double uploads, same-name candidates, title and binding protections, style and line confirmation, source memory and historical binding`;
 	} finally {
 		bindingGate.release();
-		dispose();
+		if (!new URLSearchParams(location.search).has("capture")) dispose();
 		if (previousDirectory === null) localStorage.removeItem(recentDirectory);
 		else localStorage.setItem(recentDirectory, previousDirectory);
 	}

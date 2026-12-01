@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { components } from "../api/schema";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
+import { Icon } from "./LibraryTools";
 import { videoTime } from "./video-files";
 
 type Preview = components["schemas"]["SubtitlePreview"];
@@ -16,10 +17,12 @@ const labels = { primary: "主字幕", secondary: "副字幕" };
 function EncodingField({
 	track,
 	value,
+	detected,
 	onChange,
 }: {
 	track: Track;
 	value: Encoding;
+	detected?: Preview["primary_file"]["encoding"];
 	onChange: (track: Track, value: Encoding) => void;
 }) {
 	return (
@@ -29,7 +32,11 @@ function EncodingField({
 				value={value}
 				onChange={(event) => onChange(track, event.target.value as Encoding)}
 			>
-				<option value="auto">自动识别</option>
+				<option value="auto">
+					{value === "auto" && detected
+						? `自动 · ${detected.toUpperCase()}`
+						: "自动识别"}
+				</option>
 				<option value="utf-8">UTF-8</option>
 				<option value="utf-16">UTF-16</option>
 				<option value="cp932">CP932</option>
@@ -79,37 +86,39 @@ function SubtitleSample({ data }: { data: Preview }) {
 	return (
 		<section className="video-preview" aria-label="字幕预览">
 			<div className="video-section-heading">
-				<h3>观看预览</h3>
-				<small>
-					主字幕 {data.primary_count} 条 · 副字幕 {data.secondary_count} 条
-				</small>
+				<h3>字幕预览</h3>
+				<nav className="video-preview-navigation" aria-label="字幕预览翻页">
+					{cues.length > 1 && (
+						<button
+							type="button"
+							className="video-subtitle-action video-preview-previous"
+							aria-label="上一组字幕"
+							disabled={index === 0}
+							onClick={() => setPage(index - 1)}
+						>
+							<Icon name="chevron-right" />
+						</button>
+					)}
+					<span aria-live="polite" aria-atomic="true">
+						{index + 1} / {cues.length}
+					</span>
+					{cues.length > 1 && (
+						<button
+							type="button"
+							className="video-subtitle-action"
+							aria-label="下一组字幕"
+							disabled={index + 1 === cues.length}
+							onClick={() => setPage(index + 1)}
+						>
+							<Icon name="chevron-right" />
+						</button>
+					)}
+				</nav>
 			</div>
 			<div className="video-sample">
-				<div className="video-sample-tools">
-					<small>
-						{videoTime(cue.start_ms)} – {videoTime(cue.end_ms)}
-					</small>
-					{cues.length > 1 && (
-						<div>
-							<button
-								type="button"
-								aria-label="上一组字幕"
-								disabled={index === 0}
-								onClick={() => setPage(index - 1)}
-							>
-								‹
-							</button>
-							<button
-								type="button"
-								aria-label="下一组字幕"
-								disabled={index + 1 >= cues.length}
-								onClick={() => setPage(index + 1)}
-							>
-								›
-							</button>
-						</div>
-					)}
-				</div>
+				<small className="video-sample-time">
+					{videoTime(cue.start_ms)} – {videoTime(cue.end_ms)}
+				</small>
 				<p lang="ja">{cue.text}</p>
 				{references.map((other) => (
 					<p className="video-sample-reference" key={other.cue_id}>
@@ -215,15 +224,15 @@ export function SubtitleImportSettings({
 			>
 				{needsLineChoice && (
 					<option value="" disabled>
-						请选择行的用途
+						选择行序
 					</option>
 				)}
-				<option value="none">保留原行</option>
+				<option value="none">不拆分</option>
 				<option value="first_primary_second_secondary">
-					{hasSecondary ? "取上行原文" : "先原文，后译文"}
+					{hasSecondary ? "取上行原文" : "原文在上"}
 				</option>
 				<option value="first_secondary_second_primary">
-					{hasSecondary ? "取下行原文" : "先译文，后原文"}
+					{hasSecondary ? "取下行原文" : "译文在上"}
 				</option>
 			</NativeSelect>
 		</label>
@@ -243,8 +252,11 @@ export function SubtitleImportSettings({
 		<>
 			{normalStyles.map(roleRow)}
 			{ignored.length > 0 && (
-				<details>
-					<summary>已忽略的样式（{ignored.length}）</summary>
+				<details className="video-disclosure">
+					<summary>
+						<Icon name="chevron-right" />
+						已忽略 {ignored.length} 种样式
+					</summary>
 					{ignored.map(roleRow)}
 				</details>
 			)}
@@ -282,17 +294,23 @@ export function SubtitleImportSettings({
 			))}
 			{data && !updating && !error && <SubtitleSample data={data} />}
 			<details
-				className="video-advanced"
+				className="video-advanced video-disclosure"
 				key={expandAdvanced ? "attention" : "ready"}
 				open={expandAdvanced ? true : undefined}
 			>
-				<summary>高级设置</summary>
+				<summary>
+					<Icon name="chevron-right" />
+					高级设置
+				</summary>
 				{(!showLine || !ambiguous) && lineField}
 				{!ambiguous && roleRows}
 				{!data?.primary_file.requires_encoding_confirmation && (
 					<EncodingField
 						track="primary"
 						value={encoding.primary}
+						detected={
+							updating || error ? undefined : data?.primary_file.encoding
+						}
 						onChange={onEncodingChange}
 					/>
 				)}
@@ -301,6 +319,9 @@ export function SubtitleImportSettings({
 						<EncodingField
 							track="secondary"
 							value={encoding.secondary}
+							detected={
+								updating || error ? undefined : data?.secondary_file?.encoding
+							}
 							onChange={onEncodingChange}
 						/>
 					)}

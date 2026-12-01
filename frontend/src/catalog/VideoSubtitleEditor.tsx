@@ -6,6 +6,7 @@ import { requireData } from "../content";
 import { directoryFromPath, filenameFromPath } from "../local-fs/paths";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
+import { Icon } from "./LibraryTools";
 import {
 	SubtitleEncodingConfirmation,
 	SubtitleImportSettings,
@@ -23,7 +24,7 @@ import "./video-subtitle-editor.css";
 type PreviewInput =
 	paths["/api/videos/subtitle-preview"]["post"]["requestBody"]["content"]["application/json"];
 type Encoding = NonNullable<PreviewInput["primary"]["encoding"]>;
-type FileRole = "primary" | "secondary" | "ignore";
+type FileRole = "primary" | "secondary" | "ignore" | "";
 type SubtitleFile = {
 	id: string;
 	name: string;
@@ -62,7 +63,7 @@ function readSubtitle(file: File) {
 					data_base64: reader.result.split(",")[1] ?? "",
 					encoding: "auto",
 				},
-				role: "ignore",
+				role: "",
 			});
 		};
 		reader.readAsDataURL(file);
@@ -108,12 +109,19 @@ export function VideoSubtitleEditor({
 	const [readError, setReadError] = useState<Error | null>(null);
 	const [dismissed, setDismissed] = useState(false);
 	const choose = useRef<HTMLInputElement>(null);
-	const fileList = useRef<HTMLElement>(null);
+	const fileRoles = useRef<HTMLElement>(null);
 	const focusFiles = useRef(true);
 	useLayoutEffect(() => {
 		if (!focusFiles.current) return;
 		focusFiles.current = false;
-		(choose.current ?? fileList.current?.querySelector("button"))?.focus();
+		const roles = Array.from(
+			fileRoles.current?.querySelectorAll("select") ?? [],
+		);
+		(
+			choose.current ??
+			roles.find((control) => !control.value) ??
+			roles[0]
+		)?.focus();
 	});
 	const primary = draft.files.find((file) => file.role === "primary");
 	const secondary = draft.files.find((file) => file.role === "secondary");
@@ -198,6 +206,7 @@ export function VideoSubtitleEditor({
 	const data = preview?.data;
 	const ready = Boolean(
 		input &&
+			draft.files.every((file) => file.role) &&
 			data?.can_import &&
 			preview?.isSuccess &&
 			primaryPreview?.isSuccess &&
@@ -216,9 +225,9 @@ export function VideoSubtitleEditor({
 				: { files, roles: {}, split: undefined },
 		);
 	}
-	async function chooseFiles(files: File[], append: boolean) {
+	async function chooseFiles(files: File[]) {
 		if (!files.length) return;
-		const previous = append ? draft.files : [];
+		const previous = draft.files;
 		if (files.length + previous.length > 2) {
 			setReadError(new Error("最多可选择两份字幕。"));
 			return;
@@ -231,20 +240,11 @@ export function VideoSubtitleEditor({
 		setReadError(null);
 		try {
 			const selected = await Promise.all(files.map(readSubtitle));
-			replaceFiles([
-				...previous,
-				...selected.map(
-					(file, index): SubtitleFile => ({
-						...file,
-						role:
-							previous.length + index === 0
-								? "primary"
-								: previous.some((item) => item.role === "secondary")
-									? "primary"
-									: "secondary",
-					}),
-				),
-			]);
+			const combined = [...previous, ...selected];
+			const [first, second] = combined;
+			if (second) focusFiles.current = true;
+			else if (first) first.role = "primary";
+			replaceFiles(combined);
 		} catch (error) {
 			setReadError(
 				error instanceof Error ? error : new Error("无法读取字幕文件。"),
@@ -330,64 +330,41 @@ export function VideoSubtitleEditor({
 	return (
 		<>
 			<div className="import-dialog-body video-subtitle-editor">
-				<section aria-label="字幕文件" ref={fileList}>
+				<section aria-label="字幕文件">
 					<div className="video-subtitle-heading">
 						<h3>字幕文件</h3>
-						<div className="video-subtitle-choices">
-							<label className="video-subtitle-pick">
+						{draft.files.length < 2 && (
+							<label className="video-subtitle-action video-subtitle-pick">
 								<input
 									ref={choose}
 									type="file"
 									className="sr-only"
-									aria-label="选择字幕文件"
-									multiple
+									aria-label="添加字幕"
+									multiple={!draft.files.length}
 									accept=".ass,.srt"
 									disabled={reading}
 									onChange={(event) => {
 										const files = Array.from(event.currentTarget.files ?? []);
 										event.currentTarget.value = "";
-										void chooseFiles(files, false);
+										void chooseFiles(files);
 									}}
 								/>
-								{reading
-									? "正在读取…"
-									: draft.files.length
-										? "重新选择"
-										: "选择文件"}
+								<Icon name="plus" />
+								{reading ? "正在读取…" : "添加字幕"}
 							</label>
-							{draft.files.length === 1 && (
-								<label className="video-subtitle-pick">
-									<input
-										type="file"
-										className="sr-only"
-										aria-label="添加译文文件"
-										accept=".ass,.srt"
-										disabled={reading}
-										onChange={(event) => {
-											const files = Array.from(event.currentTarget.files ?? []);
-											event.currentTarget.value = "";
-											void chooseFiles(files, true);
-										}}
-									/>
-									添加译文文件
-								</label>
-							)}
-						</div>
+						)}
 					</div>
 					{!draft.files.length &&
 						!dismissed &&
 						candidates.map((candidate) => (
-							<div
-								className="video-subtitle-file video-subtitle-candidate"
-								key={candidate.path}
-							>
+							<div className="video-subtitle-file" key={candidate.path}>
 								<span>
-									<small>同目录 · 同名字幕</small>
 									{candidate.name}
+									<small>同目录 · 同名字幕</small>
 								</span>
 								<button
 									type="button"
-									className="button secondary"
+									className="video-subtitle-action"
 									disabled={reading}
 									aria-label={`使用同名字幕 · ${candidate.name}`}
 									onClick={() => {
@@ -411,25 +388,42 @@ export function VideoSubtitleEditor({
 							选择一至两份 ASS 或 SRT 字幕。
 						</p>
 					)}
-					{draft.files.map((file) => (
-						<div className="video-subtitle-file" key={file.id}>
-							<span>{file.name}</span>
-							<button
-								className="button secondary"
-								type="button"
-								disabled={reading}
-								aria-label={`移除 ${file.name}`}
-								onClick={() => remove(file)}
-							>
-								移除
-							</button>
-						</div>
-					))}
+					{draft.files.map((file, index) => {
+						const format = file.name.split(".").pop()?.toUpperCase();
+						const parsed = originalPreviews[index]?.data?.primary_file;
+						return (
+							<div className="video-subtitle-file" key={file.id}>
+								<Icon name="file-text" />
+								<span>
+									{file.name}
+									<small>
+										{format}
+										{parsed &&
+											format === "ASS" &&
+											` · ${parsed.styles.length} 种样式`}
+										{parsed &&
+											format === "SRT" &&
+											` · ${parsed.cue_count} 条字幕`}
+									</small>
+								</span>
+								<button
+									className="video-subtitle-action video-subtitle-remove"
+									type="button"
+									disabled={reading}
+									aria-label={`移除 ${file.name}`}
+									title="从配置中移除"
+									onClick={() => remove(file)}
+								>
+									<Icon name="close" />
+								</button>
+							</div>
+						);
+					})}
 					<InlineError error={readError} />
 				</section>
 				{draft.files.length === 2 && (
-					<section aria-label="字幕用途">
-						<h3>字幕用途</h3>
+					<section aria-label="文件用途" ref={fileRoles}>
+						<h3>文件用途</h3>
 						{draft.files.map((file, index) => {
 							const sample = originalPreviews[index]?.data;
 							return (
@@ -452,6 +446,9 @@ export function VideoSubtitleEditor({
 											assign(file, event.target.value as FileRole)
 										}
 									>
+										<option value="" disabled>
+											选择用途
+										</option>
 										<option value="primary">学习原文</option>
 										<option value="secondary">参考译文</option>
 										<option value="ignore">忽略</option>
@@ -509,7 +506,11 @@ export function VideoSubtitleEditor({
 				)}
 			</div>
 			<div className="actions">
-				<button type="button" className="button secondary" onClick={onCancel}>
+				<button
+					type="button"
+					className="video-subtitle-action"
+					onClick={onCancel}
+				>
 					取消
 				</button>
 				<button
@@ -518,7 +519,7 @@ export function VideoSubtitleEditor({
 					disabled={!ready}
 					onClick={apply}
 				>
-					使用此配置
+					确认配置
 				</button>
 			</div>
 		</>

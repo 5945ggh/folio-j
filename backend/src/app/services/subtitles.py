@@ -7,6 +7,7 @@ import re
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import PurePath
 from typing import Literal
 
@@ -552,9 +553,24 @@ def _tracks(
 
 
 def _sample_cues(cues: tuple[TimedTextCue, ...]) -> tuple[TimedTextCue, ...]:
-    return tuple(
-        cue.model_copy(update={"text": _preview_text(cue.text)}) for cue in cues[:_PREVIEW_CUES]
-    )
+    return tuple(cue.model_copy(update={"text": _preview_text(cue.text)}) for cue in cues)
+
+
+def _sample_secondary_cues(
+    primary_samples: tuple[TimedTextCue, ...], secondary_cues: tuple[TimedTextCue, ...]
+) -> tuple[TimedTextCue, ...]:
+    selected: dict[int, TimedTextCue] = {}
+    for primary in primary_samples:
+        overlaps = (
+            (index, cue)
+            for index, cue in enumerate(secondary_cues)
+            if cue.start_ms < primary.end_ms and cue.end_ms > primary.start_ms
+        )
+        selected.update(islice(overlaps, _PREVIEW_CUES))
+    if not selected:
+        # An independent file may still need an encoding sample when its timing does not match.
+        return _sample_cues(secondary_cues[:1])
+    return _sample_cues(tuple(selected[index] for index in sorted(selected)))
 
 
 def inspect_subtitles(
@@ -572,11 +588,12 @@ def inspect_subtitles(
         except ValueError as exc:
             can_import = False
             warnings = (*warnings, str(exc))
+    primary_samples = tracks.primary[:_PREVIEW_CUES]
     return SubtitlePreview(
         primary_file=tracks.primary_file,
         secondary_file=tracks.secondary_file,
-        primary_cues=_sample_cues(tracks.primary),
-        secondary_cues=_sample_cues(tracks.secondary),
+        primary_cues=_sample_cues(primary_samples),
+        secondary_cues=_sample_secondary_cues(primary_samples, tracks.secondary),
         primary_count=len(tracks.primary),
         secondary_count=len(tracks.secondary),
         duration_ms=tracks.duration_ms,

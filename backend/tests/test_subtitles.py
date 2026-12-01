@@ -437,6 +437,42 @@ def test_preview_and_compile_share_exact_bundle_budget(monkeypatch: pytest.Monke
     assert str(error.value) in preview.warnings
 
 
+def test_preview_samples_matching_secondary_cues_for_each_primary_group() -> None:
+    primary = _srt("00:00:30,000 --> 00:00:32,000\n雨だ\n\n00:00:45,000 --> 00:00:48,000\n晴れた")
+    intro = [
+        f"00:00:{second:02},000 --> 00:00:{second + 1:02},000\n字幕组" for second in range(22, 30)
+    ]
+    first_group = [f"00:00:30,000 --> 00:00:32,000\n译文{index}" for index in range(9)]
+    second_group = [
+        "00:00:45,000 --> 00:00:46,000\n天晴了",
+        "00:00:46,000 --> 00:00:48,000\n继续走吧",
+    ]
+    secondary = _srt("\n\n".join([*intro, *first_group, *second_group]))
+
+    preview = inspect_subtitles(primary, secondary)
+
+    assert preview.can_import
+    assert preview.secondary_count == 19
+    assert [cue.text for cue in preview.secondary_cues] == [
+        *(f"译文{index}" for index in range(8)),
+        "天晴了",
+        "继续走吧",
+    ]
+
+
+def test_preview_keeps_cp932_reference_sample_when_no_cues_overlap() -> None:
+    primary = _srt("00:00:30,000 --> 00:00:32,000\n雨だ")
+    secondary = SubtitleInput(
+        "reference.srt", "00:00:01,000 --> 00:00:02,000\n雨が降った".encode("cp932")
+    )
+
+    preview = inspect_subtitles(primary, secondary)
+
+    assert not preview.can_import
+    assert preview.secondary_file and preview.secondary_file.requires_encoding_confirmation
+    assert [cue.text for cue in preview.secondary_cues] == ["雨が降った"]
+
+
 def test_bilingual_line_sample_uses_hard_lines_across_the_whole_file() -> None:
     first = _dialogue(r"今日は\N雨です")
     mixed = _dialogue(r"今天下雨\N雨が降るよ")

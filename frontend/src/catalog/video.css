@@ -61,8 +61,8 @@
 }
 .video-import-entry small,
 .video-style small,
-.video-section-heading small,
-.video-sample-tools small,
+.video-preview-navigation,
+.video-sample-time,
 .video-parse-settings > small {
 	font-size: 12px;
 	color: var(--color-text-muted);
@@ -72,27 +72,36 @@
 	font-weight: 600;
 	color: var(--color-text-strong);
 }
-.video-sample-tools button,
 .video-import-feedback button {
 	border: 0;
 	background: transparent;
 	color: var(--color-text-muted);
 	cursor: pointer;
 }
-.video-sample-tools button {
-	font-size: 19px;
-	padding: 4px 8px;
-	border-radius: 4px;
-}
-.video-sample-tools button:hover:enabled {
-	background: var(--color-surface-hover);
-}
 .video-section-heading,
-.video-sample-tools {
+.video-preview-navigation {
 	display: flex;
-	gap: 8px;
 	align-items: center;
+	gap: 4px;
+}
+.video-section-heading {
 	justify-content: space-between;
+	min-height: 32px;
+}
+.video-preview-navigation {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.video-preview-navigation button {
+	width: 32px;
+}
+.video-preview-previous svg {
+	transform: rotate(180deg);
+}
+.video-sample-time {
+	display: block;
+	margin-bottom: 6px;
+	font-variant-numeric: tabular-nums;
 }
 .video-input-controls {
 	display: flex;
@@ -136,8 +145,6 @@
 	min-width: 0;
 	display: grid;
 	gap: 4px;
-	border-inline-start: 2px solid var(--color-border-strong);
-	padding-inline-start: 10px;
 }
 .video-style small,
 .video-style-sample,
@@ -147,8 +154,8 @@
 }
 .video-style-sample {
 	font-family: "Songti SC", "Hiragino Mincho ProN", "Yu Mincho", serif;
-	color: var(--color-text-secondary);
-	font-size: 14px;
+	color: var(--color-text);
+	font-size: 15px;
 	line-height: 1.55;
 }
 .video-style small {
@@ -157,22 +164,19 @@
 }
 .video-setting-row {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) min(13.5em, 65%);
+	grid-template-columns: minmax(0, 1fr) min(128px, 65%);
 	align-items: center;
 	column-gap: 12px;
 	font-size: 13px;
 	color: var(--color-text-secondary);
 }
-.video-setting-row select {
-	height: 36px;
-	font-size: inherit;
-	color: var(--color-text);
-}
-.video-import-dialog .video-style select {
+.video-import-dialog :is(.video-setting-row, .video-style) select {
 	min-height: 32px;
 	height: 32px;
 	font-size: 12px;
-	padding-block: 3px;
+	line-height: 18px;
+	padding-block: 0;
+	color: var(--color-text);
 	border-color: var(--color-border);
 }
 .video-sample p {
@@ -183,12 +187,39 @@
 .video-style .native-select {
 	width: 116px;
 }
-.video-advanced summary,
-.video-track-review summary {
-	cursor: pointer;
+.video-disclosure > summary {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	width: fit-content;
-	color: var(--color-text-secondary);
+	min-height: 32px;
+	list-style: none;
+	color: var(--color-text-muted);
 	font-size: 13px;
+	cursor: pointer;
+}
+.video-disclosure > summary::-webkit-details-marker {
+	display: none;
+}
+.video-disclosure > summary > svg {
+	width: 14px;
+	height: 14px;
+}
+.video-disclosure[open] > summary > svg {
+	transform: rotate(90deg);
+}
+.video-disclosure > summary:is(:hover, :focus-visible) {
+	color: var(--color-text);
+}
+.video-disclosure > summary:focus-visible {
+	outline: none;
+	text-decoration: underline;
+	text-underline-offset: 4px;
+	text-decoration-thickness: 2px;
+}
+.video-advanced {
+	border-top: 1px solid var(--color-border-subtle);
+	padding-top: 6px;
 }
 .video-advanced[open] > :not(summary) {
 	margin-top: 12px;
@@ -204,17 +235,6 @@
 	border-radius: 7px;
 	padding: 10px 12px;
 	white-space: pre-line;
-}
-.video-sample-tools {
-	min-height: 25px;
-}
-.video-sample-tools button {
-	line-height: 1;
-	min-width: 30px;
-}
-.video-sample-tools button:disabled {
-	opacity: 0.4;
-	cursor: default;
 }
 .video-preview p.video-sample-reference {
 	font-size: 13px;
@@ -307,6 +327,10 @@
 }
 .confirm-card.video-import-dialog .video-parse-settings p:not(.inline-error) {
 	margin: 0;
+}
+.confirm-card.video-import-dialog .video-sample p[lang="ja"] {
+	color: var(--color-text-strong);
+	font-size: 15px;
 }
 .confirm-card.video-import-dialog .video-sample p.video-sample-reference {
 	margin-top: 4px;
