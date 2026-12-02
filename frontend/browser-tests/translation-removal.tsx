@@ -3,6 +3,7 @@ import type { components } from "../src/api/schema";
 import { projectPart } from "../src/materials/dom";
 import type { BrowserHarness } from "./harness";
 import { defaultContextCopySettings } from "./reader-context-copy-fixture";
+import { visibleTranslationRemoval } from "./translation-result-actions";
 
 type Schema = components["schemas"];
 type Result = Schema["TranslationResultResponse"];
@@ -435,22 +436,45 @@ export async function translationRemoval(
 			other.translation,
 		"Saved translation opens before clearing from the more menu",
 	);
-	const more =
-		h.container.querySelector<HTMLDetailsElement>(".translation-more");
-	check(more, "Translation details expose a more menu");
-	more.open = true;
-	button("删除该处翻译记录").click();
+	const more = h.container.querySelector<HTMLElement>(
+		'[aria-label="更多翻译操作"]',
+	);
+	check(more, "Translation details must expose the more trigger");
+	check(more.checkVisibility(), "The more trigger must be visible");
+	const removalAction = () => visibleTranslationRemoval(h.container);
+	check(
+		!removalAction(),
+		"The removal action must be hidden before opening more",
+	);
+	const openRemoval = async () => {
+		more.click();
+		await h.until(
+			() => !!removalAction(),
+			"Opening more must reveal the labelled removal action",
+		);
+		const action = removalAction();
+		check(
+			action && !action.matches(':disabled, [aria-disabled="true"]'),
+			"Removal of the saved result must be available",
+		);
+		action.click();
+	};
+	const deletionsBeforeMenu = fixture.deletions.length;
+	await openRemoval();
 	await h.until(
 		() => modal()?.querySelector("h2")?.textContent === "删除此处全部译文？",
 		"Detail removal confirms all versions at the exact target",
 	);
 	button("取消", modal() ?? undefined).click();
 	await h.until(
-		() => !modal() && document.activeElement === more.querySelector("summary"),
-		"Cancel returns focus to the persistent more trigger",
+		() => !modal() && !removalAction() && document.activeElement === more,
+		"Cancel leaves the menu closed and returns focus to the persistent more trigger",
 	);
-	more.open = true;
-	button("删除该处翻译记录").click();
+	check(
+		fixture.deletions.length === deletionsBeforeMenu,
+		"Cancelling the more-menu confirmation must not send DELETE",
+	);
+	await openRemoval();
 	await h.until(
 		() => !!modal(),
 		"Reopening the more-menu confirmation must finish before submitting",

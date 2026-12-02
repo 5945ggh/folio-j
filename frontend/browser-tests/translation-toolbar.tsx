@@ -4,7 +4,10 @@ import { flushSync } from "react-dom";
 import type { components } from "../src/api/schema";
 import type { StudyTarget } from "../src/materials/study-api";
 import type { BrowserHarness } from "./harness";
-import { checkTranslationResultActions } from "./translation-result-actions";
+import {
+	checkTranslationResultActions,
+	visibleTranslationRemoval,
+} from "./translation-result-actions";
 
 export async function translationToolbarRegression(h: BrowserHarness) {
 	const { TranslationPanel } = await import(
@@ -411,12 +414,18 @@ export async function translationToolbarRegression(h: BrowserHarness) {
 				output() === latest.translation,
 				"Running retranslation retains the saved output",
 			);
-			const more = host.querySelector<HTMLDetailsElement>(".translation-more");
+			const more = host.querySelector<HTMLElement>(
+				'[aria-label="更多翻译操作"]',
+			);
 			check(more, "Saved translation needs its more-actions disclosure");
-			more.open = true;
-			const removal = action("删除该处翻译记录");
+			more.click();
+			await h.until(
+				() => !!visibleTranslationRemoval(h.container),
+				"More must reveal the removal action against the retained output",
+			);
+			const removal = visibleTranslationRemoval(h.container);
 			check(
-				removal && !removal.disabled,
+				removal && !removal.matches(':disabled, [aria-disabled="true"]'),
 				"Retained output must allow deletion while the new result loads",
 			);
 			removal.click();

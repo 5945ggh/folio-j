@@ -2,7 +2,22 @@ import { useState } from "react";
 import type { components } from "../src/api/schema";
 import type { StudyTarget } from "../src/materials/study-api";
 import type { BrowserHarness } from "./harness";
-import { checkTranslationResultActions } from "./translation-result-actions";
+import {
+	checkTranslationResultActions,
+	visibleTranslationRemoval,
+} from "./translation-result-actions";
+
+async function checkRemovalBlocked(h: BrowserHarness, more: HTMLElement) {
+	more.click();
+	await h.until(
+		() =>
+			visibleTranslationRemoval(h.container)?.matches(
+				':disabled, [aria-disabled="true"]',
+			) === true,
+		"Opening more must expose a disabled removal action until the submission is confirmed",
+	);
+	more.click();
+}
 
 /** A hidden floating card stays mounted while chapter records opens another host. */
 export async function translationSessionRegression(h: BrowserHarness) {
@@ -427,10 +442,11 @@ async function translationHostSelectionRegression(
 			);
 			check(
 				pendingActions.regenerate.disabled &&
-					pendingActions.remove.disabled &&
 					pendingActions.regenerate.textContent?.trim() === "重新翻译",
-				"Submitting must retain its labelled result action while preventing duplicate submission and premature deletion",
+				"Submitting must retain its labelled result action while preventing duplicate submission",
 			);
+			if (!changeInitiatorSelection)
+				await checkRemovalBlocked(h, pendingActions.more);
 			check(
 				host("initiator").querySelector<HTMLTextAreaElement>("textarea")
 					?.disabled,
@@ -731,10 +747,10 @@ async function translationRecoveryViewRegression(
 		const uncertainActions = checkTranslationResultActions(h);
 		check(
 			uncertainActions.regenerate.textContent?.trim() === "重试确认" &&
-				!uncertainActions.regenerate.disabled &&
-				uncertainActions.remove.disabled,
-			"An uncertain submission must expose verification in the result actions and protect deletion until resolved",
+				!uncertainActions.regenerate.disabled,
+			"An uncertain submission must expose verification in the result actions",
 		);
+		await checkRemovalBlocked(h, uncertainActions.more);
 		const oldChoice = [
 			...h.container.querySelectorAll<HTMLButtonElement>(
 				".translation-history-item",

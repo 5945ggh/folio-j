@@ -8,7 +8,10 @@ import type { StudyTarget } from "../src/materials/study-api";
 import { background, color, computed, luminance, over } from "./color-contrast";
 import type { BrowserHarness } from "./harness";
 import { fakeSpeech } from "./reader-speech-fixture";
-import { checkTranslationResultActions } from "./translation-result-actions";
+import {
+	checkTranslationResultActions,
+	visibleTranslationRemoval,
+} from "./translation-result-actions";
 import "../src/materials/reader-r1.css";
 
 type Direction = "horizontal-tb" | "vertical-rl";
@@ -536,18 +539,16 @@ export async function readingAidsRegression(
 			initialActions.speech.textContent?.trim() === "朗读原文" &&
 				initialActions.actions.textContent?.includes("语音不可用") &&
 				!initialActions.regenerate.disabled &&
-				!initialActions.remove.disabled,
-			"Unavailable speech must preserve its label and independent translation/deletion actions",
+				!initialActions.more.matches(':disabled, [aria-disabled="true"]'),
+			"Unavailable speech must preserve its label and the independent translation and more controls",
 		);
 		await afterLayout();
 		const unavailableSpeech = initialActions.speech.getBoundingClientRect();
 		const unavailableTranslation =
 			initialActions.regenerate.getBoundingClientRect();
-		const more = initialActions.actions.querySelector<HTMLElement>(
-			".translation-more > summary",
-		);
+		const more = initialActions.more;
 		check(
-			more && more.getClientRects().length > 0,
+			more.checkVisibility({ visibilityProperty: true }),
 			"Unavailable speech must retain the visible more-actions trigger",
 		);
 		const unavailableMore = more.getBoundingClientRect();
@@ -568,6 +569,12 @@ export async function readingAidsRegression(
 				) < 2,
 			"Unavailable voice explanation must not displace primary actions onto different rows",
 		);
+		more.click();
+		await h.until(() => {
+			const removal = visibleTranslationRemoval(h.container);
+			return !!removal && !removal.matches(':disabled, [aria-disabled="true"]');
+		}, "Unavailable speech must leave the removal action enabled when more opens");
+		more.click();
 		speech.setVoicesAvailable(true);
 		await h.until(
 			() => !initialActions.speech.disabled,
