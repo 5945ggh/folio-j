@@ -1,0 +1,19 @@
+backend/tests/test_main_lifespan.py
+  s_b38d07e907f7a9::t_ae9e4dfa9824af 3,8,14,35-37,40,43,46,48-50,52-69,84-87,90-94,97-98,101-105,107-112,114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "095c7acd9245cb6cf829aed38596fc22268665c2",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
