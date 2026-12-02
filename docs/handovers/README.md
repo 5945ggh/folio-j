@@ -8,7 +8,7 @@
 | --- | --- |
 | 已实现什么、还有哪些缺口与验证限制 | [MVP 实施基线](MVP_IMPLEMENTATION_BASELINE.md) |
 | EPUB 材料对话与讲解如何继续推进 | [阶段安排](epub-reading/README.md#下一阶段接力顺序)，包含接手准备、未决行为和阅读辅助后续验证 |
-| 视频下一步如何实施 | [视频计划](video-modality/PLAN.md)，下一切片 V2；已完成底座和导入见[验证摘要](video-modality/VALIDATION.md)，系统窗口与启动页见[原生选择实测](video-modality/NATIVE_PICKER_ACCEPTANCE.md) |
+| 视频学习链路如何继续推进 | [视频计划](video-modality/PLAN.md)，下一切片 V3，接通精确出处、片段保存和选句翻译。底座和导入见[验证摘要](video-modality/VALIDATION.md)，系统窗口与启动页见[原生选择实测](video-modality/NATIVE_PICKER_ACCEPTANCE.md)。 |
 | 阅读实践还有哪些待评估事项 | [阅读评测计划](reading-practice/PLAN.md)，查词与保护结论见[查词证据](reading-practice/DICTIONARY_EVIDENCE.md)和[数据保护](reading-practice/PROTECTION_EVIDENCE.md) |
 | Anki 完整卡面与媒体怎样验证 | [阅读器实机清单](anki/READER_EXPORT.md#后续实机验收)；已完成的协议读写见[后端实测](anki/BACKEND_ACCEPTANCE.md) |
 | Windows 源码、冻结包和设备体验怎样验证 | [Windows 实机清单](WINDOWS_ACCEPTANCE.md)，未完成项不因已有 CI 而视为通过 |

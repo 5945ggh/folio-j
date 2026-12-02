@@ -1,113 +1,33 @@
-# 视频模态实施计划（Timed-Text 与多模态底座）
+# 视频学习后续计划
 
-> 状态：V0-A 至 V2-B 已实现视频导入、播放与字幕即时查词。下一切片为 V3，真实 1080p HEVC + FLAC MKV 观看仍待实机验收。已完成范围与限制见[底座及导入验证](VALIDATION.md)和[原生选择实测](NATIVE_PICKER_ACCEPTANCE.md)。
-> 产品行为以 [PRD](../../PRD.md) 与 [领域术语](../../GLOSSARY.md) 为准；各切片完成后，将已落地的契约回写至 [架构设计](../../ARCHITECTURE.md)、[阅读与导航](../../INFORMATION_ARCHITECTURE.md)、[技术选型](../../TECH_STACK.md) 与 [MVP 实施基线](../MVP_IMPLEMENTATION_BASELINE.md)。
+下一切片为 V3，接通视频选句与学习资料。现行机制见[字幕存储](../../ARCHITECTURE.md#时间轴文本存储底座)、[视频播放](../../ARCHITECTURE.md#视频播放与代理缓存)和[视频工作区](../../INFORMATION_ARCHITECTURE.md#视频播放器与纯字幕工作区)。交付与验证范围见[实施基线](../MVP_IMPLEMENTATION_BASELINE.md)、[底座与字幕导入验证](VALIDATION.md)和[原生选择实测](NATIVE_PICKER_ACCEPTANCE.md)。
 
-本计划指导 Folio-J 引入本地视频模态，并在底层模型、文本分析、精确出处与播放控制上建立面向多模态（EPUB、视频及后续音频／漫画）的清晰接缝。
+本计划沿用 Source 组织同一来源下的多集视频。内置语音转写、在线抓取与浏览器扩展联动、音频和漫画专用流程、新的剧集层级或标签、动态按需 HLS 独立评估。
 
-## 1. 目标与边界
+## V3 精确出处、片段与选句翻译
 
-### 本阶段纳入
+从单句或相邻连续的主字幕生成带精确出处的 Segment，预装有界、可编辑的相邻语境，允许带入相应副字幕译文。片段详情可返回视频的确切台词与时间位置。选句翻译复用现有队列、历史和采用流程。
 
-- **素材形态**：本地视频（覆盖 MKV／MP4／WebM）配合外部日语字幕（ASS／SRT），支持单语日语、主副双文件及中日双语单文件（按 Style 分轨或 `\N` 双语行拆分）。
-- **播放与即时学习**：浏览器内同步播放、DOM 双语主／副字幕层、逐句字幕侧栏、按句跳转与复读、字幕时间轴偏移微调、播放进度记忆、字幕即时查词（复用词典与 Sudachi 词法）。
-- **核心学习闭环**：按单句或跨相邻连续字幕保存为 `Segment`（带精确出处与前后句自动语境预装）、从片段返回原视频时间戳、选句翻译（复用翻译队列与历史）。
-- **Anki 制卡**：自动截取对应字幕区间的 MP3 音频与 JPEG 静态截图填入制卡草稿，支持在制卡界面按需截取短 MP4 视频片段，经现有 AnkiConnect 链路导出。
-- **文本分析与检索**：复用 Sudachi 分词资产、文本统计（词次、词种、覆盖率曲线、汉字统计）、材料词表（点击回跳字幕时间戳）与剧内字幕／记录搜索。
-- **基础体验升级**：统一使用系统窗口选择视频、字幕、媒体工具和启动数据路径；新增设置页本机媒体工具（`ffmpeg`／`ffprobe`）探测与路径配置。
+沿用主轨 Cue 的文本资源与导航目标，将 EPUB 的 `epub_ranges_v1` 与字幕的 `timed_text_v1` 扩展为持久出处和翻译目标的判别联合。字幕目标包含材料及版本身份、有序 `cue_id`、Cue 内码点半开范围、原文快照与摘要，以及派生时间区间。实现前细化跨 Cue 选择的连续性、时间重叠时的定位、相邻语境预算与副轨译文预填，并核对目录出处摘要、阅读返回、历史记录反序列化、片段保存收据及翻译采用的兼容性。
 
-### 明确不纳入
+验收覆盖单 Cue 局部选词、跨连续 Cue 保存、同文异处、既有 EPUB 选区及历史记录、幂等重试。重绑、切音轨和改同步偏移保留既有字幕引用。文件失联时验证字幕、片段、译文和讲解仍可阅读，时间戳返回按播放可用性反馈。副字幕只作参考，不进入日语分词、统计或精确出处。
 
-- 内置语音转写（ASR／Whisper）与无字幕自动生成字幕。
-- 在线视频网站抓取、浏览器扩展联动或有声书专用流程。
-- 音频模态的导入入口与播放界面（底层持久化与契约预留命名，现阶段不开放音频功能）。
-- 新的剧集／合集层级或标签系统（本阶段沿用 `Source` 组织多集素材）。
-- 完整随机访问的动态按需 HLS 分片服务（留作后续长片与多音轨增强）。
+## V4 视频 Anki 制卡
 
-## 2. 面向未来的领域与存储架构
+依赖 V3 的稳定字幕目标。复用制卡浮窗与 AnkiConnect，按选中字幕区间预填 MP3 和 JPEG，音频前后留白与截帧时刻可调，并提供按需生成短 MP4 的入口。以字幕时间加同步偏移定位原媒体，从绑定的原文件切片。实现前确定短 MP4 的时长与体积限制，以及切片失败时保留草稿的行为。
 
-### 2.1 冷热分离与表结构拆分
+默认导出单声道 96 kbps MP3，JPEG 在字幕区间中点截取，宽度上限为 1280 px。附件仍受[导出接口](../../ARCHITECTURE.md#anki-单向导出接口)的单件 11 MiB、单次总计 24 MiB 限制。媒体操作按已登记的素材身份解析并核验绑定，沿用[本机媒体工具契约](../../ARCHITECTURE.md#本机目录与媒体工具服务)的文件与进程保护。
 
-字幕与学习记录体积小且属于核心学习资产，托管在 SQLite 内并随现有备份保留；视频大文件保留在用户磁盘，通过可变绑定引用，不入库、不进入备份包，也不因删除素材而被删除。
+验收从视频选句、附件生成、预览到发送。真实 Anki 卡面、音视频播放和发送异常按[Anki 实机清单](../anki/READER_EXPORT.md#后续实机验收)验证。视频失联、工具不可用及附件超限分别验证提示与恢复。
 
-通过规范的 Alembic 增量迁移将 `materials` 拆为纯公共表与模态专有子表（命名同时覆盖未来音频模态，现阶段不新增音频业务代码）：
+## V5 文本统计、词汇与剧内搜索
 
-| 表 | 职责与核心字段 | 生命周期与不变式 |
-| --- | --- | --- |
-| `materials`（公共身份表，零大 BLOB） | `id`、`source_id`、`material_type`（现开放 `'book' \| 'video'`，未来可扩展 `'audio'`）、`title`、`metadata_revision`、`source_sha256`、`version_id`、`product_sha256`、`contract_version`、`created_at`、`deleted_at` | 活跃唯一索引按 `(source_id, material_type, source_sha256) WHERE deleted_at IS NULL`；`source_sha256` 对 EPUB 为原书字节摘要，对视频为导入字幕原始输入摘要。保留删除墓碑供历史出处引用。 |
-| `epub_materials` | `material_id`（PK／FK）、`original_bytes`、`compiled_bundle`、`warnings` | 承接既有 EPUB 不可变存储（`contract_version = "epub-reading-v2"`）；增量迁移无损迁入存量 EPUB 数据。 |
-| `timed_text_materials` | `material_id`（PK／FK）、`raw_bundle`、`compiled_bundle`、`warnings`、`duration_ms` | 承接不可变时间轴文本资产（`contract_version = "timed-text-v1"`），当前仅 `video` 写入，未来 `audio` 直接复用。 |
-| `media_file_bindings` | `material_id`（PK／FK）、`media_path`、`media_fingerprint`、`probe_json`、`preferred_audio_stream`、`sync_offset_ms`、`binding_revision`、`updated_at` | 可选、可变本机媒体绑定。重绑路径、切换音轨或微调 `sync_offset_ms` 不改变 `version_id`，不破坏分词、统计与精确出处。 |
-| `media_playback_positions` | `material_id`（PK／FK）、`position_ms`、`playback_rate`、`display_prefs_json`、`revision`、`updated_at` | 时间轴播放进度与呈现偏好，独立于 EPUB 的 `reading_positions`／`chapter_reading_positions`。`material_usage` 继续全模态共享。 |
+复用文本分析、统计和词汇模块，在视频详情展示文本统计与高频词覆盖曲线，并在视频工作区提供词汇和搜索入口。统计口径沿用[文本分析与统计契约](../../ARCHITECTURE.md#314-文本分析与统计契约)。词汇出现项返回并高亮对应字幕。剧内搜索覆盖字幕、片段和译文，按 V3 的确切出处定位。实现前对齐结果分组、缺少媒体时的返回行为，以及保留的字幕与已删除资料的可见性。
 
-### 2.2 四个核心深模块与 Seam
+验收同文重复台词按不同 Cue 计入词频，副轨不计入日语统计。词汇、搜索与资料回读均定位到确切台词，媒体验证失败时仍能定位字幕。真实规模与交互性能待用实际材料验证。
 
-设计将材料装载、文本导航和播放准备的复杂度收在各自接口内部：
+## 播放与窗口实机验证
 
-1. **材料身份与内容装载（`MaterialIdentity` / `load_material_content`）**
-   - 目录、使用状态、删除门禁、翻译可见性等公共流程只读 `MaterialIdentity`（来自轻量 `materials` 表），不再接触 EPUB BLOB 或分散书写 `defer(...)`。
-   - 具体内容解包由模态 loader 按 `material_type` 分发返回不可变产物。
-2. **统一文本学习接缝（`MaterialText`）**
-   - 各模态提供两个最小能力：`text_resources() -> Sequence[TextResource]` 与 `navigation_targets(span: TextSpan) -> Iterator[NavigationTarget]`。
-   - **字幕资源粒度**：每条规范化日语主字幕 Cue 对应一个 `TextResource`（`resource_id = cue_id`）。由此确保相同台词在不同时间出现不被 `nlp/statistics.py` 误去重、字符统计不受拼接分隔符污染、词表命中直接 O(1) 映射回 `cue_id` 与 `[start_ms, end_ms]`。
-   - `nlp/tokenization.py`、`nlp/statistics.py`、`nlp/vocabulary.py` 与 `dictionary_lookup.py` 保持模态无关，直接复用。
-3. **多态精确出处与导航投影（Discriminated Union）**
-   - 精确出处、译文目标、词表出现项与目录出处摘要统一使用判别联合：EPUB 为 `epub_ranges_v1`，时间轴字幕为 `timed_text_v1`（包含有序 `cue_id`、cue 内码点半开范围 `start/end`、`exact`、`text_sha256`，以及派生时间区间 `[start_ms, end_ms]`）。
-   - `timed_text_v1` 支持单条字幕局部选词及跨相邻连续字幕选句；旧 EPUB 数据在反序列化与幂等比对边界保持向后兼容，不破坏既有 `translations.accept` 与 Segment 收据语义。
-   - 字幕出处核验独立于视频文件可用性：视频路径失联时，已入库字幕、Segment、译文与讲解继续完整可读。
-4. **播放准备状态机（`PlaybackPlan`）**
-   - 前端打开视频时向后端提交浏览器探测到的解码能力，后端结合 `ffprobe` 返回类型化播放计划：
-     - `ready`：`mode = "direct"`（原生 HTTP Range 直出）或 `mode = "cached_mp4"`（命中本地代理缓存），附 `stream_url` 与音轨列表；
-     - `preparing`：附 `job_id`、当前阶段说明与真实进度百分比（解析 FFmpeg `-progress`），准备期间字幕侧栏、查词与搜索立即可用；
-     - `subtitle_only`：未绑定视频、文件失联、指纹变更或缺少 FFmpeg，附精确诊断原因与修复入口。
-   - 未来若为超长高码率影片引入动态按需 HLS，仅需扩展 `mode = "hls"`，播放页与学习工具无需推倒重来。
+先用隔离测试库观看真实 1080p HEVC＋FLAC MKV，核对代理准备、播放与拖动、音轨切换、字幕对齐和继续观看，并记录浏览器、系统及工具版本。已有真实样本验收只覆盖字幕导入、探测、封面与删除。Safari／Firefox、Windows／Linux 实机播放及长视频高码率转码仍待测，系统窗口的跨平台验证范围见[原生选择实测](NATIVE_PICKER_ACCEPTANCE.md#待实机验证)。真实播放验证与 V3 可独立推进。
 
-## 3. 关键技术契约与安全约束
-
-### 3.1 字幕解析与 `timed-text-v1` 格式
-
-- **依赖引入**：后端引入 `pysubs2==1.8.0`（MIT 许可、支持 Python ≥ 3.9、零运行期传递依赖；锁定版本以兼容仓库 Python 3.11 基线）。不使用其 `plaintext` 与 `remove_miscellaneous_events`。
-- **处理流水线**：原始字节 → 显式编码解码（优先 UTF-8 BOM／UTF-16 BOM／严格 UTF-8，回退可选 CP932 并在导入前预览确认，禁用静默替换）→ `pysubs2` 语法解析 → 自建 ASS 清洗器（区分 `\N`／`\n`／`\h`、完整识别 `{...}` 覆盖块、跟踪 `\p1` 绘图模式仅剔除绘图坐标、保留日语单字短句）→ 双语分轨（独立副文件 / 按 Style 分类勾选 / `\N` 双语行拆分预览）→ 整条 Cue 做 NFC 规范化 → 生成不可变 `timed-text-v1` 压缩包（含 `primary_cues` 与可选 `secondary_cues`）。
-- **边界保护**：限制字幕文件体积、最大事件数与单行长度；仅 `primary_cues` 进入 `TextResource` 与精确出处，`secondary_cues` 作为参考译文轨独立呈现，不污染日语词频和汉字统计。
-
-### 3.2 FFmpeg 探测、播放代理与 Anki 媒体切片
-
-- **能力探测与降级**：视频入口始终开放。设置页提供自动 PATH 探测与手动指定 `ffmpeg`／`ffprobe` 可执行文件路径，并按本机实际编译结果动态探测可用编码器（`libx264`、`aac`、`libmp3lame`、`mjpeg` 等）。未配置 FFmpeg 时，浏览器原生可播 MP4／WebM 与纯字幕学习仍正常可用，需要 FFmpeg 的能力（MKV 代理、封面提取、Anki 切片）给出清晰提示与设置入口。
-- **播放策略（MVP：A + C）**：
-  - 优先能力确认后的原文件 HTTP Range 直出（A）；
-  - 容器或音轨不兼容时，按需触发完整 MP4 缓存代理（C）：视频可直通时 `-c:v copy -c:a aac -b:a 160k -ac 2 -movflags +faststart`，视频不兼容时转码 H.264 8-bit `yuv420p` + AAC；写入独立缓存目录并按容量上限执行 LRU 淘汰（活跃播放保留租约，不进备份）。
-- **Anki 切片契约**：统一基于「字幕时间 + `sync_offset_ms`」从**原媒体文件**截取，不做代理二次压缩。
-  - 首期默认导出 MP3（单声道 96k，支持前后 padding）与 JPEG 截帧（默认字幕中点可微调，宽上限 1280px）；
-  - 制卡浮窗提供显式按需按钮生成短 MP4 片段（受限时长与体积）；
-  - 全部严格遵守现有 [Anki 接口契约](../../ARCHITECTURE.md#anki-单向导出接口)（单件 ≤ 11 MiB，单次总计 ≤ 24 MiB）。
-- **进程与跨平台安全**：
-  - 所有 `ffmpeg`／`ffprobe` 调用封装在独立工作线程的 `subprocess.Popen`（参数数组、禁止 shell、固定滤镜模板、限制本地文件输入协议、总超时与无进展超时、取消时主动终止回收），规避 Windows 下 Uvicorn `--reload` 使用 SelectorEventLoop 无法运行 `asyncio.create_subprocess_exec` 的限制。
-  - 所有媒体读取与切片端点均只接收已登记的 `material_id`，由后端解析已绑定路径并核验普通文件，不开放任意路径读取。
-
-### 3.3 本机路径选择与配对
-
-- 仅当请求来自本机回环地址时允许访问；只返回目录项名称、类型（目录／文件）、大小与修改时间，支持按扩展名白名单过滤与同目录视频／字幕配对辅助，**不提供任何文件字节读取能力**。
-- 启动页与主应用共用原生选择服务并保留手动路径。目录元信息查询供视频与字幕配对，具体契约见[本机目录与媒体工具服务](../../ARCHITECTURE.md#本机目录与媒体工具服务)。
-
-### 3.4 备份校验与删除清理
-
-- **[backup.py](../../../backend/src/app/backup.py)**：`_check_database` 按数据库 revision 与 `material_type` 分别校验：`book` 校验 `epub_materials`，`video` 校验 `timed_text_materials` 的产物摘要、协议版本与结构；旧 revision 备份在迁移前仍按原表结构校验。媒体绑定路径随数据库备份，外部视频文件与派生缓存不打包；外部视频缺失不判定数据库损坏。
-- **[material_cleanup.py](../../../backend/src/app/services/material_cleanup.py)**：统一在单事务内标记 `materials.deleted_at`，按模态清理 `epub_materials` 或 `timed_text_materials`、`media_file_bindings`、`media_playback_positions` 以及共享的封面、使用状态与分词资产，保留公共墓碑与历史出处；提交后异步清理对应磁盘播放代理缓存，**绝不删除路径指向的用户原始视频文件**。
-
-## 4. 分阶段实施切片与验收标准
-
-每个切片对应一条从最新 `main` 切出的独立 `codex/*` 分支，遵循「实施 → 独立 CR → `just lint`／`just test`／`just check-docs`／浏览器验证 → 合入 `main`」节奏。
-
-| 切片 | 目标范围 | 关键交付与退出标准 |
-| --- | --- | --- |
-| **V0-A／V0-B／V1（已完成）** | 多模态底座、本机工具与字幕导入 | 现行契约见架构；迁移、备份、媒体探测和字幕导入结论见[验证摘要](VALIDATION.md)。V0-B 当时的 Web 目录浏览器已退出，系统选择窗口的验证单独见[实测记录](NATIVE_PICKER_ACCEPTANCE.md)。 |
-| **V2-A（已实现）** | 后端播放引擎与播放器契约 | 能力驱动 A／C、代理作业与租约 LRU、Range 输出、字幕读取及偏好／位置 CAS；现行契约见[视频播放与代理缓存](../../ARCHITECTURE.md#视频播放与代理缓存)。浏览器与长片验收随 V2-B 进行。 |
-| **V2-B（已实现）** | 播放器与字幕即时查词 | 已接入 V2-A 播放契约与前端 `/materials/:id` 模态分发，实现 DOM 双语字幕、逐句侧栏、按句跳转、单句复读、`sync_offset_ms` 微调、播放进度记忆、一等纯字幕工作区与失联重绑，以及 `Dictionary` + Sudachi 即时查词；现行界面契约见[视频播放器与纯字幕工作区](../../INFORMATION_ARCHITECTURE.md#视频播放器与纯字幕工作区)，真实长片观看仍待实机验收。 |
-| **V3** | 多态精确出处、Segment 保存与选句翻译 | 落实 `epub_ranges_v1`／`timed_text_v1` 判别联合与兼容边界；支持单句／跨相邻连续字幕保存 Segment、前后句自动语境预装、字幕参考译文可选预填、片段详情返回原视频时间戳；打通视频选句翻译与历史回看。 |
-| **V4** | 视频 Anki 制卡（MP3 + JPEG + 可选短 MP4） | 解耦前端 `AnkiComposer` 对 EPUB 章节的依赖；实现后端按 `material_id` + 字幕区间截取 MP3（可调 padding）、JPEG 截帧（可调时刻）及按需短 MP4 切片；在播放器内打通制卡浮窗预览与 AnkiConnect 发送。 |
-| **V5** | 文本统计、材料词表与剧内字幕搜索 | 打通视频详情的文本统计与覆盖曲线、材料词汇页（点击出现项直跳视频对应字幕时间戳并高亮）及剧内字幕／片段／译文搜索；补齐整套长期规范文档与实施基线更新。 |
-
-## 5. 协作与验收约束
-
-- **不越权修改规范与历史**：每个切片改动后端 Schema 后运行 `just gen-api` 提交生成类型；禁止测试访问真实网络或外部大模型；FFmpeg 单元测试用合成极短媒体或受控 mock，真实 MKV 端到端播放在浏览器实机验证中单独记录。
-- **文档回写时机**：本计划在全部切片完成前作为活动阶段入口；切片完成后只更新发生变化的负责规范与实施基线；普通检查进入提交说明，独有设计或实测补入主题摘要，不逐切片复制一份完整验收日志。
+自动化使用合成短媒体或受控替身，进程内测试不访问真实网络或模型。修改 schema、生成客户端及验收执行 [AGENTS](../../../AGENTS.md) 的仓库约定。

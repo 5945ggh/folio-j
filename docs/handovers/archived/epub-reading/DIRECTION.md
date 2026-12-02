@@ -14,6 +14,6 @@
 
 2026-10-03 的初议，材料消息引用与 Segment 分开：选区先为临时状态，放入输入后为草稿，送出时冻结位置与原文。手动粘贴允许提问，缺可靠位置时不标称精确。选定原文可直接保存 Segment；从讨论整理讲解时另确定目标、资料依据和是否复用既有 Segment。考虑保留原阅读对话而通过引用来源关联成果，避免迁移整条含其他位置问题的讨论。自动语境、未读内容、权限、BYOK 成本与调用预算等待后续验证。
 
-2026-10-31 归档时已将未决事项承接到[EPUB 阶段安排](../../epub-reading/README.md#下一阶段接力顺序)与[候选能力](../../epub-reading/README.md#按需评估的阅读能力)。
+2026-10-31 归档。材料对话见[EPUB 阶段安排](../../epub-reading/README.md#下一阶段接力顺序)，阅读扩展候选见[阅读评测计划](../../reading-practice/PLAN.md#后续评估)。
 
 原记录为本目录的 `DIRECTION.md`。在 Git 历史中按原路径查阅，例如 `git show c586da95:docs/handovers/archived/epub-reading/DIRECTION.md`。

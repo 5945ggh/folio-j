@@ -5,7 +5,7 @@
 | 想确认的问题 | 负责文档 | 维护边界 |
 |---|---|---|
 | 如何使用、修改与再分发项目 | [授权声明](../COPYING.md)、[许可证全文](../LICENSE) | AGPL-3.0-or-later、第三方材料与用户内容边界、对应源码提供 |
-| 如何阅读、设置模型和保存讲解 | [使用指南](USAGE.md) | 日常操作、模型调用与费用、应用配置 |
+| 如何阅读、观看视频、设置模型和保存讲解 | [使用指南](USAGE.md)、[视频操作](USAGE.md#导入和管理视频) | 日常操作、播放恢复、模型调用与费用、应用配置 |
 | 如何准备开发环境、执行检查和生成快照 | [开发指南](DEVELOPMENT.md) | 依赖版本、开发命令、API 生成与快照工具 |
 | 如何试用 Windows 并记录实机结果 | [Windows 验收清单](handovers/WINDOWS_ACCEPTANCE.md) | Windows 11 x64、PowerShell、Chrome／Edge 的实验性范围、操作与待验项目 |
 | 怎样验证重启后能找回讲解并返回原句 | [真实学习闭环验收](DEVELOPMENT.md#真实学习闭环验收) | 仓库合成 EPUB、临时数据库和浏览器操作步骤 |
@@ -16,6 +16,7 @@
 | 怎样按词性、词频、词形或读音查看一本书的词汇并返回原文 | [材料词汇页](INFORMATION_ARCHITECTURE.md#材料词汇页)、[使用指南](USAGE.md#词汇统计与检索) | 页面、筛选与返回规则由阅读与导航维护，频次与身份口径见 [PRD 材料词汇](PRD.md#材料词汇)与[统计契约](ARCHITECTURE.md#314-文本分析与统计契约)，验证范围见[历史验证](handovers/archived/reading-practice/ACCEPTANCE.md#材料词汇与自动统计) |
 | 如何导入词典并在 EPUB、片段讲解和词卡里查词 | [使用步骤](USAGE.md#即时查词) | 原文与词卡操作见使用指南，范围与验收见[首轮试读记录](handovers/archived/epub-reading/DICTIONARY_PLAN.md)，后续验证见[EPUB 阶段入口](handovers/epub-reading/README.md#即时查词试读) |
 | EPUB 阅读与学习衔接如何继续推进 | [EPUB 原生阅读阶段](handovers/epub-reading/README.md) | 切片顺序、准备条件，以及注音、选区学习、材料对话和讲解形成的边界 |
+| 视频学习链路如何继续推进 | [视频计划](handovers/video-modality/PLAN.md) | 精确出处、片段与翻译、Anki 媒体制卡、统计和检索 |
 | 如何在本书中搜索原文、片段、译文与书签 | [搜索交互](INFORMATION_ARCHITECTURE.md#本书搜索)、[使用指南](USAGE.md#目录搜索与书签) | 独立入口、分组、筛选、定位及会话恢复，交付状态见实施基线，验证范围见[搜索验收](handovers/archived/reading-practice/ACCEPTANCE.md#本书搜索) |
 | 阅读实践还有哪些候选与验证事项 | [实际阅读评测计划](handovers/reading-practice/PLAN.md) | 复制与书签扩展、阅读设置迁移、编辑与保存保护、搜索的设备与性能验证 |
 | 阅读设置如何分组，作用域与保存方式如何表达 | [阅读设置交互](INFORMATION_ARCHITECTURE.md#阅读设置分组与会话)、[历史结构调查](handovers/archived/reading-practice/ACCEPTANCE.md#阅读设置结构与会话) | 现行分组、保存范围与会话规则由阅读与导航维护；历史资料保留调查与低保真记录，未决迁移候选由阅读评测计划承接 |
