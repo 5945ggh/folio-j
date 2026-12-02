@@ -1,0 +1,22 @@
+frontend/src/chat/state.test.ts
+  s_b38d07e907f7a9::t_3ed4ce00125ecc 26-28
+frontend/src/chat/discussion.test.ts
+  s_b38d07e907f7a9::t_3ed4ce00125ecc 109,128-129,134-135,140,156,163,169-170,178,188
+  s_b38d07e907f7a9::t_cc3144b75ac699 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e2f650ce24c6e0c4f00bbd84bd59fa8b313327a",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
