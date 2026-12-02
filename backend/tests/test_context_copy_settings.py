@@ -187,9 +187,9 @@ async def test_existing_revision_writes_serialize_and_other_context_settings_sta
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
+async def test_database_rejects_invalid_settings(tmp_path: Path, subtests: pytest.Subtests) -> None:
+    database = tmp_path / "constraints.db"
+    cases = [
         ("id", 2),
         ("include_source", 2),
         ("include_source", -1),
@@ -197,13 +197,11 @@ async def test_existing_revision_writes_serialize_and_other_context_settings_sta
         ("revision", -1),
         ("revision", 0.5),
         *((field, value) for field in BUDGET_FIELDS for value in (-1, 100001, 0.5)),
-    ],
-)
-async def test_database_rejects_invalid_settings(tmp_path: Path, field: str, value: Any) -> None:
-    database = tmp_path / "constraints.db"
+    ]
     async with api_client(database) as client:
         assert (await client.put(URL, json=update())).status_code == 200
-        with sqlite3.connect(database) as connection:
-            with pytest.raises(sqlite3.IntegrityError):
-                connection.execute(f"UPDATE context_copy_settings SET {field} = ?", (value,))
-        assert (await client.get(URL)).json() == {**DEFAULTS, "revision": 1}
+        for field, value in cases:
+            with subtests.test(field=field, value=value):
+                with sqlite3.connect(database) as connection, pytest.raises(sqlite3.IntegrityError):
+                    connection.execute(f"UPDATE context_copy_settings SET {field} = ?", (value,))
+                assert (await client.get(URL)).json() == {**DEFAULTS, "revision": 1}
