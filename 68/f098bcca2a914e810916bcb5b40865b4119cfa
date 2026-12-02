@@ -1,0 +1,102 @@
+frontend/browser-tests/video-study.ts
+  s_b603b3bd670a1f::t_8df8a33410dae0 53-381,383-390,392-461,463-465,467-470,472-475,477-479,481-645,647-714
+  s_b603b3bd670a1f::t_13a91f631158f1 1-52,382,391,462,466,471,476,480,646,715-719
+frontend/src/materials/study-context.ts
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 3,347,352,360-361,363-365
+  s_b603b3bd670a1f::t_455708944a1170 305-311,368-384,387
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 348-351,353-359,362,366-367,385
+  s_b603b3bd670a1f::t_22eeb24709b1e2 386
+frontend/src/translation/TranslationPanel.tsx
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 21-24
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 274
+frontend/src/video/VideoPlayerSession.tsx
+  s_b603b3bd670a1f::t_455708944a1170 244-248,1312,1323-1324,1386,1389-1390
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 12,22-23,39,62,78-79,91,249-253,874-906,916,946,1034,1082,1086,1093-1103,1200-1201,1236-1240,1257,1289-1311,1313-1322,1325-1331,1342-1343,1354-1385,1387-1388,1391-1401,1704,1848
+  s_b603b3bd670a1f::t_47532f36f2e82a 447,463,466,1764
+frontend/src/video/SubtitleOnlyWorkspace.tsx
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 94-98
+frontend/browser-tests/translation-session.tsx
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 3,49,258,538
+frontend/src/materials/reader-frames.ts
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 39
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 305
+frontend/src/translation/session.test.ts
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 3,26
+frontend/src/translation/session.ts
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 2,102,175,182
+frontend/src/materials/StudySegmentPanel.tsx
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 26,40,76-81,93-97,271,294-298,387,402-408,429-434,779-781
+frontend/browser-tests/theme.tsx
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 7,71
+frontend/src/video/study-selection.ts
+  s_b603b3bd670a1f::t_47532f36f2e82a 103,113-137,148,151-152
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 1-45,47-102,104-112,138-147,149-150,153-198
+  s_b603b3bd670a1f::t_57b7ae169adc87 46
+frontend/src/video/VideoStage.tsx
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 461-462
+  s_b603b3bd670a1f::t_47532f36f2e82a 69,119,137-139
+frontend/src/materials/MaterialReader.tsx
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 187
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 260,288
+frontend/src/video/api.ts
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 17
+frontend/src/video/useVideoSelection.ts
+  s_b603b3bd670a1f::t_e7b94037881788 8-11,19-22,26-27,34-44,51-57,61-63,71-81,88-91,93-97,99-101,103
+  s_b603b3bd670a1f::t_47532f36f2e82a 82-87,92,98
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 1-7,12-18,23-25,28-33,45-50,58-60,64-70,102
+frontend/browser-tests/main.tsx
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 8,236
+  s_b603b3bd670a1f::t_f8b5d231864c03 466
+frontend/browser-tests/reading-aids.tsx
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 7,39
+frontend/src/video/usePlaybackPreparation.ts
+  s_b603b3bd670a1f::t_47532f36f2e82a 81,84-87,123,137,193-194,206-210,239-245
+frontend/browser-tests/translation-toolbar.tsx
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 5,42
+frontend/browser-tests/translation.tsx
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 4,40,375
+frontend/src/materials/MaterialOpening.tsx
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 18,172-174,176-179,181-207
+frontend/src/materials/study-api.ts
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 4,21-27
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 17-20
+frontend/src/materials/study-draft.ts
+  s_b603b3bd670a1f::t_0ed1bd97b0f720 1-3,8,40,139,156
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 4-7,31-34
+frontend/src/video/study-selection.test.ts
+  s_b603b3bd670a1f::t_26cf1a4f4f9e6d 1-8,10-17,19-25,27-32,34-42,44-52,54-71,73-80,83-86,88-96,98-106,109,111-126,128-133,135-139,141-146,148-152,155-157,159-177,179-187,190,192-193
+  s_b603b3bd670a1f::t_914fd92743afb2 9,18,26,33,43,53,72,81-82,87,97,107-108,110,127,134,140,147,153-154,158,178,188-189,191
+frontend/src/video/video-player.css
+  s_b603b3bd670a1f::t_26cf1a4f4f9e6d 37,662-665
+  s_b603b3bd670a1f::t_f7c0b5e2a39cff 645-661,666-667
+docs/INFORMATION_ARCHITECTURE.md
+  s_b603b3bd670a1f::t_e2e5b54189eb4c 443
+docs/USAGE.md
+  s_b603b3bd670a1f::t_2b9e7a3b60a77d 28-29
+frontend/browser-tests/video-player.tsx
+  s_b603b3bd670a1f::t_33eed89c8171ec 528-537
+frontend/scripts/test-browser.mjs
+  s_b603b3bd670a1f::t_688d8c890aec42 60-63
+frontend/src/video/SubtitleSidebar.tsx
+  s_b603b3bd670a1f::t_3f0c598e9e4b50 228
+frontend/src/video/SubtitleSurface.tsx
+  s_b603b3bd670a1f::t_2548a413e22988 53
+frontend/src/video/VideoLookupText.tsx
+  s_b603b3bd670a1f::t_60477d8392d864 7,56,60-61,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68f098bcca2a914e810916bcb5b40865b4119cfa",
+  "prompts": {},
+  "sessions": {
+    "s_b603b3bd670a1f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2380e-06ca-72e2-a323-7d081c3d29fa",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
