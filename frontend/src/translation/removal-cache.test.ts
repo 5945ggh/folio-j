@@ -155,42 +155,6 @@ test("removal clears every reader view while retaining adopted snapshots and oth
 	}
 });
 
-test("a late detail read cannot overwrite the successful removal fact", async () => {
-	const client = new QueryClient({
-		defaultOptions: { queries: { gcTime: Infinity, retry: false } },
-	});
-	const saved = result();
-	const key = ["translation-result", saved.id];
-	client.setQueryData(key, saved);
-	let release!: (value: TranslationResult) => void;
-	const request = client
-		.fetchQuery({
-			queryKey: key,
-			queryFn: () =>
-				new Promise<TranslationResult>((resolve) => {
-					release = resolve;
-				}),
-		})
-		.catch(() => undefined);
-	try {
-		await applyTranslationRemoval(client, "book", {
-			identity_sha256: saved.identity_sha256,
-			task_ids: [saved.task_id],
-			result_ids: [saved.id],
-			cancelled_task_ids: [],
-		});
-		release(saved);
-		await request;
-		await Promise.resolve();
-		assert.equal(
-			client.getQueryData<TranslationResult>(key)?.reader_deleted,
-			true,
-		);
-	} finally {
-		client.clear();
-	}
-});
-
 test("recent translation choices keep IDs across query eviction and respect exact occurrences", () => {
 	const preferences = new TranslationPreferences();
 	const saved = result();
@@ -336,6 +300,7 @@ test("late reads cannot restore removed history, chapter, detail or Segment fact
 		assert.equal(
 			client.getQueryData<TranslationResult>(detailKey)?.reader_deleted,
 			true,
+			"A late detail response must preserve the reader deletion",
 		);
 		assert.equal(
 			client.getQueryData<TranslationResult[]>(segmentKey)?.[0]?.reader_deleted,
