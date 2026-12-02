@@ -715,11 +715,10 @@ export async function inlineRecords(
 			"Direction setting must open",
 		);
 		const font = find<HTMLInputElement>('input[aria-label="字号"]');
+		const source = leaf(2);
 		h.inputValue(font, "26");
 		await h.until(
-			() =>
-				doc.documentElement.style.fontSize === "26px" ||
-				doc.body.style.fontSize === "26px",
+			() => getComputedStyle(source).fontSize === "26px",
 			"Font setting must reflow existing original frame",
 		);
 		check(
@@ -741,9 +740,7 @@ export async function inlineRecords(
 		await animationFrames(3);
 		h.inputValue(font, "25");
 		await h.until(
-			() =>
-				doc.documentElement.style.fontSize === "25px" ||
-				doc.body.style.fontSize === "25px",
+			() => getComputedStyle(source).fontSize === "25px",
 			"Font change must interrupt closing",
 		);
 		await settleInline(

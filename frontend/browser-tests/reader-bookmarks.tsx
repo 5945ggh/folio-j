@@ -669,11 +669,17 @@ export async function readerBookmarks(harness: Harness, narrow = false) {
 				() => !!container.querySelector('input[aria-label="字号"]'),
 				"Settings must open",
 			);
+			const frameSize = () =>
+				horizontal
+					? frame.getBoundingClientRect().height
+					: frame.getBoundingClientRect().width;
+			const sizeBeforeFontChange = frameSize();
 			inputValue(find<HTMLInputElement>('input[aria-label="字号"]'), "28");
 			await until(
 				() =>
-					frame.contentDocument?.body.style.fontSize === "28px" &&
-					buttons().length > 0,
+					getComputedStyle(plainLeaf).fontSize === "28px" &&
+					frameSize() > sizeBeforeFontChange + 1 &&
+					singles().length === 2,
 				"Font change must reflow the chapter and retain bookmarks",
 			);
 			click("关闭阅读设置");
@@ -682,8 +688,39 @@ export async function readerBookmarks(harness: Harness, narrow = false) {
 					!container.querySelector('[aria-label="阅读设置"][role="dialog"]'),
 				"Settings must close",
 			);
-			buttons()[0]?.click();
-			await until(() => !!preview(), "Bookmark must open after reflow");
+			const original = () =>
+				preview()?.querySelector('.reader-study-preview-original p[lang="ja"]')
+					?.textContent;
+			const coordinate = (node: Element) => {
+				const bounds = node.getBoundingClientRect();
+				return horizontal ? bounds.top : bounds.left;
+			};
+			const byPosition = (left: Element, right: Element) =>
+				coordinate(left) - coordinate(right);
+			const sources = [...doc.querySelectorAll("p")]
+				.filter((paragraph) =>
+					[paragraphs[1], paragraphs[4]].includes(
+						paragraph.textContent ?? undefined,
+					),
+				)
+				.sort(byPosition);
+			const bookmarks = singles().sort(byPosition);
+			check(
+				sources.length === 2 && new Set(bookmarks.map(coordinate)).size === 2,
+				"Two separate bookmarks must align with the two distinct source positions after reflow",
+			);
+			// Compare positions along the writing axis because vertical chapters reverse document order on screen.
+			for (const [index, bookmark] of bookmarks.entries()) {
+				const source = sources[index];
+				check(source, "Each reflowed bookmark needs a source paragraph");
+				bookmark.click();
+				await until(
+					() =>
+						bookmark.getAttribute("aria-expanded") === "true" &&
+						original() === source.textContent,
+					`Reflowed bookmark at ${source.textContent} must open that source paragraph`,
+				);
+			}
 			click("下一章");
 			await until(
 				() =>
