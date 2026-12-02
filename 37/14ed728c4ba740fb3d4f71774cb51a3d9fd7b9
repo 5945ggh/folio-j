@@ -1,0 +1,19 @@
+backend/tests/test_explanation_prompt.py
+  s_b38d07e907f7a9::t_10525f1fb0044a 59-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3714ed728c4ba740fb3d4f71774cb51a3d9fd7b9",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
