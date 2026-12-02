@@ -1,0 +1,19 @@
+frontend/src/translation/removal-cache.test.ts
+  s_b38d07e907f7a9::t_9126759742ef57 303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f1242d6bf8465f8c35f97c2ce3c969f67ebe2a0",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
