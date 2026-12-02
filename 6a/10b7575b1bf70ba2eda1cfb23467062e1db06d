@@ -1,0 +1,134 @@
+frontend/src/materials/study-translation.test.ts
+  s_09de1189cdb058::t_c8e50b98da53a7 3-7,65-79,82-119,121-125,127-138,144-145,147,179-194,196-202
+  s_f20d7926081033::t_dfd11e345bfcd3 8-9,146,154-158,165-166,177-178,195
+  s_09de1189cdb058::t_cd7216aa26a6cb 126
+  s_f20d7926081033::t_165a0396ae7d76 139-143,148-152,159-164,167-176
+  s_09de1189cdb058::t_77f711430e0ca6 11,14,16,63-64,80-81,120,153
+  s_f20d7926081033::t_a38c43f268339c 203-204
+frontend/browser-tests/record-saving.tsx
+  s_f20d7926081033::t_165a0396ae7d76 178,221,327-328,548-564,652
+frontend/src/translation/TranslationPanel.tsx
+  s_09de1189cdb058::t_2fb35471d9de35 22
+  s_fc5877f7e8463b::t_34cd78b304cbc3 555
+  s_f20d7926081033::t_165a0396ae7d76 430-432,739-748
+  s_f20d7926081033::t_aaadc30ca3cab6 628,635,645,720-726,731,1199
+frontend/src/materials/video-study-translations-query.ts
+  s_09de1189cdb058::t_2fb35471d9de35 13,58-61,63-64
+  s_f20d7926081033::t_165a0396ae7d76 1,7,22,30-31,40-44,53,55-57
+  s_09de1189cdb058::t_c8e50b98da53a7 69-70
+  s_fc5877f7e8463b::t_34cd78b304cbc3 3-6,9,11-12,15-21,24-29,32-39,46,52,65-66
+  s_09de1189cdb058::t_c51badb4b317d8 10
+  s_fc5877f7e8463b::t_67d2a60f979a86 2,8,14,23,45,47-51,54,62,67-68,71-72
+frontend/src/materials/chapter-translations-query.ts
+  s_fc5877f7e8463b::t_34cd78b304cbc3 109
+  s_f20d7926081033::t_165a0396ae7d76 2,31-51,71,79-87,153,155,157
+  s_09de1189cdb058::t_2fb35471d9de35 19-22
+frontend/browser-tests/video-player.tsx
+  s_09de1189cdb058::t_c8e50b98da53a7 548-559
+frontend/browser-tests/translation-session.tsx
+  s_f20d7926081033::t_dfd11e345bfcd3 312
+  s_f20d7926081033::t_165a0396ae7d76 378,424-427,535-539
+frontend/src/translation/session-react.ts
+  s_09de1189cdb058::t_2fb35471d9de35 3,5
+  s_f20d7926081033::t_165a0396ae7d76 152-165
+  s_fc5877f7e8463b::t_34cd78b304cbc3 143
+  s_f20d7926081033::t_1a5511be0d125e 19,113,117,121,144,166-167
+docs/handovers/README.md
+  s_09de1189cdb058::t_190fc93f901cea 11
+frontend/src/materials/StudySegmentPanel.tsx
+  s_09de1189cdb058::t_c8e50b98da53a7 279-283
+  s_fc5877f7e8463b::t_67d2a60f979a86 11,46,48,60,93-94,115,118,134,302,312
+  s_f20d7926081033::t_b2c0b1909f272f 289,309
+  s_fc5877f7e8463b::t_34cd78b304cbc3 95-103,106-108,110,120-121,128-130,135-138,292-297,510-526
+  s_09de1189cdb058::t_2fb35471d9de35 527-529
+  s_f20d7926081033::t_b6f47c682901fc 104-105,756
+frontend/browser-tests/video-translation-session-races.tsx
+  s_f20d7926081033::t_165a0396ae7d76 1-130,135,139-180
+  s_f20d7926081033::t_1106388ada2ee4 131-134,136-138
+frontend/src/translation/removal-cache.test.ts
+  s_09de1189cdb058::t_2fb35471d9de35 5-9,70-94
+  s_09de1189cdb058::t_c8e50b98da53a7 368-370,422-430
+  s_09de1189cdb058::t_e9145063745b66 95,367
+frontend/scripts/test-browser.mjs
+  s_f20d7926081033::t_165a0396ae7d76 73
+  s_09de1189cdb058::t_c8e50b98da53a7 74-78,80-83,85-91
+  s_f20d7926081033::t_dcf062fa237719 79,84
+frontend/src/video/VideoPlayerSession.tsx
+  s_fc5877f7e8463b::t_34cd78b304cbc3 1651
+  s_f20d7926081033::t_b2c0b1909f272f 1224,1233
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_09de1189cdb058::t_190fc93f901cea 3,13
+frontend/src/materials/study-translation-cache.ts
+  s_09de1189cdb058::t_2fb35471d9de35 1-26
+frontend/src/materials/study-draft.ts
+  s_fc5877f7e8463b::t_67d2a60f979a86 157
+frontend/src/video/VideoControls.tsx
+  s_f20d7926081033::t_b2c0b1909f272f 591
+frontend/src/materials/study-draft.test.ts
+  s_09de1189cdb058::t_77f711430e0ca6 154,180
+  s_09de1189cdb058::t_cd7216aa26a6cb 3,137-153,164-172,187-200
+  s_09de1189cdb058::t_c8e50b98da53a7 155-159,181-184
+docs/ARCHITECTURE.md
+  s_09de1189cdb058::t_190fc93f901cea 164-165,633-635,897
+frontend/browser-tests/video-translation.ts
+  s_09de1189cdb058::t_2fb35471d9de35 676-678,683
+  s_09de1189cdb058::t_c8e50b98da53a7 36-39,41-43,117,125-126,133,215-216,218-219,222-244,246-247,313-325,347-349,353-359,390-391,424-433,436,438-439,582,658-675,679-682,684-696,699-700,702-706,708-713,720-724,726,729-730,734,736-742,752-774,777-812,815-844,846-850,1154
+  s_f20d7926081033::t_165a0396ae7d76 69-74,326-346,405,607-627,643-651
+  s_09de1189cdb058::t_190fc93f901cea 145-149,747-750
+  s_f20d7926081033::t_cad351c8349ef8 40,44-45,144,150-151,220-221,245,350-352,434-435,437,697-698,701,707,714-719,725,727-728,731-733,735,743-746,751,775-776,813-814,845
+docs/handovers/video-modality/PLAN.md
+  s_09de1189cdb058::t_190fc93f901cea 3,23
+frontend/src/translation/removal-cache.ts
+  s_fc5877f7e8463b::t_34cd78b304cbc3 28,50,156
+  s_f20d7926081033::t_165a0396ae7d76 17-20,83-99
+  s_f20d7926081033::t_850e780e39ffd3 15-16,21-22,82,108-110
+docs/USAGE.md
+  s_09de1189cdb058::t_190fc93f901cea 28-30
+docs/INFORMATION_ARCHITECTURE.md
+  s_09de1189cdb058::t_190fc93f901cea 444-445
+docs/PRD.md
+  s_09de1189cdb058::t_190fc93f901cea 274,283-284
+frontend/src/materials/study-translation.ts
+  s_fc5877f7e8463b::t_34cd78b304cbc3 1-4,6,104-112,116-123,134-137,140-148,152-157,170-173,176-177
+  s_fc5877f7e8463b::t_67d2a60f979a86 85,98-103,113-115,131-133,139,149-151,158,160,168-169,175,183
+  s_f20d7926081033::t_165a0396ae7d76 5,7,124-130,138,161-167,178-182
+  s_09de1189cdb058::t_c51badb4b317d8 86-97,159,174
+frontend/src/translation/preference.ts
+  s_f20d7926081033::t_0e195a56cca0ff 9,14-16,26-28,32
+frontend/src/translation/session.test.ts
+  s_f20d7926081033::t_95126c25d64b4f 186
+frontend/src/translation/session.ts
+  s_f20d7926081033::t_5719a23d332c2d 42,55,506-509
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a10b7575b1bf70ba2eda1cfb23467062e1db06d",
+  "prompts": {},
+  "sessions": {
+    "s_09de1189cdb058": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a238e1-0000-7f33-9ba8-f3bc5be70225",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_f20d7926081033": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23903-1979-7312-a524-d156305031d7",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_fc5877f7e8463b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a238d1-20c2-70a0-915e-e129457748d9",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
