@@ -2,10 +2,10 @@
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx2 as model_httpx
@@ -163,67 +163,125 @@ async def test_incomplete_output_never_becomes_successful_history(
 async def test_stop_fences_late_output_without_releasing_call_slot_early(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, external_cancel: bool
 ) -> None:
-    started = asyncio.Event()
-    release = asyncio.Event()
+    old_entered = asyncio.Event()
+    old_cancelled = asyncio.Event()
+    old_finished = asyncio.Event()
+    release_old = asyncio.Event()
+    next_entered = asyncio.Event()
+    verification_entered = asyncio.Event()
+    release_successors = asyncio.Event()
 
     async def generate(
         _snapshot: adapters.CallSnapshot,
         _key: str | None,
         progress: Callable[[str], Awaitable[None]],
     ) -> adapters.GenerateResult:
+        if old_entered.is_set():
+            next_entered.set()
+            await release_successors.wait()
+            return adapters.GenerateResult("新任务回答", True, None, "{}")
         await progress("已保存的残文")
-        started.set()
-        while not release.is_set():
+        old_entered.set()
+        while not release_old.is_set():
             try:
-                await release.wait()
+                await release_old.wait()
             except asyncio.CancelledError:
-                pass
+                old_cancelled.set()
         await progress("旧任务迟到的正文")
+        old_finished.set()
         return adapters.GenerateResult("旧任务迟到的完整回答", True, None, "{}")
 
+    async def verify(
+        _snapshot: adapters.CallSnapshot,
+        _key: str | None,
+        _progress: Callable[[str], Awaitable[None]],
+    ) -> adapters.GenerateResult:
+        verification_entered.set()
+        await release_successors.wait()
+        return adapters.GenerateResult("验证成功", True, None, "{}")
+
     install_text_turn(monkeypatch, generate)
-    finalize = AsyncMock(wraps=runtime.finalize_stop)
-    monkeypatch.setattr(runtime, "finalize_stop", finalize)
+    monkeypatch.setattr(adapters, "generate_text", verify)
     polling = asyncio.Event()
-    if external_cancel:
-        check = runtime.call_authorized
-
-        async def pause_poll(application: Any, job_id: str, token: str) -> bool:
-            if started.is_set():
-                polling.set()
-                await release.wait()
-            return await check(application, job_id, token)
-
-        monkeypatch.setattr(runtime, "call_authorized", pause_poll)
     async with chat_client(tmp_path / "chat.db") as (client, app):
         seed = await seed_chat(client)
         job = await accept(client, seed)
-        task = asyncio.create_task(runtime.execute_job(app, job["id"]))
+        if external_cancel:
+            check = runtime.call_authorized
+
+            async def pause_poll(application: Any, job_id: str, token: str) -> bool:
+                if job_id == job["id"] and old_entered.is_set():
+                    polling.set()
+                    await release_old.wait()
+                return await check(application, job_id, token)
+
+            monkeypatch.setattr(runtime, "call_authorized", pause_poll)
+
+        old_task = asyncio.create_task(runtime.execute_job(app, job["id"]))
+        tasks = [old_task]
         try:
-            await asyncio.wait_for(started.wait(), timeout=2)
+            await asyncio.wait_for(old_entered.wait(), timeout=2)
             if external_cancel:
                 await asyncio.wait_for(polling.wait(), timeout=2)
             before = (await client.get(f"/api/jobs/{job['id']}")).json()
             stopped = await client.post(f"/api/jobs/{job['id']}/stop")
             assert stopped.status_code == 200
             if external_cancel:
-                task.cancel()
+                old_task.cancel()
             final = await terminal(client, job["id"])
             assert final["status"] == "interrupted"
-            assert app.state.verification_semaphore._value == 1
+            await asyncio.wait_for(old_cancelled.wait(), timeout=2)
+            run_path = f"/api/runs/{final['run_id']}"
+            stopped_run = (await client.get(run_path)).json()
+            assert stopped_run["status"] == "interrupted"
+
             next_job = await accept(client, await current_seed(client, seed), question="新的问题")
-            release.set()
-            await asyncio.wait_for(task, timeout=2)
-            finalize.assert_awaited_once_with(app, job["id"])
+            tasks.append(asyncio.create_task(runtime.execute_job(app, next_job["id"])))
+            await asyncio.wait_for(next_entered.wait(), timeout=2)
+            thread_path = f"/api/threads/{seed['thread']['id']}"
+            next_thread = (await client.get(thread_path)).json()
+            assert next_thread["active_job_id"] == next_job["id"]
+            verification = await client.post(
+                f"/api/provider-models/{seed['model']['id']}/verifications", json={"stream": False}
+            )
+            assert verification.status_code == 202, verification.text
+            verification_id = verification.json()["id"]
+
+            limiter: AbstractAsyncContextManager[object] = app.state.verification_semaphore
+            verification_attempted = asyncio.Event()
+            verification_granted: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+
+            @asynccontextmanager
+            async def observe_verification_slot() -> AsyncGenerator[None, None]:
+                verification_attempted.set()
+                async with limiter:
+                    verification_granted.set_result(old_finished.is_set())
+                    yield
+
+            # Both chat workers already hold their contexts on the original limiter.
+            with monkeypatch.context() as patch:
+                patch.setattr(app.state, "verification_semaphore", observe_verification_slot())
+                tasks.append(
+                    asyncio.create_task(settings_service.execute_verification(app, verification_id))
+                )
+                await asyncio.wait_for(verification_attempted.wait(), timeout=2)
+            assert not verification_granted.done(), "verification acquired a third model slot"
+
+            release_old.set()
+            await asyncio.wait_for(old_task, timeout=2)
+            await asyncio.wait_for(verification_entered.wait(), timeout=2)
+            assert verification_granted.result(), "verification acquired a slot early"
             late = (await client.get(f"/api/jobs/{job['id']}")).json()
             assert late == final
             assert late["assistant_message"]["content"] == before["assistant_message"]["content"]
-            assert (await client.get(f"/api/threads/{seed['thread']['id']}")).json()[
-                "active_job_id"
-            ] == next_job["id"]
+            assert (await client.get(run_path)).json() == stopped_run
+            assert (await client.get(thread_path)).json() == next_thread
         finally:
-            release.set()
-            await asyncio.wait_for(task, timeout=2)
+            release_old.set()
+            release_successors.set()
+            await asyncio.wait_for(asyncio.gather(*tasks), timeout=3)
+        assert (await terminal(client, next_job["id"]))["status"] == "succeeded"
+        assert (await client.get(f"/api/runs/{verification_id}")).json()["status"] == "succeeded"
 
 
 @pytest.mark.asyncio
