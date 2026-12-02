@@ -1,0 +1,99 @@
+frontend/src/video/VideoPlayerSession.tsx
+  s_598cd2956d45d9::t_6e02dcd29ff7d8 705-719,721-722,732-733,736-737
+  s_598cd2956d45d9::t_aaef78befd5f23 738-740
+frontend/browser-tests/video-origin-fixture.ts
+  s_715215df065229::t_61afe76dfc6d47 1-6,8-9,11-20,23,26-27
+  s_715215df065229::t_10bc66178053ef 7,10,21-22,24-25
+frontend/src/video/read-video-origin.ts
+  s_715215df065229::t_f7f4398b65e788 13-14,16-17,22
+  s_715215df065229::t_33977a7e3ed039 1-12,15,18-21,23-32
+frontend/src/materials/MaterialOpening.tsx
+  s_715215df065229::t_f7f4398b65e788 242,244-245,248-258,285-286
+  s_715215df065229::t_3fc0dd8d5a0b26 243
+  s_715215df065229::t_0b99c38d722e95 287-288
+frontend/src/video/segment-origin.ts
+  s_715215df065229::t_f7f4398b65e788 42,46,54,60-61,101-103,105-106
+  s_598cd2956d45d9::t_560e5db0e0ddba 1-41,43-45,47-53,55-59,62-100,104,107-149
+frontend/browser-tests/video-study.ts
+  s_598cd2956d45d9::t_6e02dcd29ff7d8 477-498
+  s_715215df065229::t_61afe76dfc6d47 269-275,278
+  s_598cd2956d45d9::t_326a73a0bc32fe 7,276-277
+frontend/src/materials/ReaderSessionHost.tsx
+  s_598cd2956d45d9::t_6e02dcd29ff7d8 36
+  s_598cd2956d45d9::t_6646f3898975e9 1,3,26,29-35,37-39,42-47
+frontend/src/video/segment-origin.test.ts
+  s_715215df065229::t_61afe76dfc6d47 1-5,7-9,11-14,16-19,21-25,27,29-38,40-47,49-50,54-61,65-83,87-88,97-98,103-110,113-135,137,155-163
+  s_598cd2956d45d9::t_6e02dcd29ff7d8 10,140-154
+  s_598cd2956d45d9::t_b93e5150b62656 6,15,20,26,28,39,48,51-53,62-64,84-86,89-96,99-102,111-112,136,138-139
+frontend/src/video/useVideoOriginHighlight.ts
+  s_598cd2956d45d9::t_855ae92c56f475 27-53,61,64,75-78,83-87,90,124,133
+  s_598cd2956d45d9::t_6e02dcd29ff7d8 54-60,66-70
+  s_598cd2956d45d9::t_92c7493c6abf33 1-26,62-63,65,71-74,79-82,88-89,91-123,125-132,134-136
+frontend/src/navigation.ts
+  s_598cd2956d45d9::t_6e02dcd29ff7d8 238-245
+  s_598cd2956d45d9::t_12f01802d9a056 246-248,265
+frontend/browser-tests/video-origin.tsx
+  s_598cd2956d45d9::t_6e02dcd29ff7d8 44-69,76,104,122,124,310,314,320,330,339-739,741
+  s_598cd2956d45d9::t_1f8f9c953149d8 41-43
+  s_598cd2956d45d9::t_3dc7ee247920ab 70-75
+  s_598cd2956d45d9::t_724245405b39ed 77-79,101-103
+  s_598cd2956d45d9::t_30fab7660d4b40 105-107,119-121
+  s_598cd2956d45d9::t_a2e51cdb645080 123
+  s_598cd2956d45d9::t_8c6bfa809ae8d9 125-127,307-309
+  s_598cd2956d45d9::t_2024a334f41716 311-313
+  s_598cd2956d45d9::t_f5116ffcf0033f 315-319
+  s_598cd2956d45d9::t_a54a77a46415de 321-323,327-329
+  s_598cd2956d45d9::t_0b99b5906abec0 331-333,336-338
+  s_598cd2956d45d9::t_a0f95f987b84df 740
+  s_598cd2956d45d9::t_8af985f5edca44 742-744
+docs/INFORMATION_ARCHITECTURE.md
+  s_715215df065229::t_2a31dda3c99061 443
+frontend/browser-tests/catalog-toolbar.tsx
+  s_598cd2956d45d9::t_4837636bdb155f 436
+frontend/browser-tests/main.tsx
+  s_715215df065229::t_1be68738255983 466
+frontend/browser-tests/segment-origin-stability.tsx
+  s_715215df065229::t_40e8aa86829e67 326-327,329
+frontend/browser-tests/video-player.tsx
+  s_598cd2956d45d9::t_496dd6a6200474 528-540
+frontend/scripts/test-browser.mjs
+  s_598cd2956d45d9::t_6a625a66176580 60-70
+frontend/src/materials/SegmentMaterialOrigin.tsx
+  s_715215df065229::t_00c8a844b64d22 101,106,113
+frontend/src/video/SubtitleOnlyWorkspace.tsx
+  s_715215df065229::t_52f0f11e6330e2 20,34,109-113
+frontend/src/video/SubtitleSidebar.tsx
+  s_598cd2956d45d9::t_1375ed5abb453f 73-76,131,145,168,202,207,211
+frontend/src/video/VideoStage.tsx
+  s_715215df065229::t_f256b2335c87ad 209-213
+frontend/src/video/timeline.ts
+  s_715215df065229::t_7a0385389e4e0c 149
+frontend/src/video/usePlaybackPreparation.ts
+  s_598cd2956d45d9::t_10e35a1d618eb4 17,22-23,59-60,74-75,88,91,126,146-150,197-205,216,220,241-242,263-266,273
+frontend/src/video/video-player.css
+  s_715215df065229::t_8810c3aa594d88 122-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7e44bed018255d8bfb5fa0c67fcfedeccc05d25",
+  "prompts": {},
+  "sessions": {
+    "s_598cd2956d45d9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2387b-ce74-7480-aeb5-accf9b8f3558",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_715215df065229": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2384c-4a19-7153-ba74-7a366993acb9",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
