@@ -50,6 +50,7 @@ export function SubtitleSurface({
 					: "video-subtitle-below"
 			}
 			data-placement={placement}
+			data-video-surface="single"
 			data-fullscreen={fullscreen || undefined}
 			data-font={placement === "below" ? belowFont : "sans"}
 			style={style}

@@ -184,9 +184,9 @@ import { StudySegmentPanel } from "./StudySegmentPanel";
 import { readerWheelScroll } from "./scroll";
 import {
 	type EpubSegmentProvenance,
+	type EpubStudyTarget,
 	getSegmentProvenance,
 	type MaterialProvenance,
-	type StudyTarget,
 } from "./study-api";
 import type { StudyMarginEntry } from "./study-margin";
 import { useChapterStudyMarks } from "./study-marks-query";
@@ -257,7 +257,7 @@ function Reader({
 	useStopSpeechOnLeave(book.id, active);
 	useMaterialTranslationActivity(book.id, active, activation);
 	const [translationTarget, setTranslationTarget] =
-		useState<StudyTarget | null>(null);
+		useState<EpubStudyTarget | null>(null);
 	const [translationOpen, setTranslationOpen] = useState(false);
 	const [translationAnchor, setTranslationAnchor] =
 		useState<ScreenAnchor | null>(null);
@@ -285,7 +285,7 @@ function Reader({
 					)
 				: book.reading_position,
 	);
-	const [studyTarget, setStudyTarget] = useState<StudyTarget | null>(null);
+	const [studyTarget, setStudyTarget] = useState<EpubStudyTarget | null>(null);
 	const [ankiStatus, setAnkiStatus] = useState<{
 		state: "idle" | "checking" | "connected" | "error";
 		info?: AnkiCollectionInfo;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { components } from "../src/api/schema";
-import type { StudyTarget } from "../src/materials/study-api";
+import type { EpubStudyTarget } from "../src/materials/study-api";
 import type { BrowserHarness } from "./harness";
 import {
 	checkTranslationResultActions,
@@ -46,7 +46,7 @@ export async function translationSessionRegression(h: BrowserHarness) {
 			},
 		],
 	};
-	const target: StudyTarget = {
+	const target: EpubStudyTarget = {
 		reference,
 		chapter: {
 			id: "chapter",
@@ -255,7 +255,7 @@ export async function translationSessionRegression(h: BrowserHarness) {
 
 async function translationHostSelectionRegression(
 	h: BrowserHarness,
-	target: StudyTarget,
+	target: EpubStudyTarget,
 ) {
 	const { TranslationPanel } = await import(
 		"../src/translation/TranslationPanel"
@@ -535,7 +535,7 @@ async function translationHostSelectionRegression(
 
 async function translationRecoveryViewRegression(
 	h: BrowserHarness,
-	target: StudyTarget,
+	target: EpubStudyTarget,
 	latest: components["schemas"]["TranslationResultResponse"],
 	old: components["schemas"]["TranslationResultResponse"],
 ) {

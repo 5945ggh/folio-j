@@ -15,6 +15,7 @@ import type {
 } from "./MaterialReader";
 import { waitForPositionWrites } from "./persistence";
 import { readReaderUiPreferences, resolveReaderTheme } from "./preferences";
+import { ReaderLeaveProvider } from "./ReaderLeaveProvider";
 import { cancelReaderSessionReads } from "./reader-session";
 import "./reader-opening.css";
 
@@ -168,40 +169,42 @@ export function MaterialOpening({
 	});
 	if (view?.kind === "video")
 		return (
-			<ViewActivityProvider
-				value={{ active: ready, activation: host.activation }}
-			>
-				<div
-					hidden={!ready}
-					inert={!ready}
-					style={!ready ? { display: "none" } : undefined}
+			<ReaderLeaveProvider active={host.active}>
+				<ViewActivityProvider
+					value={{ active: ready, activation: host.activation }}
 				>
-					<Suspense
-						fallback={
-							<main className="reader-opening">
-								<p className="reader-pending-message" role="status">
-									正在打开视频…
-								</p>
-							</main>
-						}
+					<div
+						hidden={!ready}
+						inert={!ready}
+						style={!ready ? { display: "none" } : undefined}
 					>
-						<VideoPlayerSession
-							key={`${id}:${view.material.version_id}`}
-							id={id}
-							initialMaterial={view.material}
-							returnTo={back}
-							location={location}
-						/>
-					</Suspense>
-				</div>
-				{host.active && !ready && (
-					<main className="reader-opening">
-						<p className="reader-pending-message" role="status">
-							正在核验视频…
-						</p>
-					</main>
-				)}
-			</ViewActivityProvider>
+						<Suspense
+							fallback={
+								<main className="reader-opening">
+									<p className="reader-pending-message" role="status">
+										正在打开视频…
+									</p>
+								</main>
+							}
+						>
+							<VideoPlayerSession
+								key={`${id}:${view.material.version_id}`}
+								id={id}
+								initialMaterial={view.material}
+								returnTo={back}
+								location={location}
+							/>
+						</Suspense>
+					</div>
+					{host.active && !ready && (
+						<main className="reader-opening">
+							<p className="reader-pending-message" role="status">
+								正在核验视频…
+							</p>
+						</main>
+					)}
+				</ViewActivityProvider>
+			</ReaderLeaveProvider>
 		);
 	return (
 		<>

@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import type { components } from "../src/api/schema";
-import type { StudyTarget } from "../src/materials/study-api";
+import type { EpubStudyTarget } from "../src/materials/study-api";
 import type { BrowserHarness } from "./harness";
 import {
 	checkTranslationResultActions,
@@ -39,7 +39,7 @@ export async function translationToolbarRegression(h: BrowserHarness) {
 			},
 		],
 	};
-	const target: StudyTarget = {
+	const target: EpubStudyTarget = {
 		reference,
 		chapter: {
 			id: "chapter",

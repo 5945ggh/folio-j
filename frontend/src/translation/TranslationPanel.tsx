@@ -18,7 +18,10 @@ import {
 } from "../materials/reader-card-drag";
 import { useReaderSessionRefresh } from "../materials/reader-session-query";
 import type { ScreenAnchor } from "../materials/reader-study";
-import type { MaterialProvenance, StudyTarget } from "../materials/study-api";
+import type {
+	EpubStudyTarget,
+	MaterialProvenance,
+} from "../materials/study-api";
 import { studySidebarPosition } from "../materials/study-overlays";
 import { useReaderCardDrag } from "../materials/use-reader-card-drag";
 import { useViewActivity } from "../navigation/view-activity";
@@ -268,7 +271,7 @@ export function TranslationPanel({
 }: {
 	materialId: string;
 	sourceId: string;
-	target: StudyTarget;
+	target: EpubStudyTarget;
 	autoStart?: boolean;
 	visible?: boolean;
 	anchor?: ScreenAnchor | null;

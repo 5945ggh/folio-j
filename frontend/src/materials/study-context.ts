@@ -1,5 +1,6 @@
 import type { components } from "../api/schema";
 import type { Chapter } from "./api";
+import type { VideoStudyTarget } from "./study-api";
 
 type MaterialProvenance = components["schemas"]["MaterialProvenance"];
 
@@ -301,7 +302,13 @@ export function prefillContext(
 			afterTruncated: false,
 		};
 	}
-	const target = chapterTarget(chapter, reference);
+	return contextAroundTarget(chapterTarget(chapter, reference), budget);
+}
+
+function contextAroundTarget(
+	target: { text: string; start: number; end: number },
+	budget: ContextBudget,
+) {
 	let offset = 0;
 	const before: string[] = [];
 	const after: string[] = [];
@@ -336,4 +343,45 @@ export function prefillContext(
 		beforeTruncated: left.truncated,
 		afterTruncated: right.truncated,
 	};
+}
+
+export function prefillVideoContext(
+	{ primaryCues, reference }: VideoStudyTarget,
+	budget: ContextBudget,
+) {
+	validateBudget(budget);
+	if (!budget.enabled)
+		return {
+			before: "",
+			after: "",
+			beforeTruncated: false,
+			afterTruncated: false,
+		};
+	const first = reference.ranges[0];
+	const last = reference.ranges.at(-1);
+	const start = primaryCues.findIndex((cue) => cue.cue_id === first?.cue_id);
+	const end = start + reference.ranges.length - 1;
+	const firstCue = primaryCues[start];
+	const lastCue = primaryCues[end];
+	if (!first || !last || !firstCue || lastCue?.cue_id !== last.cue_id)
+		throw new ContextPrefillError("invalid_reference", "选区与主字幕不匹配");
+	let offset = 0;
+	let targetStart = 0;
+	let targetEnd = 0;
+	for (const [index, cue] of primaryCues.entries()) {
+		if (index === start) targetStart = offset + first.start;
+		if (index === end) {
+			targetEnd = offset + last.end;
+			break;
+		}
+		offset += Array.from(cue.text).length + 1;
+	}
+	return contextAroundTarget(
+		{
+			text: primaryCues.map((cue) => cue.text).join("\n"),
+			start: targetStart,
+			end: targetEnd,
+		},
+		budget,
+	);
 }

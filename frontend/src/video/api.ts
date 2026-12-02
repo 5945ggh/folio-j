@@ -14,6 +14,7 @@ export type VideoDisplayPreferences =
 export type VideoBindingPreferencesUpdate =
 	components["schemas"]["VideoBindingPreferencesUpdate"];
 export type TimedTextCue = components["schemas"]["TimedTextCue"];
+export type PrimaryPlayerCue = components["schemas"]["PrimaryPlayerCue"];
 export type BrowserPlaybackCapabilities =
 	components["schemas"]["BrowserPlaybackCapabilities"];
 export type ContainerPlaybackCapabilities =

@@ -34,6 +34,7 @@
 	--video-media-accent: #8cb4f8;
 	--reader-bg: var(--video-surface);
 	--reader-fg: var(--video-fg);
+	--reader-action-solid-hover: var(--video-fg-secondary);
 	--reader-muted: var(--video-fg-muted);
 	--reader-line: var(--video-border);
 	--reader-soft: var(--video-surface-muted);
@@ -639,6 +640,29 @@
 
 .video-fullscreen-portal {
 	display: contents;
+}
+
+.video-study-feedback {
+	position: fixed;
+	z-index: 42;
+	bottom: 16px;
+	left: 50%;
+	transform: translateX(-50%);
+	width: max-content;
+	max-width: calc(100% - 24px);
+	padding: 8px 12px;
+	border: 1px solid var(--video-border);
+	border-radius: 8px;
+	background: var(--video-surface);
+	color: var(--video-fg);
+}
+.video-study-feedback button {
+	margin-left: 8px;
+}
+.video-player-root .study-segment-panel dialog {
+	background: var(--video-popover-base);
+	color: var(--video-fg);
+	border-color: var(--video-border);
 }
 
 /* Subtitles: Overlay (inside video frame) and Below (clean reading surface) */

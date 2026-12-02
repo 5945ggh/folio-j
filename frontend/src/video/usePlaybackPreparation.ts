@@ -78,8 +78,13 @@ export function usePlaybackPreparation({
 	const work = useRef<{
 		request?: AbortController;
 		timer?: ReturnType<typeof setTimeout>;
+		autoPlayAfterPreparation?: boolean;
 	}>({});
 	const compatible = useRef(false);
+	const cancelResume = useCallback(() => {
+		work.current.autoPlayAfterPreparation = false;
+		resumeIntent.current = false;
+	}, [resumeIntent]);
 
 	const captureCurrent = useCallback(() => {
 		const captured = work.current;
@@ -115,6 +120,7 @@ export function usePlaybackPreparation({
 			requestWork.request = controller;
 			if (mode !== "keep") compatible.current = mode === "compatible";
 			resumeIntent.current = play === "resume";
+			requestWork.autoPlayAfterPreparation = play === "after-preparation";
 			resetStream();
 			clearMediaError();
 			setPreparation({ status: "checking" });
@@ -128,7 +134,7 @@ export function usePlaybackPreparation({
 					controller.signal,
 				);
 				if (!current()) return;
-				if (plan.status === "preparing" && play === "after-preparation")
+				if (plan.status === "preparing" && requestWork.autoPlayAfterPreparation)
 					resumeIntent.current = true;
 				clearMediaError();
 				setPreparation(plan);
@@ -184,6 +190,8 @@ export function usePlaybackPreparation({
 		const returning = activated.current;
 		activated.current = true;
 		const current = captureCurrent();
+		const activationWork = work.current;
+		activationWork.autoPlayAfterPreparation = !returning;
 		void (async () => {
 			await flushBindingPreferences();
 			if (!current()) return;
@@ -195,7 +203,11 @@ export function usePlaybackPreparation({
 					return;
 				}
 			}
-			void prepare({ play: returning ? "paused" : "after-preparation" });
+			void prepare({
+				play: activationWork.autoPlayAfterPreparation
+					? "after-preparation"
+					: "paused",
+			});
 		})();
 	}, [
 		active,
@@ -224,5 +236,11 @@ export function usePlaybackPreparation({
 		}
 	}
 
-	return { preparation, prepare, cancelJob, beginBindingChange: interrupt };
+	return {
+		preparation,
+		prepare,
+		cancelJob,
+		cancelResume,
+		beginBindingChange: interrupt,
+	};
 }

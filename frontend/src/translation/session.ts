@@ -1,6 +1,6 @@
 import type {
+	EpubStudyTarget,
 	MaterialProvenance,
-	StudyTarget,
 } from "../materials/study-api.ts";
 import { prefillContext } from "../materials/study-context.ts";
 import type {
@@ -99,7 +99,7 @@ export interface TranslationSession {
 }
 export interface TranslationSessions {
 	bindOwner(): () => void;
-	forTarget(sourceId: string, target: StudyTarget): TranslationSession;
+	forTarget(sourceId: string, target: EpubStudyTarget): TranslationSession;
 }
 
 const failure = (error: unknown) =>
@@ -172,14 +172,14 @@ export function createTranslationSessions(
 			epoch: number;
 		} | null = null;
 		private frozen: EpubTranslationInput | null = null;
-		private chapter: WeakRef<StudyTarget["chapter"]> | undefined;
+		private chapter: WeakRef<EpubStudyTarget["chapter"]> | undefined;
 		private sourceId: string;
 		constructor(sourceId: string, reference: MaterialProvenance) {
 			this.sourceId = sourceId;
 			this.reference = copyReference(reference);
 			this.key = translationTargetKey(reference);
 		}
-		attach(target: StudyTarget) {
+		attach(target: EpubStudyTarget) {
 			if (this.chapter?.deref() !== target.chapter)
 				this.chapter = new WeakRef(target.chapter);
 		}

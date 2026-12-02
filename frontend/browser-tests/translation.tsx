@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { StrictMode, useState } from "react";
 import type { components } from "../src/api/schema";
-import type { StudyTarget } from "../src/materials/study-api";
+import type { EpubStudyTarget } from "../src/materials/study-api";
 import type { BrowserHarness } from "./harness";
 import { translationDragRegression } from "./translation-drag";
 import { translationSessionRegression } from "./translation-session";
@@ -37,7 +37,7 @@ export async function translationRegression(h: BrowserHarness) {
 			},
 		],
 	};
-	const target: StudyTarget = {
+	const target: EpubStudyTarget = {
 		reference,
 		chapter: {
 			id: "chapter",
@@ -372,7 +372,7 @@ export async function translationRegression(h: BrowserHarness) {
 	// One QueryClient survives target remounts, matching Reader's keyed card.
 	for (const outcome of ["accepted", "lost"] as const) {
 		const requests: components["schemas"]["TranslationCreate"][] = [];
-		const secondTarget: StudyTarget = {
+		const secondTarget: EpubStudyTarget = {
 			...target,
 			chapter: {
 				...target.chapter,

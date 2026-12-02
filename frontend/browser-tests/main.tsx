@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { createMemoryRouter, type RouteObject } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import type { components } from "../src/api/schema";
-import type { StudyTarget } from "../src/materials/study-api";
+import type { EpubStudyTarget } from "../src/materials/study-api";
 import "../src/styles.css";
 import { analysisReading } from "./analysis-reading";
 import { analysisRename } from "./analysis-rename";
@@ -233,7 +233,7 @@ async function clearStudyContext() {
 		"../src/materials/ReaderLeaveProvider"
 	);
 	const text = "前。学習。後。";
-	const target: StudyTarget = {
+	const target: EpubStudyTarget = {
 		reference: {
 			kind: "epub_ranges_v1",
 			contract_version: "1",
@@ -463,6 +463,7 @@ try {
 		["video-catalog", () => videoCatalogRegression(harness)],
 		["video-native-picker", () => videoNativePicker(harness)],
 		["video-player", () => videoPlayerRegression(harness)],
+		["video-study", () => videoPlayerRegression(harness)],
 		["startup-page", () => startupPageRegression(harness)],
 		["app-theme", () => appTheme(harness, preview)],
 		["reader-images", () => readerImages(harness)],

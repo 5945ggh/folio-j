@@ -1,4 +1,11 @@
-import type { MaterialProvenance, MaterialSegmentInput } from "./study-api";
+import type { ExactProvenance, MaterialSegmentInput } from "./study-api";
+
+export function studyTargetText(reference: ExactProvenance): string {
+	return reference.ranges
+		.map((range) => range.exact)
+		.join(reference.kind === "timed_text_v1" ? "\n" : "")
+		.normalize("NFC");
+}
 
 export type ContextSide = "before" | "after";
 type ContextField = {
@@ -21,13 +28,16 @@ export type ContextDraft = {
 	translation: { value: string; edited: boolean; resultId: string | null };
 };
 
-export function createContextDraft(target: string): ContextDraft {
+export function createContextDraft(
+	target: string,
+	initialTranslation = "",
+): ContextDraft {
 	return {
 		target,
 		generation: 0,
 		before: { value: "", edited: false, automatic: false, truncated: false },
 		after: { value: "", edited: false, automatic: false, truncated: false },
-		translation: { value: "", edited: false, resultId: null },
+		translation: { value: initialTranslation, edited: false, resultId: null },
 	};
 }
 
@@ -126,7 +136,7 @@ export function contextInputError(draft: ContextDraft): string | null {
 /** A lost response is retried with the captured request, including its original context. */
 export function prepareStudyRequest(
 	pending: MaterialSegmentInput | null,
-	reference: MaterialProvenance,
+	reference: ExactProvenance,
 	draft: ContextDraft,
 	newId: () => string,
 ): MaterialSegmentInput {
@@ -143,7 +153,7 @@ export function prepareStudyRequest(
 		context_before: draft.before.value.normalize("NFC"),
 		context_after: draft.after.value.normalize("NFC"),
 		translation: draft.translation.value.normalize("NFC"),
-		...(draft.translation.resultId
+		...(reference.kind === "epub_ranges_v1" && draft.translation.resultId
 			? { translation_result_id: draft.translation.resultId }
 			: {}),
 		transcription: "",

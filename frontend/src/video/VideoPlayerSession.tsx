@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Link, type Location } from "react-router";
 import { bookDetailsKey, catalogKeys } from "../catalog/api";
 import { RequestError } from "../content";
@@ -18,6 +19,8 @@ import { useDictionaryPreferences } from "../dictionary/use-dictionary-preferenc
 import { useNativePicker } from "../local-fs/native-picker";
 import { type Material, recordOpened, usageKey } from "../materials/api";
 import { registerPositionWriter } from "../materials/persistence";
+import { StudySegmentPanel } from "../materials/StudySegmentPanel";
+import type { VideoStudyTarget } from "../materials/study-api";
 import { freshestUsage, OpenAction } from "../materials/usage";
 import {
 	type ReturnDestination,
@@ -33,6 +36,7 @@ import {
 	getVideoPlayerForResync,
 	getVideoReadings,
 	type MaterialReadingToken,
+	type PrimaryPlayerCue,
 	saveVideoPlaybackPosition,
 	setVideoBinding,
 	type TimedTextCue,
@@ -55,6 +59,7 @@ import {
 import { SubtitleOnlyWorkspace } from "./SubtitleOnlyWorkspace";
 import { SubtitleSidebar } from "./SubtitleSidebar";
 import { playbackShortcut } from "./shortcuts";
+import { secondaryTranslation } from "./study-selection";
 import {
 	computeLoopWindow,
 	cueSeekMediaTimeMs,
@@ -70,11 +75,8 @@ import {
 	tokenHintsForCuePassage,
 } from "./timeline";
 import { usePlaybackPreparation } from "./usePlaybackPreparation";
-import {
-	readVideoSelection,
-	type VideoSelection,
-	VideoSelectionToolbar,
-} from "./VideoLookupText";
+import { useVideoSelection } from "./useVideoSelection";
+import { VideoSelectionToolbar } from "./VideoLookupText";
 import { VideoStage } from "./VideoStage";
 import "./video-player.css";
 
@@ -86,7 +88,7 @@ const DEFAULT_DISPLAY_PREFS: VideoDisplayPreferences = {
 	subtitle_scale: 1,
 };
 
-const EMPTY_CUES: readonly TimedTextCue[] = [];
+const EMPTY_CUES: readonly PrimaryPlayerCue[] = [];
 
 function isEditableElement(target: EventTarget | null): boolean {
 	if (!(target instanceof Element)) return false;
@@ -239,6 +241,16 @@ export function VideoPlayerSession({
 	const [mediaDurationMs, setMediaDurationMs] = useState<number | null>(null);
 	const [aspectRatio, setAspectRatio] = useState(16 / 9);
 	const [playing, setPlaying] = useState(false);
+	const [studyTarget, setStudyTarget] = useState<
+		| (VideoStudyTarget &
+				Pick<VideoPlayerResponse, "source_id" | "source_title">)
+		| null
+	>(null);
+	const [studyHost] = useState(() => document.createElement("div"));
+	const [reopenToken, setReopenToken] = useState(0);
+	const [saved, setSaved] = useState<{ id: string; created: boolean } | null>(
+		null,
+	);
 	const [interactionCueId, setInteractionCueId] = useState<string | null>(null);
 	const [loopCueId, setLoopCueId] = useState<string | null>(null);
 	const [followPlayback, setFollowPlayback] = useState(true);
@@ -432,7 +444,7 @@ export function VideoPlayerSession({
 		setPlaying(false);
 	}, []);
 	const clearMediaError = useCallback(() => setMediaError(null), []);
-	const { preparation, prepare, cancelJob, beginBindingChange } =
+	const { preparation, prepare, cancelJob, cancelResume, beginBindingChange } =
 		usePlaybackPreparation({
 			id,
 			active: host.active,
@@ -448,10 +460,10 @@ export function VideoPlayerSession({
 
 	// 5. Pause video & flush position when ViewActivity pauses or page hides
 	const pausePlayback = useCallback(() => {
-		pendingResumePlay.current = false;
+		cancelResume();
 		pauseForReplacement();
 		setPlaying(false);
-	}, [pauseForReplacement]);
+	}, [pauseForReplacement, cancelResume]);
 
 	useEffect(() => {
 		if (!host.active) {
@@ -523,17 +535,8 @@ export function VideoPlayerSession({
 
 	const subtitleTimeMs = mediaTimeMs - syncOffsetMs;
 	const activeCueIndex = findActiveCueIndex(primaryCues, subtitleTimeMs);
-	const followIndex = followCueIndex(
-		primaryCues,
-		subtitleTimeMs,
-		activeCueIndex,
-	);
 	const activeCue =
 		activeCueIndex !== null ? (primaryCues[activeCueIndex] ?? null) : null;
-	const activeSecondaryCues = useMemo(
-		() => findActiveCues(secondaryCues, mediaTimeMs - syncOffsetMs),
-		[secondaryCues, mediaTimeMs, syncOffsetMs],
-	);
 	const loopCueIndex = useMemo(
 		() =>
 			loopCueId ? primaryCues.findIndex((cue) => cue.cue_id === loopCueId) : -1,
@@ -868,7 +871,39 @@ export function VideoPlayerSession({
 		storageFailed: dictionaryStorageFailed,
 		updatePreferences: updateDictionaryPreferences,
 	} = useDictionaryPreferences();
-	const [selection, setSelection] = useState<VideoSelection | null>(null);
+	const {
+		selection,
+		error: selectionError,
+		frozenTime,
+		clear: clearSelection,
+	} = useVideoSelection(
+		rootRef,
+		host.active,
+		[
+			fullscreen,
+			isUnbound,
+			displayPrefs.show_primary,
+			displayPrefs.show_secondary,
+			displayPrefs.show_sidebar,
+			localPrefs.subtitle_placement,
+		].join(":"),
+		primaryCues,
+		id,
+		player?.version_id,
+		subtitleTimeMs,
+	);
+	const displayTime = frozenTime ?? subtitleTimeMs;
+	const displayIndex =
+		frozenTime === null
+			? activeCueIndex
+			: findActiveCueIndex(primaryCues, displayTime);
+	const displayCue =
+		displayIndex === null ? null : (primaryCues[displayIndex] ?? null);
+	const followIndex = followCueIndex(primaryCues, displayTime, displayIndex);
+	const activeSecondaryCues = useMemo(
+		() => findActiveCues(secondaryCues, displayTime),
+		[secondaryCues, displayTime],
+	);
 
 	const handleLookup = useCallback(
 		(
@@ -878,7 +913,7 @@ export function VideoPlayerSession({
 			hover: boolean,
 			tokens: readonly MaterialReadingToken[] | undefined,
 		) => {
-			setSelection(null);
+			clearSelection();
 			setInteractionCueId(cueId);
 			if (displayPrefs.pause_on_lookup) {
 				pausePlayback();
@@ -908,14 +943,11 @@ export function VideoPlayerSession({
 				clear: unhighlight,
 			});
 		},
-		[displayPrefs.pause_on_lookup, pausePlayback],
+		[displayPrefs.pause_on_lookup, pausePlayback, clearSelection],
 	);
 
 	useEffect(() => {
 		if (!host.active) return;
-		const onSelectionChange = () => {
-			setSelection(readVideoSelection(rootRef.current));
-		};
 		const onPointerDown = (event: PointerEvent) => {
 			if (!(event.target instanceof Element)) return;
 			if (
@@ -926,10 +958,8 @@ export function VideoPlayerSession({
 				return;
 			dictionaryRef.current?.close();
 		};
-		document.addEventListener("selectionchange", onSelectionChange);
 		document.addEventListener("pointerdown", onPointerDown, true);
 		return () => {
-			document.removeEventListener("selectionchange", onSelectionChange);
 			document.removeEventListener("pointerdown", onPointerDown, true);
 		};
 	}, [host.active]);
@@ -1001,7 +1031,7 @@ export function VideoPlayerSession({
 		}
 	}, [fallbackFullscreen]);
 
-	const hasActiveSelection = selection !== null;
+	const hasActiveSelection = frozenTime !== null || selection !== null;
 	const controlsLocked =
 		!playing ||
 		openMenu !== null ||
@@ -1049,16 +1079,28 @@ export function VideoPlayerSession({
 	// 12. High-frequency keyboard shortcuts & layered Escape
 	const isPlaybackShortcutBlocked = useCallback(
 		() =>
+			Boolean(studyTarget) ||
 			openMenu !== null ||
 			Boolean(dictionaryRef.current?.isOpen()) ||
 			!document.getSelection()?.isCollapsed,
-		[openMenu],
+		[openMenu, studyTarget],
 	);
 
 	useEffect(() => {
 		if (!host.active) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.isComposing) return;
+			if (studyHost.querySelector("dialog[open]")) return;
+			if (studyTarget && event.key === "Escape") {
+				const collapse = studyHost.querySelector<HTMLButtonElement>(
+					".study-collapse[aria-expanded=true]",
+				);
+				if (collapse) {
+					event.preventDefault();
+					if (!event.repeat) collapse.click();
+					return;
+				}
+			}
 			if (event.key === "Escape") {
 				const hasClosableLayer =
 					Boolean(dictionaryRef.current?.isOpen()) ||
@@ -1155,6 +1197,8 @@ export function VideoPlayerSession({
 		canPlayMedia,
 		openMenu,
 		isPlaybackShortcutBlocked,
+		studyHost,
+		studyTarget,
 		fullscreen,
 		toggleFullscreen,
 		togglePlay,
@@ -1189,6 +1233,11 @@ export function VideoPlayerSession({
 
 	const videoTitle = player?.title ?? initialMaterial?.title ?? "视频学习";
 	const portalTarget = fullscreen ? fullscreenPortal : normalPortal;
+	useLayoutEffect(() => {
+		const target = fullscreenPortal ?? normalPortal;
+		if (target) target.append(studyHost);
+		return () => studyHost.remove();
+	}, [fullscreenPortal, normalPortal, studyHost]);
 
 	const dictionary = (
 		<Dictionary
@@ -1205,7 +1254,7 @@ export function VideoPlayerSession({
 				updateDictionaryPreferences({ assistedRanking })
 			}
 			onReady={setDictionaryReady}
-			onActivate={() => setSelection(null)}
+			onActivate={clearSelection}
 			behindPanel={false}
 			opacity={92}
 			restoreFocus={() => rootRef.current?.focus({ preventScroll: true })}
@@ -1225,7 +1274,6 @@ export function VideoPlayerSession({
 	useEffect(() => {
 		if (!host.active) {
 			dictionaryRef.current?.close();
-			setSelection(null);
 		}
 	}, [host.active]);
 	const detailsState = returnState(
@@ -1238,20 +1286,49 @@ export function VideoPlayerSession({
 		<VideoSelectionToolbar
 			selection={selection}
 			boundsRoot={fullscreen ? fullscreenHostRef.current : rootRef.current}
-			onLookup={() => {
-				const text = selection.text.normalize("NFC");
-				const length = Array.from(text).length;
-				if (length === 0 || length > 512) return;
-				if (displayPrefs.pause_on_lookup) pausePlayback();
-				setInteractionCueId(selection.cueId);
-				setSelection(null);
-				dictionaryRef.current?.lookup({
-					input: {
-						text,
-						selection_start: 0,
-						selection_end: length,
-					},
-					anchor: selection.anchor,
+			onLookup={
+				!dictionaryReady || Array.from(selection.text).length > 512
+					? undefined
+					: () => {
+							const text = selection.text;
+							const length = Array.from(text).length;
+							if (length === 0 || length > 512) return;
+							if (displayPrefs.pause_on_lookup) pausePlayback();
+							setInteractionCueId(
+								selection.reference.ranges[0]?.cue_id ?? null,
+							);
+							clearSelection();
+							dictionaryRef.current?.lookup({
+								input: {
+									text,
+									selection_start: 0,
+									selection_end: length,
+								},
+								anchor: selection.anchor,
+							});
+						}
+			}
+			onSave={() => {
+				if (!player) return;
+				pausePlayback();
+				dictionaryRef.current?.close();
+				clearSelection();
+				setSaved(null);
+				if (studyTarget) {
+					setReopenToken((value) => value + 1);
+					return;
+				}
+				setReopenToken(0);
+				setStudyTarget({
+					source_id: player.source_id,
+					source_title: player.source_title,
+					reference: selection.reference,
+					primaryCues,
+					secondaryTranslation: secondaryTranslation(
+						selection.reference,
+						primaryCues,
+						secondaryCues,
+					),
 				});
 			}}
 		/>
@@ -1262,6 +1339,8 @@ export function VideoPlayerSession({
 	} as CSSProperties;
 	const inlineStatusError =
 		positionError ?? (!isUnbound ? bindingPrefError : null);
+	const segmentReturn = new URLSearchParams(location.search);
+	if (saved) segmentReturn.set("segment", saved.id);
 
 	return (
 		<div
@@ -1272,6 +1351,54 @@ export function VideoPlayerSession({
 			data-subtitle-only={isUnbound || undefined}
 		>
 			{dictionary}
+			{createPortal(
+				<>
+					{selectionError && (
+						<p role="alert" className="video-study-feedback">
+							{selectionError}
+						</p>
+					)}
+					{saved && (
+						<p role="status" className="video-study-feedback">
+							{saved.created ? "已保存学习片段。" : "已选用已有片段。"}{" "}
+							<Link
+								to={`/segments/${saved.id}`}
+								state={returnState(
+									{
+										to: `/materials/${id}?${segmentReturn}${location.hash}`,
+										label: videoTitle,
+									},
+									returnTo,
+									`/segments/${saved.id}`,
+								)}
+							>
+								打开片段
+							</Link>
+							<button
+								type="button"
+								aria-label="关闭提示"
+								onClick={() => setSaved(null)}
+							>
+								×
+							</button>
+						</p>
+					)}
+					{studyTarget && (
+						<StudySegmentPanel
+							target={studyTarget}
+							sourceId={studyTarget.source_id}
+							sourceTitle={studyTarget.source_title}
+							reopenToken={reopenToken}
+							onCancel={() => setStudyTarget(null)}
+							onSaved={(segment, kind) => {
+								setStudyTarget(null);
+								setSaved({ id: segment.id, created: kind === "created" });
+							}}
+						/>
+					)}
+				</>,
+				studyHost,
+			)}
 			{player && (
 				<header
 					className="video-topbar"
@@ -1574,7 +1701,7 @@ export function VideoPlayerSession({
 							showSecondary: displayPrefs.show_secondary,
 							subtitleScale: displayPrefs.subtitle_scale,
 							belowFont: localPrefs.below_font,
-							primaryCue: activeCue,
+							primaryCue: displayCue,
 							secondaryCues: activeSecondaryCues,
 							tokensForCue,
 							dictionaryMode: dictionaryPreferences.mode,
@@ -1634,6 +1761,7 @@ export function VideoPlayerSession({
 						idle={idle}
 						onPointerActivity={bumpActivity}
 						selectionToolbar={selectionToolbar}
+						studyOpen={studyTarget !== null}
 					/>
 
 					{displayPrefs.show_sidebar && (
@@ -1717,7 +1845,7 @@ export function VideoPlayerSession({
 									primaryCues={primaryCues}
 									secondaryCues={secondaryCues}
 									showSecondary={displayPrefs.show_secondary}
-									activeCueId={activeCue?.cue_id ?? null}
+									activeCueId={displayCue?.cue_id ?? null}
 									followCueId={
 										followIndex === null
 											? null

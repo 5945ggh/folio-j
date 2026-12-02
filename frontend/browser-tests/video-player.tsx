@@ -525,6 +525,16 @@ export async function videoPlayerRegression(
 		throw new Error(`Unexpected ${request.method} ${pathname}`);
 	};
 	const scene = params.get("scene");
+	if (params.get("suite") === "video-study") {
+		if (scene === "document") {
+			planMode = "unbound";
+			displayPrefs.show_secondary = false;
+		}
+		const { videoStudyRegression } = await import("./video-study");
+		return videoStudyRegression(h, scene ?? "", primaryCues, respond, () =>
+			h.mount(<App />, "/", "/materials/video-1", appRoutes),
+		);
+	}
 	if (scene)
 		return videoPlayerRaces({
 			h,

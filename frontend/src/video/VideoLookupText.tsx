@@ -4,6 +4,7 @@ import type { DictionaryPassage } from "../dictionary/dictionary-passage";
 import type { DictionaryMode } from "../dictionary/preferences";
 import { SelectionActions } from "../selection/SelectionActions";
 import type { MaterialReadingToken } from "./api";
+import type { VideoSelection } from "./study-selection";
 
 export type VideoLookupHandler = (
 	cueId: string,
@@ -48,49 +49,16 @@ export function VideoLookupText({
 	);
 }
 
-export type VideoSelection = {
-	cueId: string;
-	text: string;
-	anchor: DOMRect;
-};
-
-export function readVideoSelection(
-	scope: Element | null,
-): VideoSelection | null {
-	const selection = document.getSelection();
-	if (
-		!scope ||
-		!selection ||
-		selection.isCollapsed ||
-		selection.rangeCount !== 1
-	)
-		return null;
-	const range = selection.getRangeAt(0);
-	const start = range.startContainer;
-	const target = (
-		start instanceof Element ? start : start.parentElement
-	)?.closest<HTMLElement>("[data-video-cue-text]");
-	if (
-		!target ||
-		!scope.contains(target) ||
-		target.closest("[inert]") ||
-		!target.contains(range.endContainer)
-	)
-		return null;
-	const text = selection.toString().trim();
-	const cueId = target.dataset.videoCueText;
-	if (!text || !cueId) return null;
-	return { cueId, text, anchor: range.getBoundingClientRect() };
-}
-
 export function VideoSelectionToolbar({
 	selection,
 	boundsRoot,
 	onLookup,
+	onSave,
 }: {
 	selection: VideoSelection;
 	boundsRoot: HTMLElement | null;
-	onLookup: () => void;
+	onLookup?: () => void;
+	onSave: () => void;
 }) {
 	const toolbar = useRef<HTMLDivElement>(null);
 	const { anchor } = selection;
@@ -119,6 +87,7 @@ export function VideoSelectionToolbar({
 			className="video-selection-toolbar"
 			lookupLabel="查选中文字"
 			onLookup={onLookup}
+			onSave={onSave}
 		/>
 	);
 }

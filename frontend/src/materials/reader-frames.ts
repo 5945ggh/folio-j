@@ -36,7 +36,7 @@ import {
 	type StudyMarkKind,
 } from "./reader-study.ts";
 import { applyAutomaticRuby } from "./ruby.ts";
-import type { MaterialProvenance, StudyTarget } from "./study-api.ts";
+import type { EpubStudyTarget, MaterialProvenance } from "./study-api.ts";
 import { readingViewport } from "./viewport.ts";
 
 export type ReaderFrame = {
@@ -302,7 +302,7 @@ export class ReaderFrames {
 		materialId: string,
 		versionId: string,
 		chapter: Chapter,
-	): StudyTarget {
+	): EpubStudyTarget {
 		return {
 			reference: this.captureStudyReference(materialId, versionId, chapter),
 			chapter: structuredClone(chapter),

@@ -1,6 +1,7 @@
 import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { errorMessage, RequestError } from "../content";
+import type { PrimaryPlayerCue } from "../video/api";
 import type { Chapter } from "./api";
 
 export type MaterialProvenance = components["schemas"]["MaterialProvenance"];
@@ -13,7 +14,17 @@ export type ExactProvenance = NonNullable<
 	components["schemas"]["SegmentCreate"]["material_provenance"]
 >;
 export type MaterialSegmentInput = components["schemas"]["SegmentCreate"];
-export type StudyTarget = { reference: MaterialProvenance; chapter: Chapter };
+export type EpubStudyTarget = {
+	reference: MaterialProvenance;
+	chapter: Chapter;
+};
+export type TimedTextProvenance = components["schemas"]["TimedTextProvenance"];
+export type VideoStudyTarget = {
+	reference: TimedTextProvenance;
+	primaryCues: readonly PrimaryPlayerCue[];
+	secondaryTranslation: string;
+};
+export type StudyTarget = EpubStudyTarget | VideoStudyTarget;
 export type ChapterSegment = components["schemas"]["MaterialChapterSegment"];
 export const chapterSegmentsKey = (
 	materialId: string,

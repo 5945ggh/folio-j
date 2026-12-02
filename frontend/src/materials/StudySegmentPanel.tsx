@@ -23,7 +23,7 @@ import {
 	type StudyTarget,
 	selectMaterialSegment,
 } from "./study-api";
-import { prefillContext } from "./study-context";
+import { prefillContext, prefillVideoContext } from "./study-context";
 import {
 	applyContextFill,
 	applyStudyTranslation,
@@ -37,6 +37,7 @@ import {
 	editContext,
 	editStudyTranslation,
 	prepareStudyRequest,
+	studyTargetText,
 	uncertainStudyFailure,
 } from "./study-draft";
 import {
@@ -72,7 +73,12 @@ export function StudySegmentPanel({
 	const titleId = useId();
 	const [snapshot] = useState(target);
 	const [targetKey] = useState(() => JSON.stringify(snapshot.reference));
-	const [draft, setDraft] = useState(() => createContextDraft(targetKey));
+	const [draft, setDraft] = useState(() =>
+		createContextDraft(
+			targetKey,
+			"secondaryTranslation" in snapshot ? snapshot.secondaryTranslation : "",
+		),
+	);
 	const draftRef = useRef(draft);
 	const updateDraft = useCallback((next: ContextDraft) => {
 		draftRef.current = next;
@@ -84,7 +90,11 @@ export function StudySegmentPanel({
 		string | null
 	>();
 	useEffect(() => {
-		if (translationResultId !== undefined) return;
+		if (
+			translationResultId !== undefined ||
+			snapshot.reference.kind !== "epub_ranges_v1"
+		)
+			return;
 		const chosen =
 			preferredId ??
 			matchingStudyTranslation(
@@ -258,6 +268,7 @@ export function StudySegmentPanel({
 			locked ||
 			submitting.current ||
 			pendingRequest.current ||
+			snapshot.reference.kind !== "epub_ranges_v1" ||
 			translationReferenceKey(snapshot.reference) !==
 				translationReferenceKey(result.material_provenance)
 		)
@@ -280,7 +291,11 @@ export function StudySegmentPanel({
 		setPrefilling(true);
 		setPrefillError(null);
 		void Promise.resolve()
-			.then(() => prefillContext(snapshot.chapter, snapshot.reference, chosen))
+			.then(() =>
+				"chapter" in snapshot
+					? prefillContext(snapshot.chapter, snapshot.reference, chosen)
+					: prefillVideoContext(snapshot, chosen),
+			)
 			.then((result) => {
 				if (
 					!alive.current ||
@@ -369,10 +384,7 @@ export function StudySegmentPanel({
 			select.mutate(segment);
 		}
 	}
-	const targetText = snapshot.reference.ranges
-		.map((range) => range.exact)
-		.join("")
-		.normalize("NFC");
+	const targetText = studyTargetText(snapshot.reference);
 	const invalid = contextInputError(draft);
 	const budgetFields = [
 		["before_sentences", "前文句数"],
@@ -387,7 +399,13 @@ export function StudySegmentPanel({
 			aria-modal="false"
 			aria-labelledby={titleId}
 			onKeyDown={(event) => {
-				if (event.key === "Escape" && !event.defaultPrevented) {
+				if (event.target instanceof Element && event.target.closest("dialog"))
+					return;
+				if (
+					event.key === "Escape" &&
+					!event.defaultPrevented &&
+					(!collapsed || snapshot.reference.kind === "epub_ranges_v1")
+				) {
 					event.preventDefault();
 					event.stopPropagation();
 					setCollapsed(true);
@@ -408,6 +426,12 @@ export function StudySegmentPanel({
 				</button>
 			</header>
 			<div hidden={collapsed} className="study-segment-content">
+				{snapshot.reference.kind === "timed_text_v1" &&
+					Boolean(reopenToken) && (
+						<p role="status">
+							已保留原选区。请先保存或取消这份草稿，再保存其他选区。
+						</p>
+					)}
 				<p className="study-source">{sourceTitle}</p>
 				<blockquote lang="ja" className="study-target">
 					{targetText}
@@ -752,7 +776,9 @@ export function StudySegmentPanel({
 									select.mutate(chosen);
 								}}
 							>
-								选用并打开
+								{snapshot.reference.kind === "timed_text_v1"
+									? "选用片段"
+									: "选用并打开"}
 							</button>
 						</div>
 					</ConfirmDialog>

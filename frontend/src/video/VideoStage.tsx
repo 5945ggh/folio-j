@@ -66,6 +66,7 @@ export function VideoStage({
 	idle,
 	onPointerActivity,
 	selectionToolbar,
+	studyOpen,
 }: {
 	videoRef: RefObject<HTMLVideoElement | null>;
 	fullscreenHostRef: RefObject<HTMLDivElement | null>;
@@ -115,6 +116,7 @@ export function VideoStage({
 	idle: boolean;
 	onPointerActivity: () => void;
 	selectionToolbar: React.ReactNode;
+	studyOpen: boolean;
 }) {
 	const { active, activation } = useViewActivity();
 	const [buffered, setBuffered] = useState<TimeRanges | null>(null);
@@ -132,6 +134,9 @@ export function VideoStage({
 			pendingClickRef.current = null;
 		}
 	}, []);
+	useLayoutEffect(() => {
+		if (studyOpen) cancelPendingClick();
+	}, [studyOpen, cancelPendingClick]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: A click belongs to one visible activation and one media element.
 	useLayoutEffect(
 		() => cancelPendingClick,
@@ -453,12 +458,8 @@ export function VideoStage({
 				/>
 			</div>
 
-			{fullscreen && (
-				<>
-					<div ref={fullscreenPortalRef} className="video-fullscreen-portal" />
-					{selectionToolbar}
-				</>
-			)}
+			<div ref={fullscreenPortalRef} className="video-fullscreen-portal" />
+			{fullscreen && selectionToolbar}
 		</div>
 	);
 }

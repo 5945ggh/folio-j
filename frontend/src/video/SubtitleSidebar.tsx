@@ -225,6 +225,7 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 			<section
 				ref={listRef}
 				className="video-sidebar-list"
+				data-video-surface="list"
 				aria-label="逐句字幕"
 				onScroll={({ currentTarget: list }) => {
 					const expected = Math.min(

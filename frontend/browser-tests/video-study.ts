@@ -1,0 +1,719 @@
+import type { components } from "../src/api/schema";
+import { sha256 } from "../src/translation/state";
+import { VIDEO_LOCAL_PREFERENCES_KEY } from "../src/video/preferences";
+import { readVideoSelection } from "../src/video/study-selection";
+import { type BrowserHarness, readGate } from "./harness";
+import { materialSegment } from "./segment-materials";
+import { settings } from "./workbench";
+
+type Schema = components["schemas"];
+type Cue = Schema["PrimaryPlayerCue"];
+
+function element<T extends Element>(
+	selector: string,
+	root: ParentNode = document,
+): T {
+	const found = root.querySelector<T>(selector);
+	if (!found) throw new Error(`Missing ${selector}`);
+	return found;
+}
+
+function pointAt(element: Element, offset: number) {
+	const text = element.firstChild;
+	if (!(text instanceof Text)) throw new Error("Missing subtitle text");
+	const range = document.createRange();
+	const index = Math.min(offset, text.length - 1);
+	range.setStart(text, index);
+	range.setEnd(text, index + 1);
+	const rect = range.getBoundingClientRect();
+	return {
+		x: offset === text.length ? rect.right - 0.25 : rect.left + 0.25,
+		y: (rect.top + rect.bottom) / 2,
+	};
+}
+
+export async function videoStudyRegression(
+	h: BrowserHarness,
+	scene: string,
+	primary: Cue[],
+	respond: (request: Request) => Promise<Response>,
+	mount: () => Promise<() => void>,
+) {
+	const { until, inputValue, container } = h;
+	const check: BrowserHarness["check"] = h.check;
+	const { browserPointer: pointer, browserKey: key } = window as Window & {
+		browserPointer?: (events: object[]) => Promise<void>;
+		browserKey?: (key: string) => Promise<void>;
+	};
+	check(pointer && key, "Native Chrome pointer and keyboard required");
+	const fullscreen = scene === "native" || scene === "fallback";
+	const gated = scene === "document";
+	const defaults = readGate();
+	const saving = readGate();
+	const pendingPlan = scene === "sidebar" ? readGate() : null;
+	let firstPlanRequested = false;
+	if (!gated) {
+		defaults.release();
+		saving.release();
+	}
+	const requests: string[] = [];
+	const receipts = new Map<string, Schema["SegmentResponse"]>();
+	let segment: Schema["SegmentResponse"] | null = null;
+	let selected = 0;
+	let selectFails = true;
+	let matches = 0;
+	const selectedReferences: Schema["TimedTextProvenance"][] = [];
+	let refreshedPlayer = false;
+	const longText = "語".repeat(513);
+	const longCue = {
+		cue_id: "long",
+		text: longText,
+		text_sha256: await sha256(longText),
+		start_ms: 9000,
+		end_ms: 9500,
+	};
+	const button = (label: string) => {
+		const found = [...container.querySelectorAll("button")].find(
+			(item) =>
+				(item.getAttribute("aria-label") ?? item.textContent?.trim()) === label,
+		);
+		if (!found || found.disabled)
+			throw new Error(`Missing or disabled: ${label}`);
+		return found;
+	};
+	const panel = () =>
+		container.querySelector<HTMLElement>(".study-segment-panel");
+	const translation = () =>
+		element<HTMLTextAreaElement>(".study-translation-field textarea");
+	const contextBefore = () =>
+		element<HTMLTextAreaElement>(".study-context-side textarea");
+	const cue = (surface: string, index: number) =>
+		element<HTMLElement>(`${surface} [data-video-cue-text="cue-${index}"]`);
+	const mouse = (
+		type: string,
+		point: { x: number; y: number },
+		pressed: boolean,
+	) => ({
+		type,
+		...point,
+		button: "left",
+		buttons: pressed ? 1 : 0,
+		clickCount: type === "mouseMoved" ? 0 : 1,
+	});
+	const drag = async (
+		from: HTMLElement,
+		start: number,
+		to: HTMLElement,
+		end: number,
+		hold?: () => Promise<void>,
+	) => {
+		const left = pointAt(from, start),
+			right = pointAt(to, end);
+		check(
+			from.contains(document.elementFromPoint(left.x, left.y)),
+			`Start not visible: ${from.outerHTML}`,
+		);
+		check(
+			to.contains(document.elementFromPoint(right.x, right.y)),
+			`End not visible: ${to.outerHTML}`,
+		);
+		await pointer([
+			{ type: "mouseMoved", ...left },
+			mouse("mousePressed", left, true),
+		]);
+		if (hold) await hold();
+		await pointer([
+			mouse("mouseMoved", right, true),
+			mouse("mouseReleased", right, false),
+		]);
+		await until(
+			() => !!container.querySelector(".video-selection-toolbar"),
+			`Toolbar after pointer drag: ${document.getSelection()}`,
+		);
+		check(
+			!container.querySelector(
+				'.video-selection-toolbar [aria-label="翻译"]',
+			) &&
+				!container
+					.querySelector(".video-selection-toolbar")
+					?.textContent?.includes("翻译"),
+			"No unavailable translation action",
+		);
+		button("保存为学习片段").click();
+		await until(() => !!panel(), "Open frozen study target");
+	};
+	if (scene === "sidebar")
+		localStorage.setItem(
+			VIDEO_LOCAL_PREFERENCES_KEY,
+			JSON.stringify({ subtitle_placement: "below" }),
+		);
+	if (scene === "fallback")
+		Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+			configurable: true,
+			value: undefined,
+		});
+	h.mock(async (request) => {
+		const path = new URL(request.url).pathname;
+		if (pendingPlan && !firstPlanRequested && path.endsWith("/playback-plan")) {
+			firstPlanRequested = true;
+			const ready: Schema["PlaybackReady"] = await (
+				await respond(request)
+			).json();
+			await pendingPlan.promise;
+			return Response.json({
+				status: "preparing",
+				job_id: "job-1",
+				profile: "transcode_h264_aac",
+				stage: "transcoding",
+				progress: 0.5,
+				audio_streams: ready.audio_streams,
+				selected_audio_stream: ready.selected_audio_stream,
+				binding_revision: ready.binding_revision,
+			} satisfies Schema["PlaybackPreparing"]);
+		}
+		if (pendingPlan && path.endsWith("/playback-jobs/job-1")) {
+			const job: Schema["PlaybackJobResponse"] = await (
+				await respond(request)
+			).json();
+			return Response.json({ ...job, status: "ready" });
+		}
+		if (gated && path === "/api/videos/video-1/player") {
+			const data: Schema["VideoPlayerResponse"] = await (
+				await respond(request)
+			).json();
+			data.primary_cues.push(longCue);
+			if (refreshedPlayer) {
+				data.title = "刷新后的标题";
+				data.secondary_cues = data.secondary_cues.map((cue) => ({
+					...cue,
+					text: "迟到的副字幕",
+				}));
+			}
+			return Response.json(data);
+		}
+		if (path === "/api/settings/segment-context") {
+			await defaults.promise;
+			return Response.json({
+				enabled: true,
+				before_sentences: 1,
+				after_sentences: 2,
+				before_characters: 11,
+				after_characters: 32,
+				revision: 1,
+			});
+		}
+		if (path.endsWith("/material-provenance/matches")) {
+			matches++;
+			const ref = await request.json();
+			return Response.json({
+				segments:
+					segment &&
+					JSON.stringify(ref) === JSON.stringify(segment.material_provenance)
+						? [segment]
+						: [],
+				truncated: false,
+			});
+		}
+		if (path === "/api/sources/src-1/segments" && request.method === "POST") {
+			const raw = await request.text();
+			requests.push(raw);
+			const body: Schema["SegmentCreate"] = JSON.parse(raw);
+			const ref = body.material_provenance;
+			check(
+				body.request_id && ref?.kind === "timed_text_v1",
+				"Video creation has an idempotency key and timed text reference",
+			);
+			let saved = receipts.get(body.request_id);
+			if (!saved) {
+				saved = {
+					...materialSegment,
+					id: "saved",
+					source_id: "src-1",
+					text: ref.ranges.map((range) => range.exact).join("\n"),
+					translation: body.translation ?? "",
+					context_before: body.context_before ?? "",
+					context_after: body.context_after ?? "",
+					material_provenance: ref,
+				};
+				receipts.set(body.request_id, saved);
+			}
+			segment = saved;
+			await saving.promise;
+			if (gated && requests.length === 1)
+				return new Response(null, { status: 504 });
+			return Response.json(saved);
+		}
+		if (path.endsWith("/material-provenance/select")) {
+			selected++;
+			selectedReferences.push(await request.json());
+			return selectFails
+				? Response.json(
+						{ detail: { message: "原候选片段已失效" } },
+						{ status: 409 },
+					)
+				: Response.json(segment);
+		}
+		if (path === "/api/segments/saved") return Response.json(segment);
+		if (path === "/api/sources/src-1")
+			return Response.json({
+				id: "src-1",
+				title: "动画合集",
+				segment_count: 1,
+			});
+		if (
+			path === "/api/segments/saved/analyses" ||
+			path === "/api/segments/saved/translation-results"
+		)
+			return Response.json([]);
+		if (path === "/api/segments/saved/material-provenance")
+			return Response.json({
+				kind: "timed_text_v1",
+				segment_id: "saved",
+				material_provenance: segment?.material_provenance,
+				status: "material_deleted",
+			});
+		if (path === "/api/settings") return Response.json(settings);
+		return respond(request);
+	});
+	const dispose = await mount();
+	try {
+		const surface = gated
+			? ".video-subtitle-document"
+			: scene === "sidebar"
+				? ".video-subtitle-below"
+				: ".video-subtitle-overlay";
+		await until(
+			() =>
+				!!container.querySelector(`${surface} [data-video-cue-text="cue-2"]`),
+			"Ready subtitle target",
+		);
+		const video = container.querySelector<HTMLVideoElement>("video");
+		if (fullscreen) {
+			const rect = button("全屏 (F)").getBoundingClientRect();
+			const point = {
+				x: rect.left + rect.width / 2,
+				y: rect.top + rect.height / 2,
+			};
+			await pointer([
+				mouse("mousePressed", point, true),
+				mouse("mouseReleased", point, false),
+			]);
+			await until(
+				() => !!container.querySelector(".video-stage-column[data-fullscreen]"),
+				"Enter player fullscreen",
+			);
+			check(
+				Boolean(document.fullscreenElement) === (scene === "native"),
+				"Correct fullscreen mechanism",
+			);
+		}
+		const original = cue(surface, 2);
+		if (gated) {
+			const range = document.createRange();
+			range.selectNodeContents(element('[data-video-cue-text="long"]'));
+			const native = document.getSelection();
+			check(native, "Native selection is available");
+			native.removeAllRanges();
+			native.addRange(range);
+			await until(
+				() => !!container.querySelector(".video-selection-toolbar"),
+				"513 codepoints can still be saved",
+			);
+			check(
+				!container.querySelector(
+					'.video-selection-toolbar [aria-label="查选中文字"]',
+				),
+				"Overlong lookup is not offered",
+			);
+			button("保存为学习片段").click();
+			await until(
+				() =>
+					container.querySelector(".study-target")?.textContent === longText,
+				"Long draft is uncut",
+			);
+			button("取消").click();
+			await until(
+				() => !panel(),
+				"Clean long draft closes without confirmation",
+			);
+		}
+		const first = gated ? cue(surface, 1) : original;
+		const last = gated ? cue(surface, 3) : original;
+		const expected = gated
+			? "1文の台詞です\n日本語の勉強を始めましょう\n今日"
+			: "本語";
+		if (scene === "native" && video) {
+			video.muted = true;
+			await video.play();
+		}
+		await drag(
+			first,
+			1,
+			last,
+			gated ? 2 : 3,
+			scene === "native" && video
+				? async () => {
+						await until(
+							() => video.currentTime >= 3.1,
+							"Cross cue boundary while pointer held",
+						);
+						check(
+							original.isConnected && cue(surface, 2) === original,
+							"Held selection keeps original cue DOM",
+						);
+					}
+				: undefined,
+		);
+		check(
+			element(".study-target").textContent === expected,
+			`Exact preview: ${element(".study-target").textContent}`,
+		);
+		check(
+			translation().value ===
+				(gated
+					? "第1句参考译文\n第2句参考译文\n第3句参考译文"
+					: "第2句参考译文"),
+			"Ordered secondary translation (even when hidden)",
+		);
+		check(!video || video.paused, "Opening the draft pauses playback");
+		if (pendingPlan) {
+			await until(
+				() => firstPlanRequested,
+				"Playback plan pending during selection",
+			);
+			pendingPlan.release();
+			await until(
+				() => (container.querySelector("video")?.readyState ?? 0) >= 2,
+				"Late preparation produces playable media",
+			);
+			check(
+				element<HTMLVideoElement>("video").paused,
+				"Late preparation cannot restart playback",
+			);
+		}
+		const fits = (node: Element) => {
+			const rect = node.getBoundingClientRect();
+			return (
+				rect.left >= 0 &&
+				rect.top >= 0 &&
+				rect.right <= innerWidth + 1 &&
+				rect.bottom <= innerHeight + 1
+			);
+		};
+		check(fits(element(".study-segment-panel")), "Draft fits viewport");
+		if (fullscreen && video) {
+			const stage = element(".video-stage-column[data-fullscreen]");
+			check(
+				stage.contains(panel()) &&
+					getComputedStyle(element(".study-segment-panel")).colorScheme ===
+						"dark",
+				"Draft in visible dark fullscreen host",
+			);
+			const pausedAt = video.currentTime;
+			for (const target of [
+				element<HTMLElement>(".study-segment-panel h2"),
+				button("收起"),
+			]) {
+				target.focus();
+				for (const [key, code] of [
+					[" ", "Space"],
+					["r", "KeyR"],
+					["l", "KeyL"],
+					["f", "KeyF"],
+				])
+					target.dispatchEvent(
+						new KeyboardEvent("keydown", {
+							key,
+							code,
+							bubbles: true,
+							cancelable: true,
+						}),
+					);
+			}
+			check(
+				video.paused &&
+					video.currentTime === pausedAt &&
+					button("单句循环 (L)").getAttribute("aria-pressed") === "false" &&
+					stage.hasAttribute("data-fullscreen"),
+				"Draft keys do not reach playback",
+			);
+			inputValue(translation(), "参考");
+			button("取消").click();
+			await until(
+				() => !!stage.querySelector("dialog[open]"),
+				"Fullscreen discard dialog",
+			);
+			check(fits(element("dialog[open]")), "Confirmation fits viewport");
+			await key("Escape");
+			await until(
+				() => !stage.querySelector("dialog[open]"),
+				"Escape dismisses just confirmation",
+			);
+			check(
+				stage.hasAttribute("data-fullscreen") &&
+					!panel()?.classList.contains("collapsed") &&
+					video.paused,
+				"Fullscreen and draft survive Escape",
+			);
+			element<HTMLElement>(".study-segment-panel h2").focus();
+			await key("Escape");
+			await until(
+				() => !!panel()?.classList.contains("collapsed"),
+				"Second Escape collapses the draft",
+			);
+			check(
+				stage.hasAttribute("data-fullscreen"),
+				"Collapsing draft leaves fullscreen intact",
+			);
+			await key("Escape");
+			await until(
+				() => !stage.hasAttribute("data-fullscreen"),
+				"Third Escape exits fullscreen",
+			);
+			button("展开草稿").click();
+			await until(
+				() => !panel()?.classList.contains("collapsed"),
+				"Same draft reopens outside fullscreen",
+			);
+			check(
+				translation().value === "参考" && video.paused,
+				"Leaving fullscreen retains the paused draft",
+			);
+		}
+		if (gated) {
+			inputValue(translation(), "");
+			inputValue(contextBefore(), "前");
+			inputValue(contextBefore(), "");
+			refreshedPlayer = true;
+			window.dispatchEvent(new Event("offline"));
+			window.dispatchEvent(new Event("online"));
+			await until(
+				() =>
+					!!container
+						.querySelector(".video-topbar")
+						?.textContent?.includes("刷新后的标题"),
+				"A refreshed player supplies late secondary text",
+			);
+			defaults.release();
+			await until(
+				() =>
+					!!container.querySelectorAll<HTMLTextAreaElement>(
+						".study-context-side textarea",
+					)[1]?.value,
+				"Late context defaults applied to untouched side",
+			);
+			check(
+				!translation().value && !contextBefore().value,
+				"Cleared fields survive late settings",
+			);
+			button("收起").click();
+			await until(
+				() => !!panel()?.classList.contains("collapsed"),
+				"Retain collapsed draft",
+			);
+			await drag(cue(surface, 4), 0, cue(surface, 4), 2);
+			await until(
+				() => !!panel()?.textContent?.includes("已保留原选区"),
+				"Reselection reopens rather than replacing a dirty draft",
+			);
+			check(
+				element(".study-target").textContent === expected &&
+					!translation().value,
+				"Original draft remains bound",
+			);
+			element<HTMLAnchorElement>('.video-topbar a[aria-label="首页"]').click();
+			await until(
+				() => !!container.querySelector("dialog[open]"),
+				"Route exit guarded",
+			);
+			button("继续编辑").click();
+		}
+		button("保存片段").click();
+		if (gated) {
+			await until(
+				() => requests.length === 1 && translation().disabled,
+				"Request in flight",
+			);
+			element<HTMLAnchorElement>('.video-topbar a[aria-label="首页"]').click();
+			await until(
+				() => !!container.querySelector("dialog[open]"),
+				"Pending request blocks leave",
+			);
+			check(
+				element<HTMLButtonElement>("dialog[open] button:last-child").disabled,
+				"Cannot abandon in flight",
+			);
+			button("继续编辑").click();
+			saving.release();
+			await until(
+				() => !!panel()?.textContent?.includes("重试保存"),
+				"Uncertain save freezes request",
+			);
+			button("取消").click();
+			await until(
+				() => !!container.querySelector("dialog[open]"),
+				"Uncertain save requires confirmation",
+			);
+			button("继续编辑").click();
+			button("重试保存").click();
+		}
+		await until(
+			() => !!container.querySelector(".video-study-feedback a"),
+			"Saved feedback remains on video",
+		);
+		check(
+			!gated ||
+				(requests.length === 2 &&
+					requests[0] === requests[1] &&
+					receipts.size === 1),
+			"Byte-identical idempotent retry",
+		);
+		function verify(
+			body: Schema["SegmentCreate"],
+			first: number,
+			last: number,
+			start: number,
+			end: number,
+		) {
+			const ref = body.material_provenance;
+			check(
+				!("translation_result_id" in body) &&
+					ref?.kind === "timed_text_v1" &&
+					ref.material_id === "video-1" &&
+					ref.version_id === "ver-1" &&
+					ref.ranges.length === last - first + 1,
+				"Timed provenance without AI adoption",
+			);
+			for (const [index, range] of ref.ranges.entries()) {
+				const expectedCue = primary[first - 1 + index];
+				check(expectedCue, "Fixture cue exists");
+				const left = index === 0 ? start : 0,
+					right =
+						index === last - first ? end : Array.from(expectedCue.text).length;
+				check(
+					range.cue_id === expectedCue.cue_id &&
+						range.text_sha256 === expectedCue.text_sha256 &&
+						range.start === left &&
+						range.end === right &&
+						range.exact ===
+							Array.from(expectedCue.text).slice(left, right).join(""),
+					`Incorrect request range: ${JSON.stringify(range)}`,
+				);
+			}
+		}
+		const body: Schema["SegmentCreate"] = JSON.parse(requests[0] ?? "null");
+		verify(body, gated ? 1 : 2, gated ? 3 : 2, 1, gated ? 2 : 3);
+		if (gated)
+			check(
+				!body.translation && !body.context_before && body.context_after,
+				"Edited request fields are independent",
+			);
+		if (scene === "sidebar") {
+			const sidebar = ".video-sidebar-list";
+			const start = cue(sidebar, 1),
+				end = cue(sidebar, 3);
+			const snapshot = () =>
+				readVideoSelection(container, primary, "video-1", "ver-1");
+			const native = document.getSelection();
+			check(
+				native && start.firstChild && end.firstChild,
+				"Native DOM endpoints",
+			);
+			for (const invalid of [
+				element(".video-cue-secondary p"),
+				element(".video-cue-time-text"),
+				cue(surface, 2),
+			]) {
+				check(invalid.firstChild, "Invalid endpoint exists");
+				native.setBaseAndExtent(start.firstChild, 0, invalid.firstChild, 1);
+				check(
+					snapshot() === null,
+					"Reject non-primary and cross-surface endpoints",
+				);
+				native.setBaseAndExtent(invalid.firstChild, 1, start.firstChild, 0);
+				check(snapshot() === null, "Reject invalid reverse endpoints too");
+			}
+			native.setBaseAndExtent(start, 0, end, 0);
+			check(
+				snapshot()?.reference.ranges.length === 2,
+				"Element boundary at next cue start excludes empty tail",
+			);
+			check(
+				readVideoSelection(
+					container,
+					primary.filter((cue) => cue.cue_id !== "cue-2"),
+					"video-1",
+					"ver-1",
+				) === null,
+				"DOM order must represent every consecutive immutable cue",
+			);
+			native.removeAllRanges();
+			await drag(start, 1, end, 2);
+			button("保存片段").click();
+			await until(
+				() => requests.length === 2 && !panel(),
+				"Save forward sidebar drag",
+			);
+			verify(JSON.parse(requests[1] ?? ""), 1, 3, 1, 2);
+			await drag(end, 2, start, 1);
+			await until(
+				() => !!panel()?.querySelector(".study-matches button"),
+				"Reverse drag finds identical existing target",
+			);
+			element<HTMLButtonElement>(".study-matches button").click();
+			await until(
+				() => !!panel()?.textContent?.includes("原候选片段已失效"),
+				"Failed candidate reported",
+			);
+			check(
+				requests.length === 2 && selected === 1,
+				"A failed candidate cannot fall back to create",
+			);
+			inputValue(translation(), "不要覆盖已有译文");
+			selectFails = false;
+			element<HTMLButtonElement>(".study-matches button").click();
+			await until(
+				() => !!container.querySelector("dialog[open]"),
+				"Confirm dropping edits before reuse",
+			);
+			button("选用片段").click();
+			await until(
+				() =>
+					!!container
+						.querySelector(".video-study-feedback")
+						?.textContent?.includes("已选用已有片段"),
+				"Explicit open after selecting existing",
+			);
+			check(
+				JSON.stringify(selectedReferences.at(-1)) ===
+					JSON.stringify(JSON.parse(requests[1] ?? "").material_provenance) &&
+					matches >= 3 &&
+					requests.length === 2,
+				"Both drag directions select same provenance without write",
+			);
+		}
+		if (scene === "sidebar" || gated) {
+			element<HTMLAnchorElement>(".video-study-feedback a").click();
+			await until(
+				() =>
+					!!container.querySelector(
+						'.segment-tools a[href="/materials/video-1?segment=saved"]',
+					),
+				"Segment opens with explicit video return",
+			);
+			element<HTMLAnchorElement>(
+				'.segment-tools a[href="/materials/video-1?segment=saved"]',
+			).click();
+			await until(
+				() => !!container.querySelector(".video-topbar")?.checkVisibility(),
+				"Hidden video does not block segment navigation",
+			);
+		}
+		return `Video study: ${scene}, precise request and protected draft`;
+	} finally {
+		pendingPlan?.release();
+		defaults.release();
+		saving.release();
+		dispose();
+	}
+}

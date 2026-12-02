@@ -91,7 +91,11 @@ export function SubtitleOnlyWorkspace({
 				<InlineError error={bindingError} />
 			</div>
 
-			<main className="video-subtitle-document" aria-label="纯字幕阅读文档">
+			<main
+				className="video-subtitle-document"
+				data-video-surface="list"
+				aria-label="纯字幕阅读文档"
+			>
 				{primaryCues.length === 0 ? (
 					<p className="video-sidebar-empty">暂无字幕内容</p>
 				) : (

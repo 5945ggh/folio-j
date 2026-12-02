@@ -4,7 +4,7 @@ import { projectPart } from "../src/materials/dom";
 import { DEFAULT_BOOK_UI, READER_UI_KEY } from "../src/materials/preferences";
 import { applyFramePresentation } from "../src/materials/presentation";
 import { partDocument } from "../src/materials/reader-frames";
-import type { StudyTarget } from "../src/materials/study-api";
+import type { EpubStudyTarget } from "../src/materials/study-api";
 import { startAppTheme } from "../src/theme/browser";
 import { background, color, computed, luminance, over } from "./color-contrast";
 import type { BrowserHarness } from "./harness";
@@ -68,7 +68,7 @@ const reference: Schema["MaterialProvenance"] = {
 		},
 	],
 };
-const target: StudyTarget = { reference, chapter };
+const target: EpubStudyTarget = { reference, chapter };
 const segment: Schema["SegmentResponse"] = {
 	id: "saved",
 	source_id: "source",

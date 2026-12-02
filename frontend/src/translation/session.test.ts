@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StudyTarget } from "../materials/study-api.ts";
+import type { EpubStudyTarget } from "../materials/study-api.ts";
 import type {
 	TranslationInput,
 	TranslationResult,
@@ -23,7 +23,7 @@ function deferred<T>() {
 	});
 	return { promise, resolve, reject };
 }
-function target(spine = 0): StudyTarget {
+function target(spine = 0): EpubStudyTarget {
 	return {
 		reference: {
 			kind: "epub_ranges_v1",
