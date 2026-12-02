@@ -59,6 +59,7 @@ export function SourceOverview({
 			!books.isPending &&
 			!videos.isPending,
 		`source-overview-${source.id}`,
+		"source-content",
 	);
 	const returnTo = {
 		to: `${location.pathname}${location.search}`,

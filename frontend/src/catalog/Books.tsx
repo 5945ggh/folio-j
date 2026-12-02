@@ -168,7 +168,7 @@ export function BookCatalog({
 				) ?? container
 			)?.focus();
 	});
-	const scroll = useCatalogScroll(books.isSuccess, "books");
+	useCatalogScroll(books.isSuccess, "books", "window");
 	const lastPage = books.data
 		? lastCatalogPage(books.data.total, books.data.page_size)
 		: null;
@@ -232,7 +232,6 @@ export function BookCatalog({
 							`${size}px`,
 					} as CSSProperties
 				}
-				ref={scroll}
 				className="catalog-body"
 			>
 				{(imports.length > 0 || renderedBooks.length > 0) && (

@@ -19,11 +19,9 @@ import type {
 	PlaybackJobResponse,
 	PlaybackPlanResponse,
 	TimedTextCue,
-	VideoDisplayPreferences,
 } from "./api";
 import type { BelowSubtitleFont, SubtitlePlacement } from "./preferences";
 import { SubtitleSurface } from "./SubtitleSurface";
-import type { LoopWindow } from "./timeline";
 import { VideoControls } from "./VideoControls";
 import type { VideoLookupHandler } from "./VideoLookupText";
 
@@ -479,7 +477,3 @@ export function VideoStage({
 		</div>
 	);
 }
-export type VideoStageControlsSubset = {
-	displayPrefs: VideoDisplayPreferences;
-	loopWindow: LoopWindow | null;
-};

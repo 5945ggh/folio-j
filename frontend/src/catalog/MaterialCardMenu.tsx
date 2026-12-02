@@ -9,9 +9,10 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { RequestError } from "../content";
+import { setUsage } from "../materials/api";
 import { InlineError } from "../Shared";
 import { useHoverMenu } from "../use-hover-menu";
-import { type Book, catalogKeys, updateUsage } from "./api";
+import { type Book, catalogKeys } from "./api";
 import {
 	type BookMenuPage,
 	bookMenuPageForKey,
@@ -134,7 +135,7 @@ export function MaterialCardMenu({
 	}, [menuOpen, positionMenu]);
 	const usage = useMutation({
 		mutationFn: (status: Book["status"]) =>
-			updateUsage(book.id, status, book.usage_revision),
+			setUsage(book.id, status, book.usage_revision),
 		onSuccess: () => {
 			void client.invalidateQueries({ queryKey: catalogKeys.all });
 		},

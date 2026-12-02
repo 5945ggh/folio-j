@@ -29,10 +29,6 @@ export type PlaybackPlanResponse =
 	| PlaybackSubtitleOnly;
 export type PlaybackJobResponse = components["schemas"]["PlaybackJobResponse"];
 export type PlaybackAudioStream = components["schemas"]["PlaybackAudioStream"];
-export type MaterialReadingsResponse =
-	components["schemas"]["MaterialReadingsResponse"];
-export type MaterialResourceReadings =
-	components["schemas"]["MaterialResourceReadings"];
 export type MaterialReadingToken =
 	components["schemas"]["MaterialReadingToken"];
 export type DictionaryTokenHint = components["schemas"]["DictionaryTokenHint"];
@@ -41,8 +37,6 @@ export const videoKeys = {
 	player: (id: string) => ["videos", id, "player"] as const,
 	readings: (id: string, versionId: string, generationId: string | null) =>
 		["videos", id, "readings", versionId, generationId] as const,
-	playbackJob: (id: string, jobId: string) =>
-		["videos", id, "playback-job", jobId] as const,
 };
 
 export async function getVideoPlayer(id: string, signal?: AbortSignal) {

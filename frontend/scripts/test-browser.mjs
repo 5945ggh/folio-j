@@ -10,6 +10,7 @@ import {
 	browserScreenshotName,
 	selectBrowserScenarios,
 } from "./browser-test-plan.mjs";
+import { connectCdpPipe } from "./cdp-pipe.mjs";
 import { findChromium } from "./chromium.mjs";
 import { historicalReaderBaseline } from "./reader-baseline.mjs";
 
@@ -372,168 +373,117 @@ export default function ObservedMarkdown(props) {
 			],
 			{ stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] },
 		);
-		let serial = 0;
-		let incoming = "";
-		let stderr = "";
-		let lastMethod = "launch";
 		let lastPageState;
-		let stoppedError;
 		const exceptions = new Map();
-		const pending = new Map();
-		const rejectPending = (error) => {
-			stoppedError = error;
-			for (const waiter of pending.values()) waiter.reject(error);
-			pending.clear();
-		};
-		const closed = new Promise((resolve) => browser.once("close", resolve));
-		browser.stderr.on("data", (chunk) => {
-			stderr = (stderr + chunk.toString()).slice(-4000);
-		});
-		const command = (method, params = {}, sessionId) =>
-			new Promise((resolve, reject) => {
-				if (stoppedError) return reject(stoppedError);
-				lastMethod = method;
-				const id = ++serial;
-				pending.set(id, { resolve, reject });
-				browser.stdio[3].write(
-					`${JSON.stringify({ id, method, params, sessionId })}\0`,
-				);
-			});
-		browser.stdio[4].on("data", (chunk) => {
-			incoming += chunk.toString();
-			let boundary = incoming.indexOf("\0");
-			while (boundary !== -1) {
-				const message = JSON.parse(incoming.slice(0, boundary));
-				incoming = incoming.slice(boundary + 1);
-				if (message.method === "Runtime.exceptionThrown") {
-					const details = message.params.exceptionDetails;
-					exceptions.set(details.exceptionId, details);
-				} else if (message.method === "Runtime.exceptionRevoked") {
-					exceptions.delete(message.params.exceptionId);
-				}
-				if (
-					message.method === "Runtime.bindingCalled" &&
-					message.params.name === "__dispatchBrowserPointer"
-				) {
-					const { id, events } = JSON.parse(message.params.payload);
-					void (async () => {
-						for (const event of events) {
-							await command(
-								"Input.dispatchMouseEvent",
-								event,
-								message.sessionId,
-							);
-							await command(
-								"Runtime.evaluate",
-								{
-									expression:
-										"new Promise(resolve => requestAnimationFrame(() => resolve()))",
-									awaitPromise: true,
-								},
-								message.sessionId,
-							);
-						}
-						await command(
-							"Runtime.evaluate",
-							{ expression: `window.__pointerResolvers.get(${id})()` },
-							message.sessionId,
-						);
-					})();
-				}
-				if (
-					message.method === "Runtime.bindingCalled" &&
-					message.params.name === "__dispatchBrowserKey"
-				) {
-					const { id, key, type } = JSON.parse(message.params.payload);
-					void (async () => {
-						for (const eventType of type ? [type] : ["keyDown", "keyUp"])
-							await command(
-								"Input.dispatchKeyEvent",
-								{
-									type: eventType,
-									key,
-									code: key === "Shift" ? "ShiftLeft" : key,
-									windowsVirtualKeyCode: {
-										Escape: 27,
-										Shift: 16,
-										Tab: 9,
-										Enter: 13,
-									}[key],
-									text:
-										key === "Enter" && eventType === "keyDown"
-											? "\r"
-											: undefined,
-									modifiers: key === "Shift" && eventType === "keyDown" ? 8 : 0,
-								},
-								message.sessionId,
-							);
-						await command(
-							"Runtime.evaluate",
-							{ expression: `window.__keyResolvers.get(${id})()` },
-							message.sessionId,
-						);
-					})();
-				}
-				if (
-					message.method === "Runtime.bindingCalled" &&
-					message.params.name === "__dispatchBrowserResize"
-				) {
-					const { id, width, height } = JSON.parse(message.params.payload);
-					void (async () => {
-						await command(
-							"Emulation.setDeviceMetricsOverride",
-							{ width, height, deviceScaleFactor: 1, mobile: false },
-							message.sessionId,
-						);
+		const cdp = connectCdpPipe(browser, (message) => {
+			if (message.method === "Runtime.exceptionThrown") {
+				const details = message.params.exceptionDetails;
+				exceptions.set(details.exceptionId, details);
+			} else if (message.method === "Runtime.exceptionRevoked") {
+				exceptions.delete(message.params.exceptionId);
+			}
+			if (
+				message.method === "Runtime.bindingCalled" &&
+				message.params.name === "__dispatchBrowserPointer"
+			) {
+				const { id, events } = JSON.parse(message.params.payload);
+				return (async () => {
+					for (const event of events) {
+						await command("Input.dispatchMouseEvent", event, message.sessionId);
 						await command(
 							"Runtime.evaluate",
 							{
-								expression: `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))).then(() => window.__resizeResolvers.get(${id})())`,
+								expression:
+									"new Promise(resolve => requestAnimationFrame(() => resolve()))",
 								awaitPromise: true,
 							},
 							message.sessionId,
 						);
-					})();
-				}
-				if (
-					message.method === "Runtime.bindingCalled" &&
-					message.params.name === "__dispatchBrowserTheme"
-				) {
-					const { id, mode } = JSON.parse(message.params.payload);
-					void (async () => {
+					}
+					await command(
+						"Runtime.evaluate",
+						{ expression: `window.__pointerResolvers.get(${id})()` },
+						message.sessionId,
+					);
+				})();
+			}
+			if (
+				message.method === "Runtime.bindingCalled" &&
+				message.params.name === "__dispatchBrowserKey"
+			) {
+				const { id, key, type } = JSON.parse(message.params.payload);
+				return (async () => {
+					for (const eventType of type ? [type] : ["keyDown", "keyUp"])
 						await command(
-							"Emulation.setEmulatedMedia",
-							{ features: [{ name: "prefers-color-scheme", value: mode }] },
+							"Input.dispatchKeyEvent",
+							{
+								type: eventType,
+								key,
+								code: key === "Shift" ? "ShiftLeft" : key,
+								windowsVirtualKeyCode: {
+									Escape: 27,
+									Shift: 16,
+									Tab: 9,
+									Enter: 13,
+								}[key],
+								text:
+									key === "Enter" && eventType === "keyDown" ? "\r" : undefined,
+								modifiers: key === "Shift" && eventType === "keyDown" ? 8 : 0,
+							},
 							message.sessionId,
 						);
-						await command(
-							"Runtime.evaluate",
-							{ expression: `window.__themeResolvers.get(${id})()` },
-							message.sessionId,
-						);
-					})();
-				}
-				const waiter = pending.get(message.id);
-				if (waiter) {
-					pending.delete(message.id);
-					if (message.error)
-						waiter.reject(new Error(JSON.stringify(message.error)));
-					else waiter.resolve(message.result);
-				}
-				boundary = incoming.indexOf("\0");
+					await command(
+						"Runtime.evaluate",
+						{ expression: `window.__keyResolvers.get(${id})()` },
+						message.sessionId,
+					);
+				})();
+			}
+			if (
+				message.method === "Runtime.bindingCalled" &&
+				message.params.name === "__dispatchBrowserResize"
+			) {
+				const { id, width, height } = JSON.parse(message.params.payload);
+				return (async () => {
+					await command(
+						"Emulation.setDeviceMetricsOverride",
+						{ width, height, deviceScaleFactor: 1, mobile: false },
+						message.sessionId,
+					);
+					await command(
+						"Runtime.evaluate",
+						{
+							expression: `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))).then(() => window.__resizeResolvers.get(${id})())`,
+							awaitPromise: true,
+						},
+						message.sessionId,
+					);
+				})();
+			}
+			if (
+				message.method === "Runtime.bindingCalled" &&
+				message.params.name === "__dispatchBrowserTheme"
+			) {
+				const { id, mode } = JSON.parse(message.params.payload);
+				return (async () => {
+					await command(
+						"Emulation.setEmulatedMedia",
+						{ features: [{ name: "prefers-color-scheme", value: mode }] },
+						message.sessionId,
+					);
+					await command(
+						"Runtime.evaluate",
+						{ expression: `window.__themeResolvers.get(${id})()` },
+						message.sessionId,
+					);
+				})();
 			}
 		});
-		browser.on("error", rejectPending);
-		browser.stdio[3].on("error", rejectPending);
-		browser.on("exit", (code, signal) =>
-			rejectPending(
-				new Error(`Chrome exited (${code ?? signal}) in ${scene}: ${stderr}`),
-			),
-		);
+		const { command } = cdp;
 		const timeout = setTimeout(() => {
-			rejectPending(
+			cdp.abort(
 				new Error(
-					`Browser regression timed out in ${scene}; last command ${lastMethod}; page ${JSON.stringify(lastPageState)}; exceptions ${JSON.stringify([...exceptions.values()])}\n${stderr}`,
+					`Browser regression timed out in ${scene}; last command ${cdp.lastMethod}; page ${JSON.stringify(lastPageState)}; exceptions ${JSON.stringify([...exceptions.values()])}\n${cdp.stderr}`,
 				),
 			);
 			browser.kill();
@@ -680,8 +630,7 @@ export default function ObservedMarkdown(props) {
 			completed++;
 		} finally {
 			clearTimeout(timeout);
-			browser.kill();
-			await closed;
+			await cdp.close();
 		}
 	}
 	console.log(`Browser scenarios passed: ${completed}/${scenarios.length}`);

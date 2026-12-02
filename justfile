@@ -54,8 +54,6 @@ lint:
     uv run --project backend pyright --project backend
     pnpm --dir frontend lint
     pnpm --dir frontend typecheck
-    node --check prototypes/epub-reading/app.mjs
-    node --check prototypes/epub-reading/locator.mjs
 
 format:
     uv run --project backend ruff check --config backend/pyproject.toml --fix backend scripts
@@ -90,6 +88,8 @@ migrate:
 
 # 验证保留的实验与样书资产。
 check-assets:
+    node --check prototypes/epub-reading/app.mjs
+    node --check prototypes/epub-reading/locator.mjs
     node --test prototypes/epub-reading/locator.test.mjs
     node references/occurrence_anchor_pilot/reading-experiment/parser-test.mjs
     uv run --project backend python references/occurrence_anchor_pilot/batch-01/validate.py

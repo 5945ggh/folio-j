@@ -6,8 +6,6 @@ import { RequestError, requireData } from "../content";
 export type AnkiBuiltins = components["schemas"]["AnkiBuiltins"];
 export type AnkiExportPreset = components["schemas"]["AnkiExportPreset"];
 export type BuiltinNoteType = components["schemas"]["BuiltinNoteType"];
-export type AnkiBuiltinNoteTypeRef =
-	components["schemas"]["AnkiBuiltinNoteTypeRef"];
 export type AnkiBuiltinNoteTypeTarget =
 	components["schemas"]["AnkiBuiltinNoteTypeTarget"];
 export type AnkiExternalNoteTypeTarget =
@@ -16,23 +14,16 @@ export type AnkiNoteTypeTarget =
 	| AnkiBuiltinNoteTypeTarget
 	| AnkiExternalNoteTypeTarget;
 export type AnkiDeckTarget = components["schemas"]["AnkiDeckTarget"];
-export type AnkiTargetScope = components["schemas"]["AnkiTargetScope"];
 export type AnkiFieldDefinition = components["schemas"]["AnkiFieldDefinition"];
 export type AnkiConfigurationInput =
 	components["schemas"]["AnkiConfigurationInput"];
 export type AnkiConfigurationResponse =
 	components["schemas"]["AnkiConfigurationResponse"];
 export type AnkiConnectionInput = components["schemas"]["AnkiConnectionInput"];
-export type AnkiConnectionResponse =
-	components["schemas"]["AnkiConnectionResponse"];
 export type AnkiCollectionInfo = components["schemas"]["AnkiCollectionInfo"];
 export type AnkiCatalog = components["schemas"]["AnkiCatalog"];
-export type AnkiCatalogItem = components["schemas"]["AnkiCatalogItem"];
-export type AnkiTypeFields = components["schemas"]["AnkiTypeFields"];
 export type AnkiExportInput = components["schemas"]["AnkiExportInput"];
 export type AnkiExportField = components["schemas"]["AnkiExportField"];
-export type AnkiExportAttachment =
-	components["schemas"]["AnkiExportAttachment"];
 export type AnkiExportResponse = components["schemas"]["AnkiExportResponse"];
 export type AnkiReadFailure = components["schemas"]["AnkiReadFailure"];
 export type AnkiFailureCode = NonNullable<AnkiReadFailure["code"]>;

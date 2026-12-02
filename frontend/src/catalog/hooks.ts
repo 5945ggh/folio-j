@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import {
 	type CatalogKind,
@@ -63,18 +63,24 @@ export function useSourceContentLocation(sourceId: string) {
 	}
 	return { ...location, navigate };
 }
-export function useCatalogScroll(ready: boolean, scope = "", internal = false) {
+export function useCatalogScroll(
+	ready: boolean,
+	scope: string,
+	surface: "window" | "source-content" | RefObject<HTMLElement | null>,
+) {
 	const location = useLocation();
-	const element = useRef<HTMLDivElement>(null);
 	const key =
 		scope === "source-directory"
 			? `folio-scroll:${scope}:${sourceListSearch(location.search, "s", "s")}`
 			: `folio-scroll:${scope}:${location.pathname}?${catalogScrollSearch(location.search)}`;
 	useEffect(() => {
 		if (!ready) return;
-		const target = internal
-			? element.current
-			: document.querySelector<HTMLElement>(".source-detail-content");
+		let target: HTMLElement | null = null;
+		if (surface === "source-content") {
+			target = document.querySelector<HTMLElement>(".source-detail-content");
+		} else if (surface !== "window") {
+			target = surface.current;
+		}
 		let position = 0;
 		try {
 			position = Number(sessionStorage.getItem(key)) || 0;
@@ -95,12 +101,11 @@ export function useCatalogScroll(ready: boolean, scope = "", internal = false) {
 				/* Optional restoration. */
 			}
 		};
-		const surface = target ?? window;
-		surface.addEventListener("scroll", save, { passive: true });
+		const scrollContainer = target ?? window;
+		scrollContainer.addEventListener("scroll", save, { passive: true });
 		return () => {
 			cancelAnimationFrame(frame);
-			surface.removeEventListener("scroll", save);
+			scrollContainer.removeEventListener("scroll", save);
 		};
-	}, [ready, key, internal]);
-	return element;
+	}, [ready, key, surface]);
 }

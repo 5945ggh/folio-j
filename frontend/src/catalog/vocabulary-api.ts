@@ -6,8 +6,6 @@ export type Vocabulary = components["schemas"]["MaterialVocabularyResponse"];
 export type VocabularyItem = components["schemas"]["VocabularyItem"];
 export type VocabularyOccurrences =
 	components["schemas"]["MaterialVocabularyOccurrencesResponse"];
-export type VocabularyOccurrence =
-	components["schemas"]["MaterialVocabularyOccurrence"];
 export type VocabularyQuery =
 	paths["/api/materials/{material_id}/vocabulary"]["get"]["parameters"]["query"];
 export type VocabularyOccurrencesQuery =

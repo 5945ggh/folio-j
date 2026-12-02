@@ -6,7 +6,6 @@ import { analysisWriteError } from "./editor";
 
 export type AnalysisItem = components["schemas"]["AnalysisListItem"];
 export type AnalysisDetail = components["schemas"]["AnalysisDetail"];
-export type AnalysisImpact = components["schemas"]["AnalysisDeleteImpact"];
 export type AnalysisRename = components["schemas"]["AnalysisRename"];
 export type ManualAnalysisCreate =
 	components["schemas"]["ManualAnalysisCreate"];

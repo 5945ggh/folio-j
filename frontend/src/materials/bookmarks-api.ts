@@ -4,7 +4,6 @@ import { errorMessage, requireData } from "../content";
 
 export type Bookmark = components["schemas"]["BookmarkResponse"];
 export type BookmarkCreate = components["schemas"]["BookmarkCreate"];
-export type BookmarkCreateResult = Awaited<ReturnType<typeof createBookmark>>;
 export type BookmarkPosition = Bookmark["position"];
 export const bookmarkKeys = {
 	list: (materialId: string, versionId: string) =>

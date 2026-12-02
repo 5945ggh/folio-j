@@ -95,7 +95,6 @@ export async function setUsage(
 	return requireData(data, error, response.status);
 }
 
-export type SearchHit = components["schemas"]["MaterialSearchItem"];
 export type Illustration = components["schemas"]["MaterialIllustrationItem"];
 export async function searchMaterial(
 	id: string,

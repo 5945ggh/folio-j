@@ -4,7 +4,6 @@ import type { components, paths } from "../api/schema";
 import { getSource, queries, requireData, type Source } from "../content";
 import { matchesStatistics } from "./statistics";
 export type Book = components["schemas"]["MaterialCatalogItem"];
-export type Usage = components["schemas"]["MaterialUsageResponse"];
 export type BookQuery = NonNullable<
 	paths["/api/materials"]["get"]["parameters"]["query"]
 >;
@@ -129,20 +128,6 @@ export function prefetchSourceOverview(client: QueryClient, source: Source) {
 	void client.prefetchQuery(overview.segments);
 	void client.prefetchQuery(overview.books);
 	void client.prefetchQuery(overview.videos);
-}
-export async function updateUsage(
-	id: string,
-	status: Usage["status"],
-	revision: number,
-) {
-	const { data, error, response } = await api.PUT(
-		"/api/materials/{material_id}/usage",
-		{
-			params: { path: { material_id: id } },
-			body: { status, expected_revision: revision },
-		},
-	);
-	return requireData(data, error, response.status);
 }
 
 export type BookDetails = components["schemas"]["MaterialDetailsResponse"];

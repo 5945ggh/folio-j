@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { connectCdpPipe } from "./cdp-pipe.mjs";
 import { findChromium } from "./chromium.mjs";
 
 // Compare built applications, alternating builds in fresh browser contexts.
@@ -48,6 +49,7 @@ const fixtures = {
 const unexpected = [];
 const servers = [];
 let browser;
+let cdp;
 try {
 	for (const directory of directories) {
 		const root = path.resolve(directory);
@@ -111,38 +113,11 @@ try {
 		],
 		{ stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
 	);
-	let serial = 0;
-	let incoming = "";
-	const pending = new Map();
-	const command = (method, params = {}, sessionId) =>
-		new Promise((resolve, reject) => {
-			const id = ++serial;
-			pending.set(id, { resolve, reject });
-			browser.stdio[3].write(
-				`${JSON.stringify({ id, method, params, sessionId })}\0`,
-			);
-		});
-	browser.stdio[4].on("data", (chunk) => {
-		incoming += chunk.toString();
-		let boundary = incoming.indexOf("\0");
-		while (boundary !== -1) {
-			const message = JSON.parse(incoming.slice(0, boundary));
-			incoming = incoming.slice(boundary + 1);
-			const waiter = pending.get(message.id);
-			if (waiter) {
-				pending.delete(message.id);
-				if (message.error)
-					waiter.reject(new Error(JSON.stringify(message.error)));
-				else waiter.resolve(message.result);
-			}
-			boundary = incoming.indexOf("\0");
-		}
+	cdp = connectCdpPipe(browser, (message) => {
+		if (message.method === "Runtime.exceptionThrown")
+			throw new Error(JSON.stringify(message.params.exceptionDetails));
 	});
-	const rejectPending = (error) => {
-		for (const waiter of pending.values()) waiter.reject(error);
-	};
-	browser.once("error", rejectPending);
-	browser.once("exit", () => rejectPending(new Error("Chrome exited")));
+	const { command } = cdp;
 	const samples = [];
 	for (let run = 0; run < runs; run++) {
 		for (const { root, origin } of run % 2 ? [...servers].reverse() : servers) {
@@ -150,14 +125,18 @@ try {
 				["/materials", "#library-empty-import"],
 				["/settings?section=learning", "#learning-settings-form input"],
 			]) {
-				const { browserContextId } = await command(
-					"Target.createBrowserContext",
-				);
+				let browserContextId;
+				const destination = new URL(route, origin);
 				const timer = setTimeout(() => {
-					rejectPending(new Error("Loading measurement timed out"));
+					cdp.abort(
+						new Error(
+							`Loading measurement timed out for ${route}; unmocked requests: ${unexpected.join("; ")}`,
+						),
+					);
 					browser.kill();
 				}, 20000);
 				try {
+					({ browserContextId } = await command("Target.createBrowserContext"));
 					const { targetId } = await command("Target.createTarget", {
 						url: "about:blank",
 						browserContextId,
@@ -167,6 +146,7 @@ try {
 						flatten: true,
 					});
 					await command("Page.enable", {}, sessionId);
+					await command("Runtime.enable", {}, sessionId);
 					await command("Page.bringToFront", {}, sessionId);
 					await command("Network.enable", {}, sessionId);
 					await command(
@@ -187,7 +167,19 @@ try {
 					await command(
 						"Page.addScriptToEvaluateOnNewDocument",
 						{
-							source: `new MutationObserver(() => { if (!window.__readyMs && document.querySelector(${JSON.stringify(selector)})) window.__readyMs = performance.now(); }).observe(document, {childList:true,subtree:true});`,
+							source: `new MutationObserver(() => {
+  if (window.__readyMs !== undefined || !document.querySelector(${JSON.stringify(selector)})) return;
+  window.__readyMs = performance.now();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.__loadingMetrics = {
+      readyMs: window.__readyMs,
+      fcpMs: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
+      resources: performance.getEntriesByType('resource')
+        .filter(r => /\\.(js|css)$/.test(new URL(r.name).pathname))
+        .map(r => ({path: new URL(r.name).pathname, bytes: r.encodedBodySize}))
+    };
+  }));
+}).observe(document, {childList:true,subtree:true});`,
 						},
 						sessionId,
 					);
@@ -196,18 +188,33 @@ try {
 						{ url: `${origin}${route}` },
 						sessionId,
 					);
-					const evaluated = await command(
-						"Runtime.evaluate",
-						{
-							expression: `new Promise(resolve => { const timer = setInterval(() => { if (window.__readyMs) { clearInterval(timer); requestAnimationFrame(() => requestAnimationFrame(() => resolve({readyMs: window.__readyMs, fcpMs: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null, resources: performance.getEntriesByType('resource').filter(r => /\\.(js|css)$/.test(new URL(r.name).pathname)).map(r => ({path: new URL(r.name).pathname, bytes: r.encodedBodySize}))}))); } }, 10); })`,
-							awaitPromise: true,
-							returnByValue: true,
-						},
-						sessionId,
-					);
-					if (evaluated.exceptionDetails)
-						throw new Error(JSON.stringify(evaluated.exceptionDetails));
-					const result = evaluated.result.value;
+					// A short probe always follows the current document through navigation.
+					let result;
+					while (!result) {
+						const evaluated = await command(
+							"Runtime.evaluate",
+							{
+								expression:
+									"({href: location.href, metrics: window.__loadingMetrics})",
+								returnByValue: true,
+							},
+							sessionId,
+						);
+						if (evaluated.exceptionDetails)
+							throw new Error(JSON.stringify(evaluated.exceptionDetails));
+						const page = evaluated.result.value;
+						const current = new URL(page.href);
+						if (
+							current.origin === destination.origin &&
+							current.pathname === destination.pathname &&
+							[...destination.searchParams].every(
+								([key, value]) => current.searchParams.get(key) === value,
+							)
+						)
+							result = page.metrics;
+						if (!result)
+							await new Promise((resolve) => setTimeout(resolve, 10));
+					}
 					let jsBytes = 0;
 					let cssBytes = 0;
 					let gzipJsBytes = 0;
@@ -229,8 +236,14 @@ try {
 						gzipJsBytes,
 					});
 				} finally {
-					clearTimeout(timer);
-					await command("Target.disposeBrowserContext", { browserContextId });
+					try {
+						if (browserContextId)
+							await command("Target.disposeBrowserContext", {
+								browserContextId,
+							});
+					} finally {
+						clearTimeout(timer);
+					}
 				}
 			}
 		}
@@ -248,10 +261,7 @@ try {
 		),
 	);
 } finally {
-	if (browser && browser.exitCode === null) {
-		browser.kill();
-		await new Promise((resolve) => browser.once("close", resolve));
-	}
+	await cdp?.close();
 	await Promise.all(
 		servers.map(
 			({ server }) => new Promise((resolve) => server.close(resolve)),

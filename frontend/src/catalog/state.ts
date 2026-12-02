@@ -145,7 +145,7 @@ export function analysisDestination(item: {
 	return `/segments/${encodeURIComponent(item.segment_id)}?${params}`;
 }
 export type SourceView = "overview" | "materials" | "segments" | "analyses";
-export function sourceView(search: string, _legacyPreference = ""): SourceView {
+export function sourceView(search: string): SourceView {
 	const params = new URLSearchParams(search);
 	const view = params.get("view");
 	if (

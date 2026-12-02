@@ -40,8 +40,8 @@ test("目录参数验证、偏好默认及分区独立", () => {
 		"来源",
 	);
 	assert.equal(readCatalogState("?page=2.5", "books").page, 1);
-	assert.equal(sourceView("?view=bad", "analyses"), "overview");
-	assert.equal(sourceView("", "analyses"), "overview");
+	assert.equal(sourceView("?view=bad"), "overview");
+	assert.equal(sourceView(""), "overview");
 });
 test("筛选重置当前分页并保留来源背景及另一区域条件", () => {
 	const search = updateCatalogSearch(
@@ -105,7 +105,7 @@ test("Source 列表搜索与详情视图过滤在对象切换时隔离", () => {
 test("S2 默认概览不覆盖明确视图和旧书籍窗口", () => {
 	assert.equal(sourceView("?expanded=book&q=x"), "materials");
 	for (const view of ["overview", "materials", "segments", "analyses"])
-		assert.equal(sourceView(`?view=${view}&q=x`, "materials"), view);
+		assert.equal(sourceView(`?view=${view}&q=x`), view);
 	assert.equal(
 		sourceOverviewDestination("s", "?view=analyses&q=正文&sq=来源&spage=2"),
 		"/sources/s?sq=%E6%9D%A5%E6%BA%90&spage=2&view=overview",

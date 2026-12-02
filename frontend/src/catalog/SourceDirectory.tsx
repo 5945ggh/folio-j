@@ -56,7 +56,8 @@ export function SourceDirectory({
 		queryKey: catalogKeys.sources(query),
 		queryFn: () => catalogSources(query),
 	});
-	const scroll = useCatalogScroll(sources.isSuccess, "source-directory", true);
+	const scroll = useRef<HTMLDivElement>(null);
+	useCatalogScroll(sources.isSuccess, "source-directory", scroll);
 	const last = sources.data
 		? lastCatalogPage(sources.data.total, sources.data.page_size)
 		: null;

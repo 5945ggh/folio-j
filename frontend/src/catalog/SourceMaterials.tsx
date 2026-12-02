@@ -164,7 +164,7 @@ export function SourceMaterials({
 		!videos.isPending &&
 		!bookOutOfRange &&
 		!videoOutOfRange;
-	useCatalogScroll(ready, `source-materials-${source.id}`);
+	useCatalogScroll(ready, `source-materials-${source.id}`, "source-content");
 
 	const setPages = useCallback(
 		(book: number, video: number, focus?: Book["type"]) => {

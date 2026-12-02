@@ -1,16 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api/client";
-import { errorMessage, RequestError } from "../content";
+import { RequestError } from "../content";
 import { ManualPath } from "../local-fs/ManualPath";
 import { useNativePicker } from "../local-fs/native-picker";
+import { setUsage } from "../materials/api";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
-import {
-	type BookDetails,
-	bookDetailsKey,
-	catalogKeys,
-	updateUsage,
-} from "./api";
+import { setVideoBinding } from "../video/api";
+import { type BookDetails, bookDetailsKey, catalogKeys } from "./api";
 import { watchingLabels } from "./Controls";
 import { videoExtensions, videoTime } from "./video-files";
 import "./video.css";
@@ -25,20 +21,15 @@ export function VideoDetailFields({ book }: { book: BookDetails }) {
 	}
 	const usage = useMutation({
 		mutationFn: (status: BookDetails["status"]) =>
-			updateUsage(book.id, status, book.usage_revision),
+			setUsage(book.id, status, book.usage_revision),
 		onSuccess: refresh,
 		onError: (error) => {
 			if (error instanceof RequestError && error.status === 409) void refresh();
 		},
 	});
 	const binding = useMutation({
-		mutationFn: async (media_path: string | null) => {
-			const { error, response } = await api.PUT(
-				"/api/videos/{material_id}/binding",
-				{ params: { path: { material_id: book.id } }, body: { media_path } },
-			);
-			if (!response.ok) throw errorMessage(error, response.status);
-		},
+		mutationFn: (mediaPath: string | null) =>
+			setVideoBinding(book.id, mediaPath),
 		onSuccess: refresh,
 	});
 	const current = book.binding;

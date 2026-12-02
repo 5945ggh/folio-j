@@ -59,6 +59,7 @@ function SourceSegments({
 	useCatalogScroll(
 		segments.isSuccess && !segments.isPlaceholderData,
 		"segments",
+		"source-content",
 	);
 	const last =
 		segments.data && !segments.isPlaceholderData
@@ -240,6 +241,7 @@ function SourceAnalyses({
 	useCatalogScroll(
 		analyses.isSuccess && !analyses.isPlaceholderData,
 		"analyses",
+		"source-content",
 	);
 	const last =
 		analyses.data && !analyses.isPlaceholderData
