@@ -29,15 +29,10 @@ import { useViewActivity } from "../navigation/view-activity";
 import { InlineError } from "../Shared";
 import { SettingsLink } from "../settings/SettingsNavigation";
 import {
-	cancelPlaybackJob,
-	createPlaybackPlan,
-	getPlaybackJob,
 	getVideoPlayer,
 	getVideoPlayerForResync,
 	getVideoReadings,
 	type MaterialReadingToken,
-	type PlaybackJobResponse,
-	type PlaybackPlanResponse,
 	saveVideoPlaybackPosition,
 	setVideoBinding,
 	type TimedTextCue,
@@ -48,7 +43,6 @@ import {
 	videoKeys,
 } from "./api";
 import { BindingPreferencesQueue } from "./binding-preferences-queue";
-import { detectBrowserCapabilities } from "./browser-capabilities";
 import { VideoPositionQueue } from "./position-queue";
 import {
 	clampSidebarWidth,
@@ -75,6 +69,7 @@ import {
 	shouldWrapLoop,
 	tokenHintsForCuePassage,
 } from "./timeline";
+import { usePlaybackPreparation } from "./usePlaybackPreparation";
 import {
 	readVideoSelection,
 	type VideoSelection,
@@ -119,7 +114,6 @@ export function VideoPlayerSession({
 	const activeRef = useRef(host.active);
 	activeRef.current = host.active;
 	const mountedRef = useRef(false);
-	const sessionEpochRef = useRef(0);
 	useLayoutEffect(() => {
 		mountedRef.current = true;
 		return () => {
@@ -404,18 +398,7 @@ export function VideoPlayerSession({
 		}
 	}, [player?.binding]);
 
-	// 4. Playback plan + job polling
-	const [plan, setPlan] = useState<PlaybackPlanResponse | null>(null);
-	const [planPending, setPlanPending] = useState(false);
-	const [planError, setPlanError] = useState<Error | null>(null);
-	const [preparingJob, setPreparingJob] = useState<PlaybackJobResponse | null>(
-		null,
-	);
-	const planTicketRef = useRef(0);
-	const planAbortRef = useRef<AbortController | null>(null);
-	const pollAbortRef = useRef<AbortController | null>(null);
-	const forceTranscodeRef = useRef(false);
-
+	// 4. Prepare streams and pause before replacing the current video.
 	const capturePosition = useCallback(() => {
 		const video = videoRef.current;
 		if (
@@ -431,195 +414,44 @@ export function VideoPlayerSession({
 		positionQueueRef.current?.schedule({ position_ms: ms }, true);
 	}, []);
 
-	const invalidatePlayback = useCallback(() => {
-		++planTicketRef.current;
-		planAbortRef.current?.abort();
-		pollAbortRef.current?.abort();
-		pendingResumePlay.current = false;
+	const isViewActive = useCallback(
+		() => activeRef.current && mountedRef.current,
+		[],
+	);
+	const flushBindingPreferences = useCallback(
+		() => bindingQueueRef.current?.flush(),
+		[],
+	);
+	const pauseForReplacement = useCallback(() => {
 		capturePosition();
 		videoRef.current?.pause();
 	}, [capturePosition]);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: Each activity/activation change revokes async work from the previous visible session.
-	useLayoutEffect(() => {
-		return () => {
-			++sessionEpochRef.current;
-			invalidatePlayback();
-		};
-	}, [host.active, host.activation, invalidatePlayback]);
-
-	const runPlaybackPlan = useCallback(
-		async (
-			forceTranscode = false,
-			resumePlayback = false,
-			autoplayPrepared = true,
-		) => {
-			if (!activeRef.current || !mountedRef.current) return;
-			invalidatePlayback();
-			const ticket = planTicketRef.current;
-			const epoch = sessionEpochRef.current;
-			const controller = new AbortController();
-			planAbortRef.current = controller;
-			forceTranscodeRef.current = forceTranscode;
-			pendingResumePlay.current = resumePlayback;
-			mediaRestoredForStream.current = null;
-			setMediaDurationMs(null);
-			setPlaying(false);
-			setPlan(null);
-			setPreparingJob(null);
-			setPlanPending(true);
-			setPlanError(null);
-			setMediaError(null);
-			const current = () =>
-				mountedRef.current &&
-				activeRef.current &&
-				sessionEpochRef.current === epoch &&
-				planTicketRef.current === ticket &&
-				!controller.signal.aborted;
-			try {
-				const capabilities = await detectBrowserCapabilities();
-				if (!current()) return;
-				const nextPlan = await createPlaybackPlan(
-					id,
-					{ capabilities, force_transcode: forceTranscode },
-					controller.signal,
-				);
-				if (!current()) return;
-				if (nextPlan.status === "preparing" && autoplayPrepared) {
-					pendingResumePlay.current = true;
-				}
-				setMediaError(null);
-				setPlan(nextPlan);
-			} catch (error) {
-				if (!current()) return;
-				setPlanError(
-					error instanceof Error ? error : new Error("获取播放计划失败。"),
-				);
-			} finally {
-				if (current()) setPlanPending(false);
-			}
-		},
-		[id, invalidatePlayback],
-	);
-
-	const activatedRef = useRef(false);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: A new host activation requires a fresh plan even if the view stayed mounted.
-	useEffect(() => {
-		if (!host.active) return;
-		const returning = activatedRef.current;
-		activatedRef.current = true;
-		const epoch = sessionEpochRef.current;
-		const ticket = planTicketRef.current;
-		const current = () =>
-			mountedRef.current &&
-			activeRef.current &&
-			sessionEpochRef.current === epoch &&
-			planTicketRef.current === ticket;
-		void (async () => {
-			await bindingQueueRef.current?.flush();
-			if (!current()) return;
-			if (returning) {
-				const fresh = await playerQuery.refetch();
-				if (!current()) return;
-				if (fresh.isError) {
-					setPlan(null);
-					setPlanError(fresh.error);
-					return;
-				}
-			}
-			void runPlaybackPlan(forceTranscodeRef.current, false, !returning);
-		})();
-	}, [host.active, host.activation, runPlaybackPlan, playerQuery.refetch]);
-
-	const activeJobId =
-		plan?.status === "preparing" &&
-		(!preparingJob || preparingJob.status === "preparing")
-			? plan.job_id
-			: null;
-	useEffect(() => {
-		if (!host.active || !activeJobId) return;
-		const ticket = planTicketRef.current;
-		const epoch = sessionEpochRef.current;
-		const controller = new AbortController();
-		pollAbortRef.current = controller;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const current = () =>
-			!controller.signal.aborted &&
-			mountedRef.current &&
-			activeRef.current &&
-			planTicketRef.current === ticket &&
-			sessionEpochRef.current === epoch;
-		const poll = async () => {
-			try {
-				const job = await getPlaybackJob(id, activeJobId, controller.signal);
-				if (!current()) return;
-				setPreparingJob(job);
-				if (job.status === "ready") {
-					void runPlaybackPlan(
-						forceTranscodeRef.current,
-						pendingResumePlay.current,
-						false,
-					);
-					return;
-				}
-				if (job.status !== "preparing") return;
-			} catch (error) {
-				if (!current()) return;
-				if (
-					error instanceof RequestError &&
-					(error.status === 404 || error.status === 409)
-				) {
-					setPlanError(error);
-					setPlan(null);
-					return;
-				}
-			}
-			if (current()) timer = setTimeout(() => void poll(), 650);
-		};
-		void poll();
-		return () => {
-			controller.abort();
-			clearTimeout(timer);
-		};
-	}, [host.active, activeJobId, id, runPlaybackPlan]);
-
-	const cancelPreparingJob = useCallback(
-		async (jobId: string) => {
-			if (!activeRef.current || !mountedRef.current) return;
-			invalidatePlayback();
-			const ticket = planTicketRef.current;
-			const epoch = sessionEpochRef.current;
-			const current = () =>
-				mountedRef.current &&
-				activeRef.current &&
-				planTicketRef.current === ticket &&
-				sessionEpochRef.current === epoch;
-			try {
-				const job = await cancelPlaybackJob(id, jobId);
-				if (!current()) return;
-				if (job.status === "ready") {
-					// Completion won the cancellation race. Expose the ready stream, paused.
-					void runPlaybackPlan(forceTranscodeRef.current, false, false);
-				} else setPreparingJob(job);
-			} catch (error) {
-				if (current()) {
-					setPlan(null);
-					setPlanError(
-						error instanceof Error ? error : new Error("取消准备失败。"),
-					);
-				}
-			}
-		},
-		[id, invalidatePlayback, runPlaybackPlan],
-	);
+	const resetStream = useCallback(() => {
+		mediaRestoredForStream.current = null;
+		setMediaDurationMs(null);
+		setPlaying(false);
+	}, []);
+	const clearMediaError = useCallback(() => setMediaError(null), []);
+	const { preparation, prepare, cancelJob, beginBindingChange } =
+		usePlaybackPreparation({
+			id,
+			active: host.active,
+			activation: host.activation,
+			isViewActive,
+			flushBindingPreferences,
+			refetchPlayer: playerQuery.refetch,
+			resumeIntent: pendingResumePlay,
+			pauseForReplacement,
+			resetStream,
+			clearMediaError,
+		});
 
 	// 5. Pause video & flush position when ViewActivity pauses or page hides
 	const pausePlayback = useCallback(() => {
 		pendingResumePlay.current = false;
-		capturePosition();
-		videoRef.current?.pause();
+		pauseForReplacement();
 		setPlaying(false);
-	}, [capturePosition]);
+	}, [pauseForReplacement]);
 
 	useEffect(() => {
 		if (!host.active) {
@@ -649,35 +481,20 @@ export function VideoPlayerSession({
 	// 6. Binding updates (from unbound workspace or recovery controls)
 	const bindingMutation = useMutation({
 		mutationFn: async (mediaPath: string | null) => {
-			invalidatePlayback();
-			const epoch = sessionEpochRef.current;
-			const ticket = planTicketRef.current;
-			await bindingQueueRef.current?.flush();
-			if (
-				!mountedRef.current ||
-				!activeRef.current ||
-				sessionEpochRef.current !== epoch ||
-				planTicketRef.current !== ticket
-			)
-				return null;
+			const current = beginBindingChange();
+			await flushBindingPreferences();
+			if (!current()) return null;
 			await setVideoBinding(id, mediaPath);
-			return { epoch, ticket };
+			return current;
 		},
-		onSuccess: async (request) => {
-			if (!request) return;
+		onSuccess: async (current) => {
+			if (!current) return;
 			await Promise.all([
 				client.invalidateQueries({ queryKey: videoKeys.player(id) }),
 				client.invalidateQueries({ queryKey: bookDetailsKey(id) }),
 				client.invalidateQueries({ queryKey: catalogKeys.all }),
 			]);
-			if (
-				!mountedRef.current ||
-				!activeRef.current ||
-				sessionEpochRef.current !== request.epoch ||
-				planTicketRef.current !== request.ticket
-			)
-				return;
-			void runPlaybackPlan(false);
+			if (current()) void prepare({ mode: "automatic" });
 		},
 	});
 	const refreshAudioPlan = useEffectEvent(() => {
@@ -685,7 +502,7 @@ export function VideoPlayerSession({
 		if (bindingMutation.isPending) return;
 		const video = videoRef.current;
 		const resume = pendingResumePlay.current || Boolean(video && !video.paused);
-		void runPlaybackPlan(forceTranscodeRef.current, resume, resume);
+		void prepare({ play: resume ? "resume" : "paused" });
 	});
 
 	const picker = useNativePicker<"video">(
@@ -738,10 +555,14 @@ export function VideoPlayerSession({
 
 	const isUnbound =
 		player?.binding === null ||
-		(plan?.status === "subtitle_only" && plan.reason === "unbound");
+		(preparation.status === "subtitle_only" &&
+			preparation.reason === "unbound");
 	const streamUrl =
-		!isUnbound && player && initialHydrated.current && plan?.status === "ready"
-			? plan.stream_url
+		!isUnbound &&
+		player &&
+		initialHydrated.current &&
+		preparation.status === "ready"
+			? preparation.stream_url
 			: null;
 	const canPlayMedia = Boolean(streamUrl) && !mediaError;
 
@@ -1611,10 +1432,7 @@ export function VideoPlayerSession({
 						fullscreenPortalRef={setFullscreenPortal}
 						streamUrl={streamUrl}
 						aspectRatio={aspectRatio}
-						plan={plan}
-						planPending={planPending}
-						planError={planError}
-						preparingJob={preparingJob}
+						preparation={preparation}
 						mediaError={mediaError}
 						bindingPath={player?.binding?.media_path ?? ""}
 						picker={picker}
@@ -1630,10 +1448,9 @@ export function VideoPlayerSession({
 								bindingMutation.mutate(player.binding.media_path);
 							}
 						}}
-						onRetryPlan={() => void runPlaybackPlan(forceTranscodeRef.current)}
-						onCancelJob={(jobId) => void cancelPreparingJob(jobId)}
-						onFallbackTranscode={() => void runPlaybackPlan(true)}
-						onClearMediaError={() => setMediaError(null)}
+						onRetryPlan={() => void prepare()}
+						onCancelJob={() => void cancelJob()}
+						onFallbackTranscode={() => void prepare({ mode: "compatible" })}
 						onVideoMetadata={(video) => {
 							if (
 								!activeRef.current ||
@@ -1781,10 +1598,14 @@ export function VideoPlayerSession({
 							syncOffsetMs,
 							hasBinding: Boolean(player?.binding),
 							audioStreams:
-								plan && "audio_streams" in plan ? plan.audio_streams : [],
-							selectedAudioStream: plan?.selected_audio_stream ?? null,
+								"audio_streams" in preparation ? preparation.audio_streams : [],
+							selectedAudioStream:
+								"selected_audio_stream" in preparation
+									? preparation.selected_audio_stream
+									: null,
 							canFallbackTranscode:
-								plan?.status === "ready" ? plan.can_fallback_transcode : false,
+								preparation.status === "ready" &&
+								preparation.can_fallback_transcode,
 							openMenu,
 							onOpenMenuChange: setOpenMenu,
 							onTogglePlay: togglePlay,
@@ -1805,7 +1626,7 @@ export function VideoPlayerSession({
 							onSyncOffsetChange: changeSyncOffset,
 							onAudioStreamChange: (streamIndex) =>
 								void changeAudioStream(streamIndex),
-							onFallbackTranscode: () => void runPlaybackPlan(true),
+							onFallbackTranscode: () => void prepare({ mode: "compatible" }),
 							onToggleFullscreen: toggleFullscreen,
 							isShortcutBlocked: isPlaybackShortcutBlocked,
 						}}

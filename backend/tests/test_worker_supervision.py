@@ -367,7 +367,7 @@ async def test_chat_unexpected_exit_preserves_saved_artifact_and_releases_thread
 
     async def crash_after_next_run(
         app: FastAPI, job_id: str, token: str, messages: list[dict[str, Any]]
-    ) -> bool:
+    ) -> str | None:
         await original_next(app, job_id, token, messages)
         raise RuntimeError(SECRET)
 

@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import HTTPException
 from sqlalchemy import case, func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.analysis_schemas import SectionOperation
 from app.chat_models import ChatMessage, ChatThread, Job
-from app.ids import new_ulid
 from app.jobs import runtime
 from app.llm import adapters
 from app.llm.errors import describe_call_failure
@@ -63,11 +63,14 @@ def _redact_object(value: dict[str, Any], key: str | None) -> dict[str, Any]:
 class _StreamProgress:
     """Keep the latest aggregate per invocation and bound durable progress writes."""
 
-    def __init__(self, app: "FastAPI", job_id: str, token: str, key: str | None) -> None:
+    def __init__(
+        self, app: "FastAPI", job_id: str, token: str, key: str | None, *, run_id: str
+    ) -> None:
         self.app = app
         self.job_id = job_id
         self.token = token
         self.key = key
+        self.run_id = run_id
         self.latest: str | None = None
         self.persisted: str | None = None
         self.last_write: float | None = None
@@ -125,6 +128,7 @@ class _StreamProgress:
                 self.job_id,
                 self.token,
                 value,
+                run_id=self.run_id,
                 first_output=bool(value) and not self.persisted,
             )
             self.persisted = value
@@ -144,13 +148,14 @@ async def _invoke(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]],
     *,
+    run_id: str,
     tool_choice: str = "auto",
     call_seconds: float,
 ) -> adapters.ToolTurn:
     if not context_fits(messages, tools):
         raise ContextLimitError()
     entered = asyncio.Event()
-    progress = _StreamProgress(app, job_id, token, key)
+    progress = _StreamProgress(app, job_id, token, key, run_id=run_id)
 
     async def call() -> adapters.ToolTurn:
         entered.set()
@@ -211,6 +216,12 @@ async def _remaining_budget(app: "FastAPI", job_id: str) -> tuple[int, float]:
         return MAX_CALLS - count + 1, max(0.0, JOB_SECONDS - used)
 
 
+async def _running_run(session: AsyncSession, job_id: str, run_id: str) -> Run | None:
+    return await session.scalar(
+        select(Run).where(Run.id == run_id, Run.job_id == job_id, Run.status == "running")
+    )
+
+
 async def _finish_run(
     app: "FastAPI",
     job_id: str,
@@ -218,6 +229,7 @@ async def _finish_run(
     turn: adapters.ToolTurn,
     messages: list[dict[str, Any]],
     *,
+    run_id: str,
     error: str | None = None,
     persist_messages: bool = True,
     elapsed: float = 0.0,
@@ -227,11 +239,7 @@ async def _finish_run(
         job = await session.get(Job, job_id)
         if job is None or job.status != "running" or job.execution_token != token:
             return False
-        run = await session.scalar(
-            select(Run)
-            .where(Run.job_id == job_id, Run.status == "running")
-            .order_by(Run.created_at.desc(), Run.id.desc())
-        )
+        run = await _running_run(session, job_id, run_id)
         if run is None:
             return False
         terminal_error = error or (
@@ -268,50 +276,18 @@ async def _next_run(
     job_id: str,
     token: str,
     messages: list[dict[str, Any]],
-) -> bool:
+) -> str | None:
     async with app.state.session_factory() as session:
         await session.execute(text("BEGIN IMMEDIATE"))
         job = await session.get(Job, job_id)
         if job is None or job.status != "running" or job.execution_token != token:
-            return False
-        model = job.model_snapshot
+            return None
         job.execution_state = {**(job.execution_state or {}), "active_step": "model_call"}
         job.version += 1
-        created = now()
-        session.add(
-            Run(
-                id=new_ulid(),
-                purpose="chat",
-                job_id=job.id,
-                messages=messages,
-                deleted_at=None,
-                provider_id=model["provider_id"],
-                provider_name=model["provider_name"],
-                provider_revision=model["provider_revision"],
-                provider_model_id=model["provider_model_id"],
-                model_revision=model["model_revision"],
-                model_id=model["model_id"],
-                protocol=model["protocol"],
-                stream=model["stream"],
-                status="running",
-                output_text="",
-                error=None,
-                usage=None,
-                prompt_version=job.input_snapshot["prompt_version"],
-                prompt_text="",
-                base_url=model["base_url"],
-                credential_ref=job.credential_ref,
-                temperature=model["temperature"],
-                max_output_tokens=model["max_output_tokens"],
-                reasoning_effort=model["reasoning_effort"],
-                raw_response=None,
-                created_at=created,
-                started_at=created,
-                finished_at=None,
-            )
-        )
+        run = runtime.new_chat_run(job, messages, now())
+        session.add(run)
         await session.commit()
-        return True
+        return run.id
 
 
 async def _terminate(
@@ -319,6 +295,7 @@ async def _terminate(
     job_id: str,
     token: str,
     *,
+    run_id: str,
     result: adapters.GenerateResult | None = None,
     error_code: str | None = None,
     error: str | None = None,
@@ -358,11 +335,7 @@ async def _terminate(
         assistant.content = result.text if complete and result is not None else assistant.content
         assistant.status = "complete" if complete else "failed"
         assistant.updated_at = timestamp
-        run = await session.scalar(
-            select(Run)
-            .where(Run.job_id == job_id, Run.status == "running")
-            .order_by(Run.created_at.desc(), Run.id.desc())
-        )
+        run = await _running_run(session, job_id, run_id)
         if run is not None:
             run.status = status
             run.error = error
@@ -374,7 +347,7 @@ async def _terminate(
 
 
 async def _progress(
-    app: "FastAPI", job_id: str, token: str, text_value: str, *, first_output: bool
+    app: "FastAPI", job_id: str, token: str, text_value: str, *, run_id: str, first_output: bool
 ) -> None:
     if len(text_value) > OUTPUT_CHAR_LIMIT:
         raise OutputLimitError()
@@ -382,11 +355,6 @@ async def _progress(
         await session.execute(text("BEGIN IMMEDIATE"))
         if not await runtime.execution_authorized(session, job_id, token):
             return
-        run_id = await session.scalar(
-            select(Run.id)
-            .where(Run.job_id == job_id, Run.status == "running", Run.deleted_at.is_(None))
-            .order_by(Run.created_at.desc(), Run.id.desc())
-        )
         await session.execute(
             update(ChatMessage)
             .where(
@@ -396,10 +364,16 @@ async def _progress(
             )
             .values(content=text_value, updated_at=now())
         )
-        if run_id is not None:
-            await session.execute(
-                update(Run).where(Run.id == run_id).values(output_text=text_value)
+        await session.execute(
+            update(Run)
+            .where(
+                Run.id == run_id,
+                Run.job_id == job_id,
+                Run.status == "running",
+                Run.deleted_at.is_(None),
             )
+            .values(output_text=text_value)
+        )
         # The message may still contain text from a previous model call. Only this
         # invocation's visible output changes its phase, never a buffered prior chunk.
         progress = update(Job).where(Job.id == job_id).values(version=Job.version + 1)
@@ -418,7 +392,7 @@ async def _progress(
 
 
 async def _persist_messages(
-    app: "FastAPI", job_id: str, token: str, messages: list[dict[str, Any]]
+    app: "FastAPI", job_id: str, token: str, messages: list[dict[str, Any]], *, run_id: str
 ) -> None:
     async with app.state.session_factory() as session:
         await session.execute(text("BEGIN IMMEDIATE"))
@@ -428,11 +402,7 @@ async def _persist_messages(
         state = dict(job.execution_state or {})
         state["protocol_messages"] = messages
         job.execution_state = state
-        run = await session.scalar(
-            select(Run)
-            .where(Run.job_id == job_id, Run.status == "running")
-            .order_by(Run.created_at.desc(), Run.id.desc())
-        )
+        run = await _running_run(session, job_id, run_id)
         if run is not None:
             run.messages = messages
         await session.commit()
@@ -448,6 +418,8 @@ async def _save_analysis(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]],
     protocol: str,
+    *,
+    run_id: str,
 ) -> dict[str, Any]:
     """Save the tool's complete Markdown under the live job transaction."""
     from app.analysis_models import Analysis, AnalysisRevision
@@ -481,7 +453,7 @@ async def _save_analysis(
         assert thread is not None
         operation_key = f"job:{job_id}:save:{sha256(call_id.encode()).hexdigest()[:32]}"
         # A repeated native call keeps the original generating Run as its provenance.
-        run_id = await session.scalar(
+        original_run_id = await session.scalar(
             select(AnalysisRevision.run_id)
             .join(Analysis, Analysis.id == AnalysisRevision.analysis_id)
             .where(
@@ -489,14 +461,6 @@ async def _save_analysis(
                 AnalysisRevision.parent_revision_id.is_(None),
             )
         )
-        if run_id is None:
-            run_id = await session.scalar(
-                select(Run.id)
-                .where(Run.job_id == job_id, Run.purpose == "chat")
-                .order_by(Run.created_at.desc(), Run.id.desc())
-            )
-        if run_id is None:
-            raise ValueError("无法定位保存正文的模型调用")
         detail = await analyses.create_analysis(
             session,
             segment_id=thread.segment_id,
@@ -504,7 +468,7 @@ async def _save_analysis(
             operation_key=operation_key,
             origin="agent",
             title=title,
-            run_id=run_id,
+            run_id=original_run_id if original_run_id is not None else run_id,
         )
         artifact = {"analysis_id": detail.id, "revision_id": detail.revision_id}
         output = {"status": "saved", "title": detail.title, **artifact}
@@ -622,7 +586,13 @@ async def _apply(
 
 
 async def execute_agent_job(
-    app: "FastAPI", job_id: str, token: str, key: str | None, snapshot: adapters.CallSnapshot
+    app: "FastAPI",
+    job_id: str,
+    token: str,
+    key: str | None,
+    snapshot: adapters.CallSnapshot,
+    *,
+    run_id: str,
 ) -> None:
     async with app.state.session_factory() as session:
         job = await session.get(Job, job_id)
@@ -639,10 +609,9 @@ async def execute_agent_job(
         )
         raw_proposal = state.get("review_proposal")
         proposal = cast(dict[str, Any], raw_proposal) if isinstance(raw_proposal, dict) else None
-        decision = state.get("decision")
-    if isinstance(proposal, dict) and decision in {"approve", "reject"}:
+        decision, instructions = runtime.review_decision(state)
+    if proposal is not None and decision is not None:
         try:
-            instructions = state.get("decision_instructions", "")
             if decision == "approve":
                 output = await _apply(app, job_id, token, segment_id, proposal)
                 if output.get("status") == "saved" and instructions:
@@ -664,7 +633,7 @@ async def execute_agent_job(
             job.execution_state = state
             job.version += 1
             await session.commit()
-        await _persist_messages(app, job_id, token, messages)
+        await _persist_messages(app, job_id, token, messages, run_id=run_id)
     needs_run = False
     while True:
         available, remaining = await _remaining_budget(app, job_id)
@@ -673,13 +642,17 @@ async def execute_agent_job(
                 app,
                 job_id,
                 token,
+                run_id=run_id,
                 error_code="budget_exhausted",
                 error="本轮对话已达到调用次数上限，请继续提问或新建对话",
                 messages=messages,
             )
             return
-        if needs_run and not await _next_run(app, job_id, token, messages):
-            return
+        if needs_run:
+            next_run_id = await _next_run(app, job_id, token, messages)
+            if next_run_id is None:
+                return
+            run_id = next_run_id
         needs_run = False
         call_seconds = min(CALL_SECONDS, remaining)
         try:
@@ -692,6 +665,7 @@ async def execute_agent_job(
                 key,
                 messages,
                 tools,
+                run_id=run_id,
                 call_seconds=call_seconds,
             )
             elapsed = asyncio.get_running_loop().time() - began
@@ -702,6 +676,7 @@ async def execute_agent_job(
                 app,
                 job_id,
                 token,
+                run_id=run_id,
                 error_code="context_limit",
                 error="发送内容过长，请缩短问题或新建对话",
                 messages=messages,
@@ -712,6 +687,7 @@ async def execute_agent_job(
                 app,
                 job_id,
                 token,
+                run_id=run_id,
                 error_code="output_limit",
                 error="回答超过长度上限，请缩小问题范围后重试",
                 messages=messages,
@@ -723,6 +699,7 @@ async def execute_agent_job(
                 app,
                 job_id,
                 token,
+                run_id=run_id,
                 error_code=failure.code,
                 error=failure.message,
                 messages=messages,
@@ -733,6 +710,7 @@ async def execute_agent_job(
                 app,
                 job_id,
                 token,
+                run_id=run_id,
                 error_code="output_limit",
                 error="回答超过长度上限，请缩小问题范围后重试",
                 messages=messages,
@@ -745,6 +723,7 @@ async def execute_agent_job(
                 token,
                 turn,
                 messages,
+                run_id=run_id,
                 error="模型未返回完整回答或回答过长，请缩小问题范围后重试",
                 elapsed=elapsed,
             )
@@ -752,19 +731,23 @@ async def execute_agent_job(
                 app,
                 job_id,
                 token,
+                run_id=run_id,
                 error_code="incomplete_output",
                 error="模型未返回完整回答或回答过长，请缩小问题范围后重试",
                 messages=messages,
             )
             return
         messages.extend(_redact_object(item, key) for item in turn.history_items)
-        if not await _finish_run(app, job_id, token, turn, messages, elapsed=elapsed):
+        if not await _finish_run(
+            app, job_id, token, turn, messages, run_id=run_id, elapsed=elapsed
+        ):
             return
         if not turn.calls:
             await _terminate(
                 app,
                 job_id,
                 token,
+                run_id=run_id,
                 result=adapters.GenerateResult(
                     turn.text, bool(turn.text.strip()), turn.usage, turn.raw_response
                 ),
@@ -783,7 +766,7 @@ async def execute_agent_job(
                         },
                     )
                 )
-            await _persist_messages(app, job_id, token, messages)
+            await _persist_messages(app, job_id, token, messages, run_id=run_id)
             needs_run = True
             continue
         for call in turn.calls:
@@ -806,6 +789,7 @@ async def execute_agent_job(
                         messages,
                         tools,
                         snapshot.protocol,
+                        run_id=run_id,
                     )
                 elif name == "generate_analysis":
                     output = {
@@ -822,14 +806,8 @@ async def execute_agent_job(
                         job = await session.get(Job, job_id)
                         if job is None:
                             return
-                        proposal["source_run_id"] = await session.scalar(
-                            select(Run.id)
-                            .where(Run.job_id == job_id, Run.purpose == "chat")
-                            .order_by(Run.created_at.desc(), Run.id.desc())
-                        )
-                        if not isinstance(proposal["source_run_id"], str):
-                            raise ValueError("无法定位编辑方案的模型调用")
                         review = job.permission_mode == "review"
+                    proposal["source_run_id"] = run_id
                     if review:
                         async with app.state.session_factory() as session:
                             await session.execute(text("BEGIN IMMEDIATE"))
@@ -843,8 +821,8 @@ async def execute_agent_job(
                             state = dict(job.execution_state or {})
                             state["review_proposal"] = proposal
                             state["decision_request"] = None
-                            state["decision"] = None
-                            state["decision_instructions"] = ""
+                            state.pop("decision", None)
+                            state.pop("decision_instructions", None)
                             state["protocol_messages"] = messages
                             state["active_step"] = "waiting_review"
                             job.execution_state = state
@@ -863,6 +841,7 @@ async def execute_agent_job(
                     app,
                     job_id,
                     token,
+                    run_id=run_id,
                     error_code="context_limit",
                     error="本轮内容过长，讲解未保存，请缩小问题范围后重试",
                     messages=messages,
@@ -875,6 +854,7 @@ async def execute_agent_job(
                     app,
                     job_id,
                     token,
+                    run_id=run_id,
                     error_code="tool_error",
                     error="本轮操作失败，可把原问题放回输入框后重试",
                     messages=messages,
@@ -883,5 +863,5 @@ async def execute_agent_job(
             messages.append(
                 _tool_output(snapshot.protocol, call["id"], _redact_object(output, key))
             )
-        await _persist_messages(app, job_id, token, messages)
+        await _persist_messages(app, job_id, token, messages, run_id=run_id)
         needs_run = True

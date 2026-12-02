@@ -536,11 +536,22 @@ async def test_legacy_and_protocol_switch_history_is_material_not_fake_assistant
         assert "昨日は雨だった。" in snapshot["messages"][-2]["content"]
 
 
+def test_empty_review_request_ignores_legacy_decision() -> None:
+    state = {
+        "decision_request": None,
+        "decision": "approve",
+        "decision_instructions": "残留指令",
+    }
+    assert runtime.review_decision(state) == (None, "")
+
+
 @pytest.mark.asyncio
+@pytest.mark.parametrize("state_format", ["current", "legacy", "conflicting_legacy_fields"])
 async def test_reviewed_insert_preview_matches_saved_revision(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state_format: str
 ) -> None:
-    async with chat_client(tmp_path / "preview-save.db") as (client, app):
+    database = tmp_path / "preview-save.db"
+    async with chat_client(database) as (client, app):
         seed = await seed_chat(client)
         _, document = await saved_document(client, app, seed, monkeypatch)
         args = {
@@ -549,7 +560,7 @@ async def test_reviewed_insert_preview_matches_saved_revision(
             "after_sid": document["sections"][1]["uid"],
             "sections": [{"title": "  は\u3099  ", "body": "は\u3099"}],
         }
-        scripted_turn(
+        captured = scripted_turn(
             monkeypatch,
             [
                 ("", [call("insert_analysis_sections", args, "preview_insert")], True),
@@ -561,19 +572,60 @@ async def test_reviewed_insert_preview_matches_saved_revision(
         waiting = (await client.get(f"/api/jobs/{job['id']}")).json()
         proposal = waiting["review_proposal"]
         assert waiting["status"] == "waiting_review"
-        approved = await client.post(
-            f"/api/jobs/{job['id']}/decision",
-            json={"expected_version": waiting["version"], "decision": "approve"},
-        )
+        decision_url = f"/api/jobs/{job['id']}/decision"
+        request = {
+            "expected_version": waiting["version"],
+            "decision": "approve",
+            "additional_instructions": "接下来说明用法",
+        }
+        approved = await client.post(decision_url, json=request)
         assert approved.status_code == 200
+        with closing(sqlite3.connect(database)) as connection:
+            state = json.loads(
+                connection.execute(
+                    "SELECT execution_state FROM chat_jobs WHERE id=?", (job["id"],)
+                ).fetchone()[0]
+            )
+            assert state["decision_request"] == request
+            assert state["decision_requests"] == [request]
+            assert "decision" not in state and "decision_instructions" not in state
+            if state_format != "current":
+                if state_format == "legacy":
+                    state.pop("decision_request")
+                    state["decision"] = request["decision"]
+                    state["decision_instructions"] = request["additional_instructions"]
+                else:
+                    state["decision"] = "reject"
+                    state["decision_instructions"] = "旧指令"
+                connection.execute(
+                    "UPDATE chat_jobs SET execution_state=? WHERE id=?",
+                    (json.dumps(state), job["id"]),
+                )
+                connection.commit()
         await runtime.execute_job(app, job["id"])
+        completed = (await client.get(f"/api/jobs/{job['id']}")).json()
+        assert completed["status"] == "succeeded"
+        source_run, resumed_run = [entry["id"] for entry in completed["runs"]]
         saved = (await client.get(f"/api/analyses/{document['id']}")).json()
         assert saved["parent_revision_id"] == document["revision_id"]
+        assert saved["run_id"] == proposal["source_run_id"] == source_run
         assert (
             next(section["raw"] for section in saved["sections"] if section["title"] == "ば")
             == proposal["after"]
             == "## ば\n\nば\n"
         )
+        feedback = json.loads(captured[1]["messages"][-1]["content"])
+        assert feedback["status"] == "saved"
+        assert feedback["revision_id"] == saved["revision_id"]
+        assert feedback["additional_instructions"] == request["additional_instructions"]
+        with closing(sqlite3.connect(database)) as connection:
+            persisted = dict(
+                connection.execute("SELECT id,messages FROM runs WHERE job_id=?", (job["id"],))
+            )
+        assert json.loads(persisted[source_run]) == captured[0]["messages"]
+        assert json.loads(persisted[resumed_run]) == captured[1]["messages"]
+        replay = await client.post(decision_url, json=request)
+        assert replay.status_code == 200 and replay.json() == completed
 
 
 @pytest.mark.asyncio
@@ -1143,6 +1195,8 @@ async def test_save_write_transaction_checks_live_claim_and_parents(
             messages: list[dict[str, Any]],
             tools: list[dict[str, Any]],
             protocol: str,
+            *,
+            run_id: str,
         ) -> dict[str, Any]:
             if fence == "stop":
                 assert (await client.post(f"/api/jobs/{job_id}/stop")).status_code == 200
@@ -1156,7 +1210,16 @@ async def test_save_write_transaction_checks_live_claim_and_parents(
                         "UPDATE chat_jobs SET execution_token='new-token' WHERE id=?", (job_id,)
                     )
             output = await original(
-                application, job_id, token, call_id, args, key, messages, tools, protocol
+                application,
+                job_id,
+                token,
+                call_id,
+                args,
+                key,
+                messages,
+                tools,
+                protocol,
+                run_id=run_id,
             )
             assert output == {"error": "job_stopped"}
             return output

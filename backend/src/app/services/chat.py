@@ -704,8 +704,8 @@ async def decide_job(session: AsyncSession, job_id: str, data: JobDecision) -> J
         proposal = state.get("review_proposal")
         if not isinstance(proposal, dict):
             raise ChatError(409, "没有待确认的修改", "review_unavailable")
-        state["decision"] = data.decision
-        state["decision_instructions"] = data.additional_instructions
+        state.pop("decision", None)
+        state.pop("decision_instructions", None)
         state["decision_request"] = request
         state["decision_requests"] = [*state.get("decision_requests", []), request]
         state["active_step"] = (

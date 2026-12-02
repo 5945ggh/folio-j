@@ -16,19 +16,16 @@ import { InlineError } from "../Shared";
 import { SettingsLink } from "../settings/SettingsNavigation";
 import type {
 	MaterialReadingToken,
-	PlaybackJobResponse,
-	PlaybackPlanResponse,
+	PlaybackPreparing,
 	TimedTextCue,
 } from "./api";
 import type { BelowSubtitleFont, SubtitlePlacement } from "./preferences";
 import { SubtitleSurface } from "./SubtitleSurface";
+import type { PlaybackPreparation } from "./usePlaybackPreparation";
 import { VideoControls } from "./VideoControls";
 import type { VideoLookupHandler } from "./VideoLookupText";
 
-const STAGE_LABELS: Record<
-	NonNullable<PlaybackJobResponse["stage"]>,
-	string
-> = {
+const STAGE_LABELS: Record<PlaybackPreparing["stage"], string> = {
 	queued: "正在排队准备播放…",
 	remuxing: "正在封装兼容格式…",
 	transcoding: "正在转码为兼容格式…",
@@ -43,10 +40,7 @@ export function VideoStage({
 	fullscreenPortalRef,
 	streamUrl,
 	aspectRatio,
-	plan,
-	planPending,
-	planError,
-	preparingJob,
+	preparation,
 	mediaError,
 	bindingPath,
 	picker,
@@ -57,7 +51,6 @@ export function VideoStage({
 	onRetryPlan,
 	onCancelJob,
 	onFallbackTranscode,
-	onClearMediaError,
 	onVideoMetadata,
 	onVideoTimeUpdate,
 	onVideoPlay,
@@ -79,10 +72,7 @@ export function VideoStage({
 	fullscreenPortalRef: (node: HTMLDivElement | null) => void;
 	streamUrl: string | null;
 	aspectRatio: number;
-	plan: PlaybackPlanResponse | null;
-	planPending: boolean;
-	planError: Error | null;
-	preparingJob: PlaybackJobResponse | null;
+	preparation: PlaybackPreparation;
 	mediaError: string | null;
 	bindingPath: string;
 	picker: ReturnType<typeof useNativePicker<"video">>;
@@ -91,9 +81,8 @@ export function VideoStage({
 	onBindPath: (path: string) => void;
 	onConfirmFingerprint: () => void;
 	onRetryPlan: () => void;
-	onCancelJob: (jobId: string) => void;
+	onCancelJob: () => void;
 	onFallbackTranscode: () => void;
-	onClearMediaError: () => void;
 	onVideoMetadata: (video: HTMLVideoElement) => void;
 	onVideoTimeUpdate: (video: HTMLVideoElement) => void;
 	onVideoPlay: (video: HTMLVideoElement) => void;
@@ -187,12 +176,9 @@ export function VideoStage({
 				: "88px",
 	} as CSSProperties;
 
-	const isSubtitleOnly = plan?.status === "subtitle_only";
-	const isPreparing = plan?.status === "preparing";
-	const jobStatus = preparingJob?.status ?? (isPreparing ? "preparing" : null);
-	const jobStage = preparingJob?.stage ?? (isPreparing ? plan.stage : null);
-	const jobProgress =
-		preparingJob?.progress ?? (isPreparing ? plan.progress : null);
+	const isSubtitleOnly = preparation.status === "subtitle_only";
+	const progress =
+		preparation.status === "preparing" ? preparation.progress : null;
 	const showBelowSubtitle = !fullscreen && subtitleProps.placement === "below";
 	const showOverlaySubtitle =
 		fullscreen || subtitleProps.placement === "overlay";
@@ -245,72 +231,68 @@ export function VideoStage({
 							<p className="video-stage-title">视频解码失败</p>
 							<p className="video-stage-message">{mediaError}</p>
 							<div className="video-stage-actions">
-								{plan?.status === "ready" && plan.can_fallback_transcode && (
-									<button
-										type="button"
-										className="button primary"
-										onClick={onFallbackTranscode}
-									>
-										使用兼容转码重新准备
-									</button>
-								)}
+								{preparation.status === "ready" &&
+									preparation.can_fallback_transcode && (
+										<button
+											type="button"
+											className="button primary"
+											onClick={onFallbackTranscode}
+										>
+											使用兼容转码重新准备
+										</button>
+									)}
 								<button
 									type="button"
 									className="button secondary"
-									onClick={() => {
-										onClearMediaError();
-										onRetryPlan();
-									}}
+									onClick={onRetryPlan}
 								>
 									重试加载
 								</button>
 							</div>
 						</div>
-					) : isPreparing && jobStatus === "preparing" ? (
+					) : preparation.status === "preparing" ? (
 						<div className="video-stage-state video-stage-dark" role="status">
 							<p className="video-stage-title">
-								{jobStage ? STAGE_LABELS[jobStage] : "正在准备视频播放…"}
+								{STAGE_LABELS[preparation.stage]}
 							</p>
 							<div className="video-prep-progress">
 								<div className="video-prep-track">
 									<div
 										className="video-prep-fill"
-										data-indeterminate={
-											jobProgress === null || jobProgress === undefined
-												? "true"
-												: undefined
-										}
+										data-indeterminate={progress === null ? "true" : undefined}
 										style={
-											jobProgress !== null && jobProgress !== undefined
+											progress !== null
 												? {
-														width: `${Math.max(0, Math.min(100, jobProgress * 100))}%`,
+														width: `${Math.max(0, Math.min(100, progress * 100))}%`,
 													}
 												: undefined
 										}
 									/>
 								</div>
 								<span className="video-prep-pct">
-									{jobProgress !== null && jobProgress !== undefined
-										? `${Math.round(jobProgress * 100)}%`
+									{progress !== null
+										? `${Math.round(progress * 100)}%`
 										: "处理中"}
 								</span>
 							</div>
 							<button
 								type="button"
 								className="button secondary"
-								onClick={() => onCancelJob(plan.job_id)}
+								onClick={onCancelJob}
 							>
 								取消准备
 							</button>
 						</div>
-					) : isPreparing &&
-						(jobStatus === "failed" || jobStatus === "cancelled") ? (
+					) : preparation.status === "failed" ||
+						preparation.status === "cancelled" ? (
 						<div className="video-stage-state video-stage-dark">
 							<p className="video-stage-title">
-								{jobStatus === "cancelled" ? "已取消准备" : "播放准备失败"}
+								{preparation.status === "cancelled"
+									? "已取消准备"
+									: "播放准备失败"}
 							</p>
-							{preparingJob?.error && (
-								<p className="video-stage-message">{preparingJob.error}</p>
+							{preparation.error && (
+								<p className="video-stage-message">{preparation.error}</p>
 							)}
 							<div className="video-stage-actions">
 								<button
@@ -325,21 +307,22 @@ export function VideoStage({
 					) : isSubtitleOnly ? (
 						<div className="video-stage-state video-stage-recovery">
 							<p className="video-stage-title">当前以纯字幕模式学习</p>
-							<p className="video-stage-message">{plan.message}</p>
-							{(plan.reason === "file_missing" ||
-								plan.reason === "fingerprint_mismatch") && (
+							<p className="video-stage-message">{preparation.message}</p>
+							{(preparation.reason === "file_missing" ||
+								preparation.reason === "fingerprint_mismatch") && (
 								<div className="video-recovery-controls">
 									<div className="video-stage-actions">
-										{plan.reason === "fingerprint_mismatch" && bindingPath && (
-											<button
-												type="button"
-												className="button primary"
-												disabled={bindingPending || picker.pending}
-												onClick={onConfirmFingerprint}
-											>
-												确认使用当前文件更新绑定
-											</button>
-										)}
+										{preparation.reason === "fingerprint_mismatch" &&
+											bindingPath && (
+												<button
+													type="button"
+													className="button primary"
+													disabled={bindingPending || picker.pending}
+													onClick={onConfirmFingerprint}
+												>
+													确认使用当前文件更新绑定
+												</button>
+											)}
 										<button
 											type="button"
 											className="button secondary"
@@ -367,8 +350,8 @@ export function VideoStage({
 									<InlineError error={bindingError} />
 								</div>
 							)}
-							{(plan.reason === "ffmpeg_unavailable" ||
-								plan.reason === "transcode_unavailable") && (
+							{(preparation.reason === "ffmpeg_unavailable" ||
+								preparation.reason === "transcode_unavailable") && (
 								<div className="video-stage-actions">
 									<SettingsLink
 										materialType="video"
@@ -386,7 +369,7 @@ export function VideoStage({
 									</button>
 								</div>
 							)}
-							{plan.reason === "unsupported_media" && (
+							{preparation.reason === "unsupported_media" && (
 								<div className="video-stage-actions">
 									<button
 										type="button"
@@ -405,10 +388,10 @@ export function VideoStage({
 								</div>
 							)}
 						</div>
-					) : planError ? (
+					) : preparation.status === "error" ? (
 						<div className="video-stage-state video-stage-recovery">
 							<p className="video-stage-title">无法获取播放计划</p>
-							<InlineError error={planError} />
+							<InlineError error={preparation.error} />
 							<button
 								type="button"
 								className="button primary"
@@ -420,7 +403,9 @@ export function VideoStage({
 					) : (
 						<div className="video-stage-state video-stage-dark" role="status">
 							<p className="video-stage-message">
-								{planPending ? "正在检查播放能力…" : "正在准备播放器…"}
+								{preparation.status === "checking"
+									? "正在检查播放能力…"
+									: "正在准备播放器…"}
 							</p>
 						</div>
 					)}

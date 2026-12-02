@@ -436,7 +436,7 @@ erDiagram
 
 `analysis_models.py`、`analysis_schemas.py`、`services/analyses.py`和`services/normalizer.py`实现持久Analysis、不可变Revision和派生Section，相关表纳入当前初始基线。Analysis.current_revision_id指向最新版本，编辑以基础修订校验并创建新版本；未修改块保留uid和原文。创建／编辑的操作身份与payload共同保证幂等，不能跨Segment重用操作身份。
 
-`jobs/agent.py`执行统一的主对话工具循环。Job.execution_state持久保存实际协议历史、预算、成果和具体待审方案，一个Job可关联多个Run；Run结束、成果保存和Job完成分别判断。`waiting_review`仍占用线程活动任务身份，批准或拒绝须绑定方案版本；拒绝可附加指令，批准不把附加指令悄悄写进已展示方案。重启中断执行中的任务，待审核方案可重新打开；已保存的成果始终保留。
+`jobs/agent.py`执行统一的主对话工具循环。Job.execution_state持久保存实际协议历史、预算、成果和具体待审方案，一个Job可关联多个Run；Run结束、成果保存和Job完成分别判断。当前审核决定由 `decision_request` 保存，执行时优先读取该请求；仅缺少此键的旧状态从原扁平字段读取。`decision_requests` 保留历史决定收据，供原样重放核实。`waiting_review`仍占用线程活动任务身份，批准或拒绝须绑定方案版本；拒绝可附加指令，批准不把附加指令悄悄写进已展示方案。重启中断执行中的任务，待审核方案可重新打开；已保存的成果始终保留。
 
 工具审核需持久记录所属线程、目标及基础版本、具体拟执行操作、用户决定／附加指令与执行结果。当前Analysis工具把具体方案、决定与执行事实保存在Job.execution_state中，状态包含waiting_review；Occurrence及复杂组合方案仍待设计。待审核方案与正式 AnalysisRevision／Occurrence 分开，批准后仍可能执行失败，二者不能混为一条成功记录。
 
@@ -591,6 +591,7 @@ update_analysis_preamble(analysis_id, base_revision_id, body)
 - 当前Job使用queued／running／waiting_review／stopping／succeeded／failed／interrupted状态；lifespan先取得同一数据库的单进程排他锁，再恢复中断状态并启动调度。调度按持久queued任务领取，问答／Analysis与模型验证共用并发上限2；工具循环使用第3.5节统一预算。实际实现见[`jobs/runtime.py`](../backend/src/app/jobs/runtime.py)与[`jobs/agent.py`](../backend/src/app/jobs/agent.py)。
 - 调用入口和停止／来源／片段删除的提交共用短进程互斥，并在进入适配器前核对持久状态；互斥不覆盖网络等待。每次进度／终态写入检查execution_token、活动Job身份与对象未删除；停止先持久撤销token，再取消执行，收尾后释放线程。多个Run及已保存成果分别留存，助手消息、Job终态与线程释放由收尾事务维护。
 - 问答沿用 Job 的 `active_step` 上报活动。每次模型调用重新进入等待；收到可见正文才标记接收中，流式协议识别到讲解保存工具名时可标记撰写中。只在模型完整返回工具调用后进入工具处理阶段；成果身份以保存事务的 `artifacts` 为准。
+- 聊天领取和工具续跑共用 Run 构造，以冻结的 Job 配置生成本次记录，并把 Run ID 传给进度、收尾、协议消息和工具保存。重复保存保留首次修订的 Run 出处，审核应用继续引用生成方案的 Run。
 - 流式进度在单次调用内聚合，持久写入间隔至少250ms，结束或异常立即刷新已有脱敏正文；每次写入仍核对持久授权，停止或删除后的缓冲与迟到回调不能落库。
 - 所有新Job.kind均为`chat_reply`，覆盖普通讨论、快捷讲解与显式保存。旧`generate_analysis`记录保留读取，未完成旧任务被中断并释放线程，不再启动旧writer；旧工具调用返回不支持，不隐式恢复分支。可选提取仍为预留。离开页面不取消普通任务。
 - ChatThread归属Segment，ChatMessage归属线程和Job。创建线程不锁原文；接受问答在同一短写事务内保存不可变输入／模型快照、用户消息、助手占位及Job，并首次设置text_locked_at。数据库唯一活动Job约束和active_job_id阻止同线程运行／待审时接收新轮；审核决定走既有Job，不建立消息队列。独立线程按全局资源调度，用户草稿与等待行为见[PRD 6.6](PRD.md#66-异步操作与离开页面)。
@@ -806,6 +807,8 @@ C2 将“保存为学习片段”的目标快照、语境预装和草稿编辑�
 默认素材库同步加载，阅读与片段会话宿主、来源、书籍详情与设置页面通过模块顶层 `React.lazy` 按路由加载，公共依赖和样式由 Vite 自动拆分。
 
 材料会话宿主通过轻量 `MaterialOpening` 等待位置写入并重新读取材料，按类型加载视频工作区或 EPUB 模块。EPUB 模块负责出处、词汇定位、注音和会话复用；通用入口在核验失败或类型改变时先废弃旧 EPUB 会话，再卸载正文。开启态与纸面变量使用轻量样式，视频入口不加载 EPUB 呈现实现。独立 `MaterialReader` 路由适配供组件回归和历史测量使用。
+
+`video/usePlaybackPreparation.ts` 集中播放计划、作业轮询、取消和进入／返回复核，用同一工作身份隔离迟到结果，并向页面提供单一准备状态。重新准备、重绑、会话暂离或换次激活使旧身份失效；返回等待绑定偏好写入后重新核验，取消与完成竞争保持暂停。播放器继续负责位置和绑定 CAS 队列、DOM 恢复及用户续播意图，准备状态不另行持久化。
 
 `ReaderSessionHost` 在阅读、片段及带关联原书返回链的设置路径保持稳定；`SegmentSessionHost` 在片段及以该片段为直接来处的设置路径保持稳定，各自使用独立的 `PageBoundary`。挂载判定沿用 Router 的 `matchRoutes`，设置只保留身份相符的实例；真实 DataRouter 注册页面路由，宿主显式传递冻结的身份与入口 URL。其他页面的错误边界按 pathname 重置，查询参数变化保留组件身份。等待时显示加载状态，代码加载失败提供重新加载入口；现有导航、位置与草稿规则由各页面继续维护。构建和冷加载比较见[路由加载验收](handovers/archived/READER_PERFORMANCE_HISTORY.md#路由按需加载)。
 

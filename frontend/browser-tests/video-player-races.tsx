@@ -57,13 +57,22 @@ function requireElement<T extends Element>(
 function playerControls({ container, until }: BrowserHarness) {
 	const media = () =>
 		container.querySelector<HTMLVideoElement>("video.video-element");
+	const findButton = (label: string) =>
+		[...container.querySelectorAll("button")].find(
+			(element) =>
+				(element.getAttribute("aria-label") ?? element.textContent?.trim()) ===
+				label,
+		);
 	return {
 		media,
+		findButton,
 		async loaded(track = 1) {
 			await until(() => {
 				const video = media();
 				return (
 					!!video &&
+					video.getClientRects().length > 0 &&
+					!video.closest("[inert]") &&
 					video.readyState >= 1 &&
 					video.src.endsWith(`track=${track}`)
 				);
@@ -71,11 +80,7 @@ function playerControls({ container, until }: BrowserHarness) {
 			return requireElement<HTMLVideoElement>(container, "video.video-element");
 		},
 		button(label: string) {
-			const button = [...container.querySelectorAll("button")].find(
-				(element) =>
-					(element.getAttribute("aria-label") ??
-						element.textContent?.trim()) === label,
-			);
+			const button = findButton(label);
 			if (!button) throw new Error(`Missing button: ${label}`);
 			return button;
 		},
@@ -398,6 +403,7 @@ async function retention({ h, respond, mount }: SceneOptions) {
 	const {
 		loaded,
 		button,
+		findButton,
 		settings: openSettings,
 		returnToVideo,
 	} = playerControls(h);
@@ -456,10 +462,12 @@ async function retention({ h, respond, mount }: SceneOptions) {
 	const dispose = await mount("/materials/video-1");
 	const switchTrack = async (label: string) => {
 		button("更多播放选项").click();
-		await until(
-			() => !!container.querySelector(".video-more-menu"),
-			"Open audio tracks",
-		);
+		await until(() => {
+			const option = findButton(label);
+			return Boolean(
+				option?.getClientRects().length && !option.closest("[inert]"),
+			);
+		}, `Show the selectable audio track ${label}`);
 		button(label).click();
 	};
 	const originalTrack = "日本語音声 · aac · 2ch";
@@ -507,7 +515,12 @@ async function retention({ h, respond, mount }: SceneOptions) {
 			second.paused && hiddenPlayAttempts === 0,
 			"Leaving for Settings cancels a pending frame click while the video is retained",
 		);
+		const plansBeforeClickReturn = plans;
 		returnToVideo();
+		await until(
+			() => plans > plansBeforeClickReturn,
+			"Returning after a cancelled click must request a new playback plan",
+		);
 		const returnedSecond = await loaded(2);
 		check(returnedSecond.paused, "The cancelled click cannot replay on return");
 		await switchTrack(originalTrack);
@@ -707,7 +720,9 @@ async function cancelSuperseded({ h, mount, respond, stream }: SceneOptions) {
 		returnToVideo,
 	} = playerControls(h);
 	const cancellation = readGate();
+	const retainedPoll = { ...readGate(), signal: null as AbortSignal | null };
 	let planCount = 0;
+	let stalePollSettled = false;
 	let cancelStarted = false;
 	let cancelSettled = false;
 	let completionWon = false;
@@ -725,12 +740,16 @@ async function cancelSuperseded({ h, mount, respond, stream }: SceneOptions) {
 			if (completionWon)
 				return Response.json({ ...plan, stream_url: stream(3) });
 			const jobId =
-				planCount === 1
-					? "old-job"
-					: planCount === 2
-						? "current-job"
-						: "retry-job";
+				["retained-job", "old-job", "current-job"][planCount - 1] ??
+				"retry-job";
 			return preparing(plan, jobId);
+		}
+		if (path === `${jobsPath}retained-job`) {
+			check(request.method === "GET", "Leaving must not cancel the server job");
+			retainedPoll.signal = request.signal;
+			await retainedPoll.promise;
+			stalePollSettled = true;
+			return jobResult("retained-job", "ready", 1, stream(3));
 		}
 		if (path === `${jobsPath}old-job`) {
 			if (request.method === "DELETE") {
@@ -757,8 +776,28 @@ async function cancelSuperseded({ h, mount, respond, stream }: SceneOptions) {
 	const dispose = await mount("/materials/video-1");
 	try {
 		await until(
+			() => retainedPoll.signal !== null,
+			"The first preparation must have a poll in flight before leaving",
+		);
+		await openSettings();
+		check(
+			retainedPoll.signal?.aborted,
+			"Leaving must abort the old poll while keeping its server job",
+		);
+		returnToVideo();
+		await until(
 			() => container.querySelector(".video-prep-pct")?.textContent === "31%",
-			"Initial job must be in progress",
+			"Returning must follow the new job before the old poll responds",
+		);
+		retainedPoll.release();
+		await until(() => stalePollSettled, "The old poll must respond as ready");
+		await afterPaint();
+		const plansAfterOldPoll = planCount;
+		check(
+			plansAfterOldPoll === 2 &&
+				container.querySelector(".video-prep-pct")?.textContent === "31%" &&
+				!container.querySelector("video.video-element"),
+			"A ready poll from a previous activation cannot replan, replace the new job, or resume playback",
 		);
 		button("取消准备").click();
 		await until(() => cancelStarted, "Old job cancellation must be in flight");
@@ -775,8 +814,9 @@ async function cancelSuperseded({ h, mount, respond, stream }: SceneOptions) {
 		);
 		await afterPaint();
 		check(
-			container.querySelector(".video-prep-pct")?.textContent === "82%",
-			"The old cancel response must not convert the current job to cancelled",
+			planCount === 3 &&
+				container.querySelector(".video-prep-pct")?.textContent === "82%",
+			"A superseded cancellation cannot replace the current job",
 		);
 		button("取消准备").click();
 		await until(
@@ -797,9 +837,10 @@ async function cancelSuperseded({ h, mount, respond, stream }: SceneOptions) {
 			completionWon && video.paused,
 			"A job that wins the cancellation race must expose the ready stream without resuming playback",
 		);
-		return "video cancellation: stale results isolated, failure retry, and completed cancellation exposes a paused stream";
+		return "video cancellation: stale cancel and ready poll results isolated, failure retry, and completed cancellation exposes a paused stream";
 	} finally {
 		cancellation.release();
+		retainedPoll.release();
 		dispose();
 	}
 }

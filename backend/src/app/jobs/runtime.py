@@ -1,8 +1,10 @@
 """One-process supervisor for durable chat jobs."""
 
 import asyncio
+from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +23,64 @@ if TYPE_CHECKING:
 CALL_SECONDS = 180
 SCAN_SECONDS = 0.25
 ACTIVE = ("queued", "running", "stopping")
+
+
+@dataclass(frozen=True)
+class _Claim:
+    token: str
+    run_id: str
+    key: str | None
+    snapshot: adapters.CallSnapshot
+
+
+def review_decision(state: dict[str, Any]) -> tuple[Literal["approve", "reject"] | None, str]:
+    if "decision_request" in state:
+        raw: object = state["decision_request"]
+        if not isinstance(raw, dict):
+            return None, ""
+        request = cast(dict[str, Any], raw)
+        decision: object = request.get("decision")
+        instructions: object = request.get("additional_instructions")
+    else:
+        decision = state.get("decision")
+        instructions = state.get("decision_instructions")
+    if decision not in ("approve", "reject"):
+        return None, ""
+    return decision, instructions if isinstance(instructions, str) else ""
+
+
+def new_chat_run(job: Job, messages: list[dict[str, Any]], started: datetime) -> Run:
+    model = job.model_snapshot
+    return Run(
+        id=new_ulid(),
+        purpose="chat",
+        job_id=job.id,
+        messages=messages,
+        deleted_at=None,
+        provider_id=model["provider_id"],
+        provider_name=model["provider_name"],
+        provider_revision=model["provider_revision"],
+        provider_model_id=model["provider_model_id"],
+        model_revision=model["model_revision"],
+        model_id=model["model_id"],
+        protocol=model["protocol"],
+        stream=model["stream"],
+        status="running",
+        output_text="",
+        error=None,
+        usage=None,
+        prompt_version=job.input_snapshot["prompt_version"],
+        prompt_text="",
+        base_url=model["base_url"],
+        credential_ref=job.credential_ref,
+        temperature=model["temperature"],
+        max_output_tokens=model["max_output_tokens"],
+        reasoning_effort=model["reasoning_effort"],
+        raw_response=None,
+        created_at=started,
+        started_at=started,
+        finished_at=None,
+    )
 
 
 def _release(thread: ChatThread, job: Job) -> None:
@@ -50,9 +110,7 @@ async def _assistant(session: AsyncSession, job_id: str) -> ChatMessage | None:
     )
 
 
-async def _claim(
-    application: "FastAPI", job_id: str
-) -> tuple[str, str | None, adapters.CallSnapshot] | None:
+async def _claim(application: "FastAPI", job_id: str) -> _Claim | None:
     async with application.state.session_factory() as session:
         await session.execute(text("BEGIN IMMEDIATE"))
         job = await session.get(Job, job_id)
@@ -95,41 +153,13 @@ async def _claim(
         started = now()
         state = dict(job.execution_state or {})
         messages = list(state.get("protocol_messages") or inputs["messages"])
-        run = Run(
-            id=new_ulid(),
-            purpose="chat",
-            job_id=job.id,
-            messages=messages,
-            deleted_at=None,
-            provider_id=model["provider_id"],
-            provider_name=model["provider_name"],
-            provider_revision=model["provider_revision"],
-            provider_model_id=model["provider_model_id"],
-            model_revision=model["model_revision"],
-            model_id=model["model_id"],
-            protocol=model["protocol"],
-            stream=model["stream"],
-            status="running",
-            output_text="",
-            error=None,
-            usage=None,
-            prompt_version=inputs["prompt_version"],
-            prompt_text="",
-            base_url=model["base_url"],
-            credential_ref=job.credential_ref,
-            temperature=model["temperature"],
-            max_output_tokens=model["max_output_tokens"],
-            reasoning_effort=model["reasoning_effort"],
-            raw_response=None,
-            created_at=started,
-            started_at=started,
-            finished_at=None,
-        )
+        run = new_chat_run(job, messages, started)
         session.add(run)
         job.status = "running"
+        decision, _ = review_decision(state)
         state["active_step"] = (
             "applying_review"
-            if state.get("review_proposal") and state.get("decision") == "approve"
+            if state.get("review_proposal") and decision == "approve"
             else "model_call"
         )
         job.execution_state = state
@@ -151,7 +181,7 @@ async def _claim(
             messages=messages,
             timeout_seconds=CALL_SECONDS,
         )
-        return token, key, snapshot
+        return _Claim(token=token, run_id=run.id, key=key, snapshot=snapshot)
 
 
 async def execution_authorized(session: AsyncSession, job_id: str, token: str) -> bool:
@@ -214,10 +244,11 @@ async def execute_job(application: "FastAPI", job_id: str) -> None:
         claim = await _claim(application, job_id)
         if claim is None:
             return
-        token, key, snapshot = claim
         from app.jobs.agent import execute_agent_job
 
-        await execute_agent_job(application, job_id, token, key, snapshot)
+        await execute_agent_job(
+            application, job_id, claim.token, claim.key, claim.snapshot, run_id=claim.run_id
+        )
 
 
 async def recover_chat_jobs(session: AsyncSession) -> None:

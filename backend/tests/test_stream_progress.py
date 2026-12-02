@@ -43,12 +43,12 @@ async def test_stream_coalesces_500_chunks_and_queries_only_authorization_fields
     original_progress = vars(agent)["_progress"]
 
     async def record_progress(
-        app: Any, job_id: str, token: str, value: str, *, first_output: bool
+        app: Any, job_id: str, token: str, value: str, *, run_id: str, first_output: bool
     ) -> None:
         flushed.append((clock[0], value))
         if receiving_chunks:
             callback_flushes.append((clock[0], value))
-        await original_progress(app, job_id, token, value, first_output=first_output)
+        await original_progress(app, job_id, token, value, run_id=run_id, first_output=first_output)
 
     monkeypatch.setattr(agent, "_progress", record_progress)
 
@@ -246,9 +246,9 @@ async def test_supervisor_flushes_pending_text_while_upstream_is_idle(
     original_progress = vars(agent)["_progress"]
 
     async def record_progress(
-        app: Any, job_id: str, token: str, value: str, *, first_output: bool
+        app: Any, job_id: str, token: str, value: str, *, run_id: str, first_output: bool
     ) -> None:
-        await original_progress(app, job_id, token, value, first_output=first_output)
+        await original_progress(app, job_id, token, value, run_id=run_id, first_output=first_output)
         if value == latest:
             flushed.set()
 
