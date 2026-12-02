@@ -1,7 +1,9 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet } from "react-router";
 import type { components } from "../src/api/schema";
+import type { Bookmark } from "../src/materials/bookmarks-api";
 import type { BrowserHarness } from "./harness";
+import { settleInline } from "./inline-animation";
 import { readerAnkiProbeResponse } from "./reader-base-fixture";
 import { defaultContextCopySettings } from "./reader-context-copy-fixture";
 import {
@@ -17,6 +19,7 @@ export async function readerSearch(h: BrowserHarness, preview = false) {
 	const { ReaderSessionHost } = await import(
 		"../src/materials/ReaderSessionHost"
 	);
+	const { bookmarkKeys } = await import("../src/materials/bookmarks-api");
 	const { book, chapter, targetStart, targetText, timestamp, reference } =
 		fixture;
 	const scene = new URLSearchParams(location.search).get("scene");
@@ -1015,7 +1018,8 @@ export async function readerSearch(h: BrowserHarness, preview = false) {
 		check(bookmarkHit, "Bookmark result must be actionable");
 		bookmarkHit.click();
 		await h.until(
-			() => bookmarkRequested,
+			() =>
+				bookmarkRequested && bookmarkHit.getAttribute("aria-busy") === "true",
 			"Bookmark result detail GET must begin",
 		);
 		tool("下一章").click();
@@ -1025,10 +1029,20 @@ export async function readerSearch(h: BrowserHarness, preview = false) {
 		);
 		const writesBeforeRelease = positionWrites.length;
 		releaseBookmark?.();
-		await settle();
-		await settle();
+		await h.until(
+			() =>
+				client?.getQueryData<Bookmark>(
+					bookmarkKeys.item(book.id, "bookmark-saved"),
+				)?.id === "bookmark-saved" &&
+				(!bookmarkHit.isConnected ||
+					bookmarkHit.getAttribute("aria-busy") === "false"),
+			"The stale bookmark response must be decoded and its result opening must finish",
+		);
 		check(
-			position?.chapter_id === otherChapter.id,
+			position?.chapter_id === otherChapter.id &&
+				!!h.container.querySelector(
+					`.reader-viewport[aria-label="${otherChapter.title}"]`,
+				),
 			"Late bookmark GET must not jump back to old chapter",
 		);
 		check(
@@ -1059,22 +1073,39 @@ export async function readerSearch(h: BrowserHarness, preview = false) {
 			"Cross-chapter translation test must start in other chapter",
 		);
 		panel()?.querySelector<HTMLButtonElement>(".reader-search-hit")?.click();
+		const translationPreview = () =>
+			h.container.querySelector(".reader-chapter-records .translation-output");
 		await h.until(
 			() =>
 				position?.chapter_id === chapter.id &&
-				(h.container
-					.querySelector(".reader-record-popover")
-					?.textContent?.includes(normalTranslation.translation) ??
-					h.container.textContent?.includes(normalTranslation.translation) ??
-					false),
+				translationPreview()?.textContent === normalTranslation.translation,
 			"First cross-chapter translation click must navigate and open saved content",
 		);
-		await settle();
-		await settle();
-		window.dispatchEvent(new Event("resize"));
-		await new Promise((resolve) => setTimeout(resolve, 700));
+		const viewport = h.container.querySelector<HTMLElement>(
+			`.reader-viewport[aria-label="${chapter.title}"]`,
+		);
+		const frame = viewport?.querySelector<HTMLIFrameElement>(
+			"iframe.material-part",
+		);
+		const doc = frame?.contentDocument;
 		check(
-			h.container.textContent?.includes(normalTranslation.translation),
+			viewport && frame && doc,
+			"Cross-chapter translation must have a readable source viewport",
+		);
+		const initialWidth = viewport.clientWidth;
+		const initialHeight = frame.getBoundingClientRect().height;
+		viewport.style.width = `${Math.min(initialWidth - 64, 380)}px`;
+		await settleInline(
+			h,
+			doc,
+			() =>
+				viewport.clientWidth < initialWidth &&
+				frame.getBoundingClientRect().height > initialHeight + 1,
+			"Narrowing the current reader must reflow and settle the original chapter",
+		);
+		check(
+			translationPreview()?.textContent === normalTranslation.translation &&
+				translationPreview()?.checkVisibility({ visibilityProperty: true }),
 			"Cross-chapter translation preview must survive post-navigation geometry refresh",
 		);
 		check(
