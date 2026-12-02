@@ -33,7 +33,6 @@ export function SegmentMaterialOrigin({
 	const saved = origin.data;
 	const failure = saved ? originFailure(saved) : null;
 	const title = saved?.title;
-	const video = saved?.kind === "timed_text_v1";
 	const materialId =
 		saved?.kind !== "unknown" ? saved?.material_provenance?.material_id : null;
 	const chapter =
@@ -99,23 +98,19 @@ export function SegmentMaterialOrigin({
 					aria-disabled="true"
 					title="正在核对出处"
 				>
-					{video ? "打开视频工作区 →" : "在原文中定位 →"}
+					在原文中定位 →
 				</span>
 			) : showReturnLink && materialId ? (
 				<Link
 					className="segment-material-origin-link"
-					to={
-						video
-							? `/materials/${materialId}`
-							: `/materials/${materialId}?segment=${segment.id}`
-					}
+					to={`/materials/${materialId}?segment=${segment.id}`}
 					state={returnState(
 						{ to: `${location.pathname}${location.search}`, label: "学习片段" },
 						parent,
 						`/materials/${materialId}`,
 					)}
 				>
-					{video ? "打开视频工作区 →" : "在原文中定位 →"}
+					在原文中定位 →
 				</Link>
 			) : null}
 		</section>

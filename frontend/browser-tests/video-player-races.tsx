@@ -1021,7 +1021,9 @@ async function keyboard({ h, mount, respond }: SceneOptions) {
 		video = await loaded();
 		await h.until(
 			() =>
-				!video.seeking && !!h.container.querySelector(".video-sidebar-empty"),
+				!video.seeking &&
+				video.currentTime >= 1.5 &&
+				!!h.container.querySelector(".video-sidebar-empty"),
 			"Ready without primary subtitles",
 		);
 		const initial = video.currentTime;

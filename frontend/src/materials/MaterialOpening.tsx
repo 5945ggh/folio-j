@@ -1,12 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, type Location, useNavigate } from "react-router";
+import {
+	Link,
+	type Location,
+	useNavigate,
+	useNavigationType,
+} from "react-router";
 import { returnDestination } from "../navigation";
 import {
 	useViewActivity,
 	ViewActivityProvider,
 } from "../navigation/view-activity";
 import { InlineError } from "../Shared";
+import { type VideoOrigin, VideoOriginSeek } from "../video/segment-origin";
 import { getMaterial, type Material, materialKeys } from "./api";
 import type {
 	EpubReaderSession,
@@ -25,7 +31,11 @@ const VideoPlayerSession = lazy(() =>
 	})),
 );
 
-export type MaterialSessionEntry = { materialId: string; location: Location };
+export type MaterialSessionEntry = {
+	materialId: string;
+	location: Location;
+	resumeFromSettings?: boolean;
+};
 export type MaterialImportNotice = "imported" | "reused" | null;
 
 type EpubModule = {
@@ -34,7 +44,13 @@ type EpubModule = {
 };
 
 type MaterialView =
-	| { kind: "video"; material: Material; token: string }
+	| {
+			kind: "video";
+			material: Material;
+			token: string;
+			origin: VideoOrigin | null;
+			freshPlayer: boolean;
+	  }
 	| {
 			kind: "epub";
 			session: PreparedEpubSession | null;
@@ -53,14 +69,28 @@ export function MaterialOpening({
 	const host = useViewActivity();
 	const client = useQueryClient();
 	const navigate = useNavigate();
+	const navigationType = useNavigationType();
 	const [retry, setRetry] = useState(0);
-	const token = `${host.activation}:${location.search}:${retry}`;
+	const segmentId = new URLSearchParams(location.search).get("segment");
+	const visitRef = useRef({ key: location.key, search: location.search });
+	if (
+		host.active &&
+		(location.search !== visitRef.current.search ||
+			(segmentId !== null && navigationType === "PUSH"))
+	) {
+		visitRef.current = { key: location.key, search: location.search };
+	}
+	const token = `${host.activation}:${segmentId !== null ? visitRef.current.key : ""}:${location.search}:${retry}`;
+	const resumeFromSettingsRef = useRef(entry.resumeFromSettings);
+	resumeFromSettingsRef.current = entry.resumeFromSettings;
 	const [view, setView] = useState<MaterialView | null>(null);
+	const [originSeek] = useState(() => new VideoOriginSeek());
 	const currentView = useRef(view);
 	currentView.current = view;
 	const [failure, setFailure] = useState<{
 		error: Error;
 		loadingModule: boolean;
+		video: boolean;
 	} | null>(null);
 	const [notice] = useState<MaterialImportNotice>(() => {
 		if (location.state?.materialReused === true) return "reused";
@@ -98,13 +128,14 @@ export function MaterialOpening({
 	useEffect(() => {
 		if (!host.active) return;
 		let current = true;
+		const controller = new AbortController();
 		let loadingModule = false;
+		let verifiedVideo: Material | null = null;
 		setFailure(null);
 		void (async () => {
 			await waitForPositionWrites(id);
 			if (!current) return;
 			const queryKey = materialKeys.book(id);
-			const segmentId = new URLSearchParams(location.search).get("segment");
 			const originKey = ["segments", segmentId, "material-provenance"] as const;
 			if (
 				!(await cancelReaderSessionReads(
@@ -123,8 +154,37 @@ export function MaterialOpening({
 			const previous = currentView.current;
 			const previousEpub = previous?.kind === "epub" ? previous.session : null;
 			if (material.material_type === "video") {
+				verifiedVideo = material;
 				previousEpub?.markForDiscard();
-				setView({ kind: "video", material, token });
+				let origin: VideoOrigin | null = null;
+				let freshPlayer = false;
+				if (segmentId !== null) {
+					if (
+						resumeFromSettingsRef.current &&
+						previous?.kind === "video" &&
+						previous.material.version_id === material.version_id &&
+						previous.origin?.segmentId === segmentId &&
+						originSeek.isCurrent(previous.origin) &&
+						!originSeek.pending
+					) {
+						origin = previous.origin;
+					} else {
+						const { readVideoOrigin } = await import(
+							"../video/read-video-origin"
+						);
+						if (!current) return;
+						origin = await readVideoOrigin(
+							segmentId,
+							id,
+							material.version_id,
+							client,
+							controller.signal,
+						);
+						if (!current) return;
+						freshPlayer = true;
+					}
+				}
+				setView({ kind: "video", material, token, origin, freshPlayer });
 				return;
 			}
 			loadingModule = true;
@@ -149,24 +209,53 @@ export function MaterialOpening({
 			if (previous?.kind === "epub") {
 				previous.session?.markForDiscard();
 				setView({ ...previous, session: null });
-			} else setView(null);
+			} else if (
+				!verifiedVideo ||
+				previous?.material.version_id !== verifiedVideo.version_id
+			)
+				setView(null);
 			setFailure({
 				error: error instanceof Error ? error : new Error(String(error)),
 				loadingModule,
+				video: verifiedVideo !== null,
 			});
 		});
 		return () => {
 			current = false;
+			controller.abort();
 		};
-	}, [host.active, id, token, client, location.search, loadEpub]);
+	}, [
+		host.active,
+		id,
+		token,
+		client,
+		location.search,
+		loadEpub,
+		segmentId,
+		originSeek,
+	]);
 
 	if (failure?.loadingModule) throw failure.error;
 
 	const ready = host.active && view?.token === token && !failure;
 	const back = returnDestination(location.state, {
-		to: view?.kind === "video" ? "/materials?type=video" : "/materials",
+		to:
+			view?.kind === "video" || failure?.video
+				? "/materials?type=video"
+				: "/materials",
 		label: "素材库",
 	});
+	const openingError = failure && (
+		<>
+			<Link to={back.to} state={back.state}>
+				← {back.label}
+			</Link>
+			<InlineError error={failure.error} />
+			<button type="button" onClick={() => setRetry((value) => value + 1)}>
+				重试打开
+			</button>
+		</>
+	);
 	if (view?.kind === "video")
 		return (
 			<ReaderLeaveProvider active={host.active}>
@@ -193,14 +282,20 @@ export function MaterialOpening({
 								initialMaterial={view.material}
 								returnTo={back}
 								location={location}
+								origin={view.origin}
+								originSeek={originSeek}
+								freshPlayer={view.freshPlayer}
+								checkingOrigin={host.active && !ready && segmentId !== null}
 							/>
 						</Suspense>
 					</div>
 					{host.active && !ready && (
 						<main className="reader-opening">
-							<p className="reader-pending-message" role="status">
-								正在核验视频…
-							</p>
+							{openingError ?? (
+								<p className="reader-pending-message" role="status">
+									正在核验视频…
+								</p>
+							)}
 						</main>
 					)}
 				</ViewActivityProvider>
@@ -225,23 +320,15 @@ export function MaterialOpening({
 						matchMedia("(prefers-color-scheme: dark)").matches,
 					)}
 				>
-					<Link to={back.to} state={back.state}>
-						← {back.label}
-					</Link>
+					{!failure && (
+						<Link to={back.to} state={back.state}>
+							← {back.label}
+						</Link>
+					)}
 					<div className="reader-loading">
-						{failure ? (
-							<>
-								<InlineError error={failure.error} />
-								<button
-									type="button"
-									onClick={() => setRetry((value) => value + 1)}
-								>
-									重试打开
-								</button>
-							</>
-						) : (
+						{openingError ?? (
 							<p className="reader-pending-message" role="status">
-								正在打开书籍…
+								正在打开素材…
 							</p>
 						)}
 					</div>

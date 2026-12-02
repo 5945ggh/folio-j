@@ -4,6 +4,7 @@ import { VIDEO_LOCAL_PREFERENCES_KEY } from "../src/video/preferences";
 import { readVideoSelection } from "../src/video/study-selection";
 import { type BrowserHarness, readGate } from "./harness";
 import { materialSegment } from "./segment-materials";
+import { resolvedVideoOrigin } from "./video-origin-fixture";
 import { settings } from "./workbench";
 
 type Schema = components["schemas"];
@@ -265,13 +266,16 @@ export async function videoStudyRegression(
 			path === "/api/segments/saved/translation-results"
 		)
 			return Response.json([]);
-		if (path === "/api/segments/saved/material-provenance")
-			return Response.json({
-				kind: "timed_text_v1",
-				segment_id: "saved",
-				material_provenance: segment?.material_provenance,
-				status: "material_deleted",
-			});
+		if (
+			path === "/api/segments/saved/material-provenance" &&
+			segment?.material_provenance?.kind === "timed_text_v1"
+		)
+			return Response.json(
+				resolvedVideoOrigin("saved", segment.material_provenance, [
+					...primary,
+					longCue,
+				]),
+			);
 		if (path === "/api/settings") return Response.json(settings);
 		return respond(request);
 	});
@@ -469,6 +473,28 @@ export async function videoStudyRegression(
 			await until(
 				() => !stage.hasAttribute("data-fullscreen"),
 				"Third Escape exits fullscreen",
+			);
+			const focusStage = element<HTMLElement>(".video-stage-column");
+			focusStage.focus();
+			await key("Space");
+			await until(() => !video.paused, "Space plays with a collapsed draft");
+			await key("Space");
+			await until(() => video.paused, "Space pauses with a collapsed draft");
+			const nextTime = Math.min(video.duration, video.currentTime + 5);
+			await key("ArrowRight");
+			await until(
+				() => !video.seeking && Math.abs(video.currentTime - nextTime) < 0.02,
+				"Arrow seeks with a collapsed draft",
+			);
+			await key("f");
+			await until(
+				() => stage.hasAttribute("data-fullscreen"),
+				"F restores fullscreen with a collapsed draft",
+			);
+			await key("Escape");
+			await until(
+				() => !stage.hasAttribute("data-fullscreen"),
+				"Return to draft outside fullscreen",
 			);
 			button("展开草稿").click();
 			await until(

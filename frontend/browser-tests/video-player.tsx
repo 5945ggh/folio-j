@@ -525,6 +525,19 @@ export async function videoPlayerRegression(
 		throw new Error(`Unexpected ${request.method} ${pathname}`);
 	};
 	const scene = params.get("scene");
+	if (params.get("suite") === "video-origin") {
+		if (scene === "document") planMode = "unbound";
+		if (scene === "cold") {
+			syncOffsetMs = -7001;
+			if (currentBinding) currentBinding.sync_offset_ms = syncOffsetMs;
+		}
+		if (scene !== "return") {
+			displayPrefs.show_primary = false;
+			displayPrefs.show_sidebar = scene === "missing-timestamp";
+		}
+		const { videoOriginRegression } = await import("./video-origin");
+		return videoOriginRegression(h, scene ?? "", respond, primaryCues);
+	}
 	if (params.get("suite") === "video-study") {
 		if (scene === "document") {
 			planMode = "unbound";

@@ -119,6 +119,19 @@
 	background: var(--reader-selection-bg);
 }
 
+.video-player-root ::highlight(folio-video-origin) {
+	background-color: color-mix(
+		in srgb,
+		#ffed99 var(--video-origin-strength),
+		transparent
+	);
+	color: color-mix(
+		in srgb,
+		#171717 var(--video-origin-strength),
+		var(--video-fg-strong)
+	);
+}
+
 .video-selection-toolbar {
 	position: fixed;
 	z-index: 65;

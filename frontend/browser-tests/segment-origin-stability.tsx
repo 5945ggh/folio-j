@@ -323,10 +323,10 @@ export async function timedSegmentOrigin(h: BrowserHarness, segment: Segment) {
 		await h.until(
 			() =>
 				h.container
-					.querySelector('a[href="/materials/video"]')
-					?.textContent?.includes("打开视频工作区") === true &&
+					.querySelector('a[href="/materials/video?segment=timed-segment"]')
+					?.textContent?.includes("在原文中定位") === true &&
 				h.container.textContent?.includes(label) === true,
-			"Video origin must show verified subtitle time and open the workspace without promising an exact jump",
+			"Video origin must show verified subtitle time and link to that exact segment",
 		);
 	} finally {
 		dispose();

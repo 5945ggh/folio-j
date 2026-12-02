@@ -433,7 +433,7 @@ export async function catalogToolbarRegression(
 			dispose = await h.mount(
 				<App />,
 				"/",
-				"/materials/toolbar-video?segment=outdated",
+				"/materials/toolbar-video",
 				appRoutes,
 			);
 			await until(

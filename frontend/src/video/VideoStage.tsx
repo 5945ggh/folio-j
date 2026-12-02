@@ -206,6 +206,11 @@ export function VideoStage({
 					{streamUrl && !mediaError ? (
 						// biome-ignore lint/a11y/useMediaCaption: Bilingual subtitles are rendered in an interactive DOM layer for instant dictionary lookup.
 						<video
+							key={
+								preparation.status === "ready"
+									? preparation.streamInstance
+									: undefined
+							}
 							ref={videoRef}
 							className="video-element"
 							src={streamUrl}

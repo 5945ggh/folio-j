@@ -146,7 +146,7 @@ function cuesEndingAfter(
 }
 
 export function cueSeekMediaTimeMs(
-	cue: TimedTextCue,
+	cue: Pick<TimedTextCue, "start_ms">,
 	syncOffsetMs: number,
 	mediaDurationMs?: number | null,
 ): number {

@@ -17,6 +17,7 @@ export function SubtitleOnlyWorkspace({
 	dictionaryMode,
 	dictionaryEnabled,
 	onLookup,
+	onInspectCue,
 	picker,
 	bindingPending,
 	bindingError,
@@ -30,6 +31,7 @@ export function SubtitleOnlyWorkspace({
 	dictionaryMode: DictionaryMode;
 	dictionaryEnabled: boolean;
 	onLookup: VideoLookupHandler;
+	onInspectCue: (cueId: string) => void;
 	picker: ReturnType<typeof useNativePicker<"video">>;
 	bindingPending: boolean;
 	bindingError: Error | null;
@@ -104,7 +106,11 @@ export function SubtitleOnlyWorkspace({
 							? (secondaryByCueId.get(cue.cue_id) ?? [])
 							: [];
 						return (
-							<article key={cue.cue_id} className="video-doc-cue">
+							<article
+								key={cue.cue_id}
+								className="video-doc-cue"
+								onPointerDown={() => onInspectCue(cue.cue_id)}
+							>
 								<span className="video-doc-time">
 									{videoTime(cue.start_ms)}
 								</span>

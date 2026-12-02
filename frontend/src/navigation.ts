@@ -235,6 +235,17 @@ export function settingsReadingReturn(
 	return null;
 }
 
+export function settingsReturnUrl(location: {
+	pathname: string;
+	search: string;
+	hash: string;
+}) {
+	const path = location.pathname
+		.replace(/\/$/, "")
+		.replace(/^\/(materials|segments)/i, (prefix) => prefix.toLowerCase());
+	return `${path}${location.search}${location.hash}`;
+}
+
 export function settingsReturnState(
 	location: { pathname: string; search: string; hash: string; state: unknown },
 	materialType?: "video",
@@ -251,7 +262,7 @@ export function settingsReturnState(
 			: { to: "/sources", label: "来源目录" };
 		return returnState(
 			{
-				to: `${location.pathname.replace(/\/$/, "").replace(/^\/(materials|segments)/i, (path) => path.toLowerCase())}${location.search}${location.hash}`,
+				to: settingsReturnUrl(location),
 				label: isVideo ? "观看" : isReader ? "阅读" : "片段",
 			},
 			returnDestination(location.state, fallback),

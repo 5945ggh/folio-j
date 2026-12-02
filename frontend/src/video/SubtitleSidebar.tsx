@@ -70,7 +70,10 @@ const CueRow = memo(function CueRow({
 					data-tooltip="播放此句"
 					data-tooltip-align="start"
 					data-tooltip-pos="bottom"
-					onClick={() => onJumpToCue(cue)}
+					onClick={() => {
+						onInspectCue(cue.cue_id);
+						onJumpToCue(cue);
+					}}
 				>
 					<span className="video-cue-time-text">{time}</span>
 					<span className="video-cue-play" aria-hidden="true">
@@ -125,6 +128,7 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 	interactionCueId,
 	loopCueId,
 	followPlayback,
+	originAnchored,
 	savedScrollTop,
 	tokensForCue,
 	onFollowChange,
@@ -138,6 +142,7 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 	interactionCueId: string | null;
 	loopCueId: string | null;
 	followPlayback: boolean;
+	originAnchored: boolean;
 	savedScrollTop: RefObject<number>;
 	tokensForCue: (cueId: string) => readonly MaterialReadingToken[] | undefined;
 	onFollowChange: (follow: boolean) => void;
@@ -160,6 +165,7 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 
 	const positionTarget = useCallback(
 		(follow: boolean) => {
+			if (originAnchored && follow) return;
 			const list = listRef.current;
 			const row = followCueId && rows.current.get(followCueId);
 			if (!list || !row || !list.clientHeight) return;
@@ -193,16 +199,16 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 			list.scrollTo({ top, behavior: "instant" });
 			savedScrollTop.current = list.scrollTop;
 		},
-		[followCueId, savedScrollTop],
+		[followCueId, savedScrollTop, originAnchored],
 	);
 
 	useLayoutEffect(() => {
 		const list = listRef.current;
-		if (list) {
+		if (list && !originAnchored) {
 			list.scrollTop = savedScrollTop.current;
 			savedScrollTop.current = list.scrollTop;
 		}
-	}, [savedScrollTop]);
+	}, [savedScrollTop, originAnchored]);
 	useLayoutEffect(() => {
 		positionTarget(followPlayback);
 	}, [followPlayback, positionTarget]);

@@ -463,6 +463,7 @@ try {
 		["video-catalog", () => videoCatalogRegression(harness)],
 		["video-native-picker", () => videoNativePicker(harness)],
 		["video-player", () => videoPlayerRegression(harness)],
+		["video-origin", () => videoPlayerRegression(harness)],
 		["video-study", () => videoPlayerRegression(harness)],
 		["startup-page", () => startupPageRegression(harness)],
 		["app-theme", () => appTheme(harness, preview)],

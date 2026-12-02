@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
+import { settingsPageReturn, settingsReturnUrl } from "../navigation";
 import { readerSessionRoute } from "../navigation/reader-session-route";
 import {
 	advanceRetainedSession,
@@ -22,11 +23,28 @@ export function ReaderSessionHost() {
 	const location = useLocation();
 	const route = readerSessionRoute(location.pathname, location.state);
 	const materialId = route?.kind === "reader" ? route.materialId : undefined;
+	const settingsReturn = useRef<string | undefined>(undefined);
 	const current = useMemo(
 		() =>
-			materialId ? { key: materialId, value: { materialId, location } } : null,
+			materialId
+				? {
+						key: materialId,
+						value: {
+							materialId,
+							location,
+							resumeFromSettings:
+								settingsReturn.current === settingsReturnUrl(location),
+						},
+					}
+				: null,
 		[materialId, location],
 	);
+	useLayoutEffect(() => {
+		settingsReturn.current =
+			route?.kind === "settings"
+				? settingsPageReturn(location.state)?.to
+				: undefined;
+	}, [route?.kind, location.state]);
 	const [state, setState] = useState(
 		emptyRetainedSession<MaterialSessionEntry>,
 	);

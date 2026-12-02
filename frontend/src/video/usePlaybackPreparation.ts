@@ -14,11 +14,13 @@ import {
 	type PlaybackJobResponse,
 	type PlaybackPlanResponse,
 	type PlaybackPreparing,
+	type PlaybackReady,
 } from "./api";
 import { detectBrowserCapabilities } from "./browser-capabilities";
 
 export type PlaybackPreparation =
-	| PlaybackPlanResponse
+	| Exclude<PlaybackPlanResponse, PlaybackReady>
+	| (PlaybackReady & { streamInstance: number })
 	| { status: "idle" | "checking" }
 	| { status: "error"; error: Error }
 	| (Omit<PlaybackPreparing, "status"> & {
@@ -54,6 +56,8 @@ export function usePlaybackPreparation({
 	isViewActive,
 	flushBindingPreferences,
 	refetchPlayer,
+	freshPlayer,
+	shouldStayPaused,
 	resumeIntent,
 	pauseForReplacement,
 	resetStream,
@@ -67,6 +71,8 @@ export function usePlaybackPreparation({
 	refetchPlayer: () => Promise<
 		{ isError: true; error: Error } | { isError: false }
 	>;
+	freshPlayer: boolean;
+	shouldStayPaused: () => boolean;
 	resumeIntent: RefObject<boolean>;
 	pauseForReplacement: () => void;
 	resetStream: () => void;
@@ -79,8 +85,10 @@ export function usePlaybackPreparation({
 		request?: AbortController;
 		timer?: ReturnType<typeof setTimeout>;
 		autoPlayAfterPreparation?: boolean;
+		readyStream?: string;
 	}>({});
 	const compatible = useRef(false);
+	const streamInstance = useRef(0);
 	const cancelResume = useCallback(() => {
 		work.current.autoPlayAfterPreparation = false;
 		resumeIntent.current = false;
@@ -115,6 +123,7 @@ export function usePlaybackPreparation({
 		}: PlanOptions = {}): Promise<void> {
 			if (!isViewActive()) return;
 			const current = interrupt();
+			if (shouldStayPaused()) play = "paused";
 			const requestWork = work.current;
 			const controller = new AbortController();
 			requestWork.request = controller;
@@ -134,6 +143,11 @@ export function usePlaybackPreparation({
 					controller.signal,
 				);
 				if (!current()) return;
+				if (plan.status === "ready") {
+					requestWork.readyStream = plan.stream_url;
+					setPreparation({ ...plan, streamInstance: ++streamInstance.current });
+					return;
+				}
 				if (plan.status === "preparing" && requestWork.autoPlayAfterPreparation)
 					resumeIntent.current = true;
 				clearMediaError();
@@ -180,7 +194,15 @@ export function usePlaybackPreparation({
 				});
 			}
 		},
-		[id, isViewActive, interrupt, resumeIntent, resetStream, clearMediaError],
+		[
+			id,
+			isViewActive,
+			interrupt,
+			resumeIntent,
+			resetStream,
+			clearMediaError,
+			shouldStayPaused,
+		],
 	);
 
 	const activated = useRef(false);
@@ -191,11 +213,11 @@ export function usePlaybackPreparation({
 		activated.current = true;
 		const current = captureCurrent();
 		const activationWork = work.current;
-		activationWork.autoPlayAfterPreparation = !returning;
+		activationWork.autoPlayAfterPreparation = !returning && !shouldStayPaused();
 		void (async () => {
 			await flushBindingPreferences();
 			if (!current()) return;
-			if (returning) {
+			if (returning && !freshPlayer) {
 				const fresh = await refetchPlayer();
 				if (!current()) return;
 				if (fresh.isError) {
@@ -216,6 +238,8 @@ export function usePlaybackPreparation({
 		flushBindingPreferences,
 		prepare,
 		refetchPlayer,
+		freshPlayer,
+		shouldStayPaused,
 	]);
 
 	async function cancelJob() {
@@ -236,11 +260,16 @@ export function usePlaybackPreparation({
 		}
 	}
 
+	const isCurrentStream = useCallback(
+		(url: string) => work.current.readyStream === url && isViewActive(),
+		[isViewActive],
+	);
 	return {
 		preparation,
 		prepare,
 		cancelJob,
 		cancelResume,
 		beginBindingChange: interrupt,
+		isCurrentStream,
 	};
 }

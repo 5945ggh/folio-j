@@ -58,6 +58,7 @@ import {
 } from "./preferences";
 import { SubtitleOnlyWorkspace } from "./SubtitleOnlyWorkspace";
 import { SubtitleSidebar } from "./SubtitleSidebar";
+import type { VideoOrigin, VideoOriginSeek } from "./segment-origin";
 import { playbackShortcut } from "./shortcuts";
 import { secondaryTranslation } from "./study-selection";
 import {
@@ -75,6 +76,7 @@ import {
 	tokenHintsForCuePassage,
 } from "./timeline";
 import { usePlaybackPreparation } from "./usePlaybackPreparation";
+import { useVideoOriginHighlight } from "./useVideoOriginHighlight";
 import { useVideoSelection } from "./useVideoSelection";
 import { VideoSelectionToolbar } from "./VideoLookupText";
 import { VideoStage } from "./VideoStage";
@@ -105,16 +107,23 @@ export function VideoPlayerSession({
 	initialMaterial,
 	returnTo,
 	location,
+	origin = null,
+	originSeek,
+	freshPlayer = false,
+	checkingOrigin = false,
 }: {
 	id: string;
 	initialMaterial?: Material;
 	returnTo: ReturnDestination;
 	location: Location;
+	origin?: VideoOrigin | null;
+	originSeek: VideoOriginSeek;
+	freshPlayer?: boolean;
+	checkingOrigin?: boolean;
 }) {
 	const host = useViewActivity();
 	const client = useQueryClient();
 	const activeRef = useRef(host.active);
-	activeRef.current = host.active;
 	const mountedRef = useRef(false);
 	useLayoutEffect(() => {
 		mountedRef.current = true;
@@ -130,6 +139,11 @@ export function VideoPlayerSession({
 	const [fullscreenPortal, setFullscreenPortal] =
 		useState<HTMLDivElement | null>(null);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
+	const checkingOriginRef = useRef(checkingOrigin);
+	const shouldStayPaused = useCallback(
+		() => checkingOriginRef.current || originSeek.keepPaused,
+		[originSeek],
+	);
 	const progressFillRef = useRef<HTMLDivElement | null>(null);
 
 	const [localPrefs, setLocalPrefs] = useState<VideoLocalPreferences>(
@@ -163,15 +177,27 @@ export function VideoPlayerSession({
 	const playerQuery = useQuery({
 		queryKey: videoKeys.player(id),
 		queryFn: ({ signal }) => getVideoPlayer(id, signal),
-		staleTime: 0,
+		staleTime: freshPlayer ? Infinity : 0,
 		retry: false,
 		enabled: host.active,
 		refetchOnWindowFocus: false,
 	});
-	const player =
-		playerQuery.isFetchedAfterMount && playerQuery.isSuccess
+	const fetchedPlayer =
+		(freshPlayer || playerQuery.isFetchedAfterMount) && playerQuery.isSuccess
 			? playerQuery.data
 			: undefined;
+	const originMismatch = Boolean(
+		origin &&
+			fetchedPlayer &&
+			(origin.materialId !== fetchedPlayer.material_id ||
+				origin.versionId !== fetchedPlayer.version_id),
+	);
+	const player = originMismatch ? undefined : fetchedPlayer;
+	activeRef.current = host.active && !originMismatch;
+	checkingOriginRef.current =
+		checkingOrigin ||
+		originMismatch ||
+		(origin !== null && !originSeek.isCurrent(origin));
 	const knownVersionId = player?.version_id ?? initialMaterial?.version_id;
 	const knownGenerationId = player?.readings_generation_id ?? null;
 
@@ -200,7 +226,7 @@ export function VideoPlayerSession({
 	// 2. Record opened once when player data is ready
 	const [openAction] = useState(() => new OpenAction(crypto.randomUUID()));
 	useEffect(() => {
-		if (!host.active || !player || !playerQuery.isFetchedAfterMount) return;
+		if (!host.active || !player) return;
 		void openAction
 			.run(player.usage.revision, async (actionId, revision) => {
 				try {
@@ -222,14 +248,7 @@ export function VideoPlayerSession({
 			.catch(() => {
 				// Usage recording failure must not block video learning.
 			});
-	}, [
-		host.active,
-		player,
-		playerQuery.isFetchedAfterMount,
-		openAction,
-		id,
-		client,
-	]);
+	}, [host.active, player, openAction, id, client]);
 
 	// 3. Playback state & queues
 	const [displayPrefs, setDisplayPrefs] = useState<VideoDisplayPreferences>(
@@ -252,6 +271,13 @@ export function VideoPlayerSession({
 		null,
 	);
 	const [interactionCueId, setInteractionCueId] = useState<string | null>(null);
+	const inspectCue = useCallback(
+		(cueId: string) => {
+			if (origin && !origin.ranges.has(cueId)) originSeek.takeOver();
+			setInteractionCueId(cueId);
+		},
+		[origin, originSeek],
+	);
 	const [loopCueId, setLoopCueId] = useState<string | null>(null);
 	const [followPlayback, setFollowPlayback] = useState(true);
 	const sidebarScrollTop = useRef(0);
@@ -269,6 +295,7 @@ export function VideoPlayerSession({
 	const [mediaError, setMediaError] = useState<string | null>(null);
 
 	const initialHydrated = useRef(false);
+	const hydratedOrigin = useRef<VideoOrigin | null>(null);
 	const mediaRestoredForStream = useRef<string | null>(null);
 	const pendingResumePlay = useRef(false);
 	const currentTimeMsRef = useRef(0);
@@ -277,6 +304,7 @@ export function VideoPlayerSession({
 
 	const positionQueueRef = useRef<VideoPositionQueue | null>(null);
 	const bindingQueueRef = useRef<BindingPreferencesQueue | null>(null);
+	const pendingAudioPlan = useRef<(() => boolean) | null>(null);
 	const initialPlayerPositionRef = useRef<
 		VideoPlayerResponse["playback_position"] | null
 	>(null);
@@ -286,7 +314,11 @@ export function VideoPlayerSession({
 
 	useEffect(() => {
 		if (!player) return;
-		if (!initialHydrated.current) {
+		if (
+			!initialHydrated.current ||
+			(origin && hydratedOrigin.current !== origin)
+		) {
+			hydratedOrigin.current = origin;
 			initialHydrated.current = true;
 			const saved = player.playback_position;
 			setDisplayPrefs({ ...saved.display_prefs });
@@ -295,7 +327,7 @@ export function VideoPlayerSession({
 			currentTimeMsRef.current = saved.position_ms;
 			setSyncOffsetMs(player.binding?.sync_offset_ms ?? 0);
 		}
-	}, [player]);
+	}, [player, origin]);
 
 	// Setup serial CAS position queue & register flush barrier
 	const playerVersionId = player?.version_id;
@@ -303,7 +335,7 @@ export function VideoPlayerSession({
 		const initialPos = initialPlayerPositionRef.current;
 		if (!playerVersionId || !initialPos) return;
 		const queue = new VideoPositionQueue({
-			versionId: playerVersionId,
+			versionId: origin?.versionId ?? playerVersionId,
 			initialRevision: initialPos.revision,
 			initialValue: {
 				position_ms: initialPos.position_ms,
@@ -354,7 +386,7 @@ export function VideoPlayerSession({
 			unregister();
 			if (positionQueueRef.current === queue) positionQueueRef.current = null;
 		};
-	}, [id, playerVersionId, client]);
+	}, [id, playerVersionId, client, origin]);
 
 	// A queue belongs to a concrete binding. Its own receipts never reset pending edits.
 	const bindingIdentity = player?.binding
@@ -414,6 +446,8 @@ export function VideoPlayerSession({
 	const capturePosition = useCallback(() => {
 		const video = videoRef.current;
 		if (
+			checkingOriginRef.current ||
+			originSeek.pending ||
 			!video ||
 			!initialHydrated.current ||
 			video.readyState < 1 ||
@@ -424,7 +458,7 @@ export function VideoPlayerSession({
 		currentTimeMsRef.current = ms;
 		setMediaTimeMs(ms);
 		positionQueueRef.current?.schedule({ position_ms: ms }, true);
-	}, []);
+	}, [originSeek]);
 
 	const isViewActive = useCallback(
 		() => activeRef.current && mountedRef.current,
@@ -444,19 +478,45 @@ export function VideoPlayerSession({
 		setPlaying(false);
 	}, []);
 	const clearMediaError = useCallback(() => setMediaError(null), []);
-	const { preparation, prepare, cancelJob, cancelResume, beginBindingChange } =
-		usePlaybackPreparation({
-			id,
-			active: host.active,
-			activation: host.activation,
-			isViewActive,
-			flushBindingPreferences,
-			refetchPlayer: playerQuery.refetch,
-			resumeIntent: pendingResumePlay,
-			pauseForReplacement,
-			resetStream,
-			clearMediaError,
-		});
+	const {
+		preparation,
+		prepare,
+		cancelJob,
+		cancelResume,
+		beginBindingChange,
+		isCurrentStream,
+	} = usePlaybackPreparation({
+		id,
+		active: host.active && !originMismatch,
+		activation: host.activation,
+		isViewActive,
+		flushBindingPreferences,
+		refetchPlayer: playerQuery.refetch,
+		freshPlayer,
+		shouldStayPaused,
+		resumeIntent: pendingResumePlay,
+		pauseForReplacement,
+		resetStream,
+		clearMediaError,
+	});
+	useLayoutEffect(() => {
+		if (!originSeek.enter(origin) || !origin) return;
+		checkingOriginRef.current = false;
+		cancelResume();
+		mediaRestoredForStream.current = null;
+		videoRef.current?.pause();
+		setPlaying(false);
+		setLoopCueId(null);
+		setInteractionCueId(null);
+		setOpenMenu(null);
+		setFullscreen(false);
+		if (
+			document.fullscreenElement &&
+			document.fullscreenElement === fullscreenHostRef.current
+		)
+			void document.exitFullscreen().catch(() => {});
+		setFollowPlayback(false);
+	}, [originSeek, origin, cancelResume]);
 
 	// 5. Pause video & flush position when ViewActivity pauses or page hides
 	const pausePlayback = useCallback(() => {
@@ -509,12 +569,15 @@ export function VideoPlayerSession({
 			if (current()) void prepare({ mode: "automatic" });
 		},
 	});
-	const refreshAudioPlan = useEffectEvent(() => {
-		// The binding mutation requests its own plan after its pending preferences drain.
-		if (bindingMutation.isPending) return;
+	function prepareWithCurrentPlayIntent() {
 		const video = videoRef.current;
 		const resume = pendingResumePlay.current || Boolean(video && !video.paused);
 		void prepare({ play: resume ? "resume" : "paused" });
+	}
+	const refreshAudioPlan = useEffectEvent(() => {
+		// The binding mutation requests its own plan after its pending preferences drain.
+		if (bindingMutation.isPending || pendingAudioPlan.current?.()) return;
+		prepareWithCurrentPlayIntent();
 	});
 
 	const picker = useNativePicker<"video">(
@@ -568,6 +631,13 @@ export function VideoPlayerSession({
 			? preparation.stream_url
 			: null;
 	const canPlayMedia = Boolean(streamUrl) && !mediaError;
+	const originVisible = useVideoOriginHighlight(
+		rootRef,
+		origin,
+		host.active,
+		isUnbound,
+		Boolean(player),
+	);
 
 	// 8. Playback controls & rAF high-precision subtitle/loop driver
 	const publishedRange = useRef({ start: 0, end: 0 });
@@ -605,6 +675,9 @@ export function VideoPlayerSession({
 	}, [syncTimelineToMs]);
 	const restoreConflictingPosition = useEffectEvent(
 		(position: VideoPlaybackPosition) => {
+			originSeek.takeOver();
+			cancelResume();
+			setLoopCueId(null);
 			setDisplayPrefs({ ...position.display_prefs });
 			setPlaybackRate(position.playback_rate);
 			pendingResumePlay.current = false;
@@ -627,15 +700,26 @@ export function VideoPlayerSession({
 					? Math.min(effectiveDurationMs, targetMs)
 					: targetMs,
 			);
-			if (!activeRef.current) return;
 			const video = videoRef.current;
 			if (
-				video &&
-				video.readyState >= 1 &&
-				mediaRestoredForStream.current === video.getAttribute("src")
-			) {
-				video.currentTime = clamped / 1000;
+				!canPlayMedia ||
+				!streamUrl ||
+				!isCurrentStream(streamUrl) ||
+				!video ||
+				!initialHydrated.current ||
+				video.readyState < 1 ||
+				video.error ||
+				video.getAttribute("src") !== streamUrl
+			)
+				return;
+			if (mediaRestoredForStream.current !== streamUrl) {
+				mediaRestoredForStream.current = streamUrl;
+				video.playbackRate = playbackRate;
+				video.volume = localPrefs.volume;
+				video.muted = localPrefs.muted;
 			}
+			video.currentTime = clamped / 1000;
+			originSeek.takeOver();
 			syncTimelineToMs(clamped);
 			if (
 				!options?.keepLoop &&
@@ -645,17 +729,22 @@ export function VideoPlayerSession({
 				setLoopCueId(null);
 			}
 			if (options?.play) {
-				if (
-					video &&
-					video.readyState >= 1 &&
-					mediaRestoredForStream.current === video.getAttribute("src")
-				)
-					void video.play().catch(() => {});
-				else pendingResumePlay.current = true;
+				originSeek.authorizePlayback();
+				void video.play().catch(() => {});
 			}
-			positionQueueRef.current?.schedule({ position_ms: clamped }, true);
 		},
-		[effectiveDurationMs, loopWindow, syncTimelineToMs],
+		[
+			effectiveDurationMs,
+			loopWindow,
+			syncTimelineToMs,
+			originSeek,
+			canPlayMedia,
+			streamUrl,
+			isCurrentStream,
+			playbackRate,
+			localPrefs.volume,
+			localPrefs.muted,
+		],
 	);
 
 	useEffect(() => {
@@ -686,6 +775,7 @@ export function VideoPlayerSession({
 	const togglePlay = useCallback(() => {
 		const video = videoRef.current;
 		if (!video || !canPlayMedia) return;
+		originSeek.authorizePlayback();
 		if (
 			!initialHydrated.current ||
 			mediaRestoredForStream.current !== video.getAttribute("src")
@@ -698,7 +788,7 @@ export function VideoPlayerSession({
 		} else {
 			video.pause();
 		}
-	}, [canPlayMedia]);
+	}, [canPlayMedia, originSeek]);
 
 	const jumpToCue = useCallback(
 		(cue: TimedTextCue, play = true) => {
@@ -797,6 +887,7 @@ export function VideoPlayerSession({
 	]);
 
 	const toggleLoop = useCallback(() => {
+		originSeek.takeOver();
 		if (loopCueId) {
 			setLoopCueId(null);
 			return;
@@ -815,6 +906,7 @@ export function VideoPlayerSession({
 			setLoopCueId(target.cue_id);
 		}
 	}, [
+		originSeek,
 		loopCueId,
 		primaryCues,
 		activeCueIndex,
@@ -842,16 +934,30 @@ export function VideoPlayerSession({
 
 	const changeSyncOffset = useCallback((offsetMs: number) => {
 		const clamped = Math.max(-600_000, Math.min(600_000, Math.round(offsetMs)));
+		syncOffsetRef.current = clamped;
 		setSyncOffsetMs(clamped);
 		void bindingQueueRef.current?.enqueue({ sync_offset_ms: clamped });
 	}, []);
 
-	const changeAudioStream = useCallback((streamIndex: number) => {
-		if (!activeRef.current || !mountedRef.current) return;
-		void bindingQueueRef.current?.enqueue({
-			preferred_audio_stream: streamIndex,
-		});
-	}, []);
+	const selectedAudioStream =
+		"selected_audio_stream" in preparation
+			? preparation.selected_audio_stream
+			: null;
+	async function changeAudioStream(streamIndex: number) {
+		const queue = bindingQueueRef.current;
+		if (!queue || !isViewActive()) return;
+		const patch = { preferred_audio_stream: streamIndex };
+		if (!originSeek.pending || streamIndex === selectedAudioStream) {
+			await queue.enqueue(patch);
+			return;
+		}
+		const current = beginBindingChange();
+		pendingAudioPlan.current = current;
+		await queue.enqueue(patch);
+		if (pendingAudioPlan.current !== current) return;
+		pendingAudioPlan.current = null;
+		if (current()) prepareWithCurrentPlayIntent();
+	}
 
 	// Apply volume / muted / rate when localPrefs or playbackRate change
 	useEffect(() => {
@@ -893,6 +999,13 @@ export function VideoPlayerSession({
 		subtitleTimeMs,
 	);
 	const displayTime = frozenTime ?? subtitleTimeMs;
+	const sidebarGesture = useRef<VideoOrigin | null>(null);
+	const sidebarVisible =
+		displayPrefs.show_sidebar ||
+		originVisible ||
+		(origin !== null &&
+			sidebarGesture.current === origin &&
+			frozenTime !== null);
 	const displayIndex =
 		frozenTime === null
 			? activeCueIndex
@@ -1079,11 +1192,15 @@ export function VideoPlayerSession({
 	// 12. High-frequency keyboard shortcuts & layered Escape
 	const isPlaybackShortcutBlocked = useCallback(
 		() =>
-			Boolean(studyTarget) ||
+			Boolean(
+				studyHost.querySelector(
+					".study-collapse[aria-expanded=true], dialog[open]",
+				),
+			) ||
 			openMenu !== null ||
 			Boolean(dictionaryRef.current?.isOpen()) ||
 			!document.getSelection()?.isCollapsed,
-		[openMenu, studyTarget],
+		[openMenu, studyHost],
 	);
 
 	useEffect(() => {
@@ -1129,6 +1246,7 @@ export function VideoPlayerSession({
 
 			if (
 				!canPlayMedia ||
+				(event.target instanceof Node && studyHost.contains(event.target)) ||
 				isEditableElement(event.target) ||
 				isPlaybackShortcutBlocked()
 			)
@@ -1346,6 +1464,13 @@ export function VideoPlayerSession({
 		<div
 			ref={rootRef}
 			className="video-player-root"
+			onPointerDownCapture={(event) => {
+				sidebarGesture.current =
+					event.target instanceof Element &&
+					event.target.closest(".video-sidebar-list [data-video-cue-text]")
+						? origin
+						: null;
+			}}
 			style={rootStyle}
 			tabIndex={-1}
 			data-subtitle-only={isUnbound || undefined}
@@ -1460,19 +1585,15 @@ export function VideoPlayerSession({
 							<button
 								type="button"
 								className="video-topbar-icon"
-								aria-label={
-									displayPrefs.show_sidebar ? "收起字幕侧栏" : "展开字幕侧栏"
-								}
+								aria-label={sidebarVisible ? "收起字幕侧栏" : "展开字幕侧栏"}
 								data-tooltip-pos="bottom"
 								data-tooltip-align="end"
-								data-tooltip={
-									displayPrefs.show_sidebar ? "收起字幕侧栏" : "展开字幕侧栏"
-								}
-								aria-pressed={displayPrefs.show_sidebar}
+								data-tooltip={sidebarVisible ? "收起字幕侧栏" : "展开字幕侧栏"}
+								aria-pressed={sidebarVisible}
 								aria-controls={sidebarId}
 								onClick={() =>
 									updateDisplayPrefs({
-										show_sidebar: !displayPrefs.show_sidebar,
+										show_sidebar: !sidebarVisible,
 									})
 								}
 							>
@@ -1500,15 +1621,23 @@ export function VideoPlayerSession({
 					<InlineError error={inlineStatusError} />
 				</div>
 			)}
-			{!player && !playerQuery.isError ? (
+			{!player && !playerQuery.isError && !originMismatch ? (
 				<div className="video-loading-state" role="status">
 					正在加载视频字幕…
 				</div>
-			) : playerQuery.isError && !player ? (
+			) : !player ? (
 				<div className="video-error-state">
 					<div className="state-card">
 						<h1>无法打开视频</h1>
-						<InlineError error={playerQuery.error} />
+						<InlineError
+							error={
+								originMismatch
+									? new Error(
+											"视频或字幕版本已变更，无法定位。请重新打开出处。",
+										)
+									: playerQuery.error
+							}
+						/>
 						<div className="actions">
 							<Link
 								className="button secondary"
@@ -1529,6 +1658,7 @@ export function VideoPlayerSession({
 				</div>
 			) : isUnbound && player ? (
 				<SubtitleOnlyWorkspace
+					onInspectCue={inspectCue}
 					primaryCues={primaryCues}
 					secondaryCues={secondaryCues}
 					showSecondary={displayPrefs.show_secondary}
@@ -1551,7 +1681,7 @@ export function VideoPlayerSession({
 			) : (
 				<div
 					className="video-workspace"
-					data-sidebar={displayPrefs.show_sidebar ? "open" : "closed"}
+					data-sidebar={sidebarVisible ? "open" : "closed"}
 				>
 					<VideoStage
 						videoRef={videoRef}
@@ -1580,6 +1710,10 @@ export function VideoPlayerSession({
 						onFallbackTranscode={() => void prepare({ mode: "compatible" })}
 						onVideoMetadata={(video) => {
 							if (
+								!streamUrl ||
+								!isCurrentStream(streamUrl) ||
+								video.getAttribute("src") !== streamUrl ||
+								video.readyState < 1 ||
 								!activeRef.current ||
 								!mountedRef.current ||
 								video !== videoRef.current ||
@@ -1598,13 +1732,26 @@ export function VideoPlayerSession({
 							video.muted = localPrefs.muted;
 							if (streamUrl && mediaRestoredForStream.current !== streamUrl) {
 								mediaRestoredForStream.current = streamUrl;
-								const targetMs = Math.max(
-									0,
-									Math.min(duration ?? Infinity, currentTimeMsRef.current),
-								);
+								const pending = originSeek.pending;
+								const targetMs = pending
+									? cueSeekMediaTimeMs(
+											pending,
+											syncOffsetRef.current,
+											duration ?? player?.binding?.probe.duration_ms,
+										)
+									: Math.max(
+											0,
+											Math.min(duration ?? Infinity, currentTimeMsRef.current),
+										);
 								video.currentTime = targetMs / 1000;
 								syncTimelineToMs(targetMs);
-								if (pendingResumePlay.current) {
+								if (pending && originSeek.consume(pending)) {
+									cancelResume();
+									positionQueueRef.current?.schedule(
+										{ position_ms: targetMs },
+										true,
+									);
+								} else if (pendingResumePlay.current && !shouldStayPaused()) {
 									pendingResumePlay.current = false;
 									void video.play().catch(() => {});
 								}
@@ -1612,6 +1759,8 @@ export function VideoPlayerSession({
 						}}
 						onVideoTimeUpdate={(video) => {
 							if (
+								checkingOriginRef.current ||
+								originSeek.pending ||
 								!activeRef.current ||
 								video !== videoRef.current ||
 								video.seeking ||
@@ -1627,6 +1776,7 @@ export function VideoPlayerSession({
 						}}
 						onVideoPlay={(video) => {
 							if (
+								shouldStayPaused() ||
 								!activeRef.current ||
 								!mountedRef.current ||
 								video !== videoRef.current
@@ -1651,6 +1801,8 @@ export function VideoPlayerSession({
 						}}
 						onVideoSeeked={(video) => {
 							if (
+								checkingOriginRef.current ||
+								originSeek.pending ||
 								!activeRef.current ||
 								video !== videoRef.current ||
 								!initialHydrated.current ||
@@ -1664,6 +1816,9 @@ export function VideoPlayerSession({
 						}}
 						onVideoEnded={(video) => {
 							if (
+								shouldStayPaused() ||
+								!streamUrl ||
+								!isCurrentStream(streamUrl) ||
 								!activeRef.current ||
 								!mountedRef.current ||
 								video !== videoRef.current ||
@@ -1726,10 +1881,7 @@ export function VideoPlayerSession({
 							hasBinding: Boolean(player?.binding),
 							audioStreams:
 								"audio_streams" in preparation ? preparation.audio_streams : [],
-							selectedAudioStream:
-								"selected_audio_stream" in preparation
-									? preparation.selected_audio_stream
-									: null,
+							selectedAudioStream,
 							canFallbackTranscode:
 								preparation.status === "ready" &&
 								preparation.can_fallback_transcode,
@@ -1764,7 +1916,7 @@ export function VideoPlayerSession({
 						studyOpen={studyTarget !== null}
 					/>
 
-					{displayPrefs.show_sidebar && (
+					{sidebarVisible && (
 						<>
 							<hr
 								className="video-sidebar-resizer"
@@ -1854,12 +2006,13 @@ export function VideoPlayerSession({
 									interactionCueId={interactionCueId}
 									loopCueId={loopCueId}
 									followPlayback={followPlayback}
+									originAnchored={originVisible}
 									savedScrollTop={sidebarScrollTop}
 									tokensForCue={tokensForCue}
 									dictionaryMode={dictionaryPreferences.mode}
 									dictionaryEnabled={host.active && dictionaryReady}
 									onJumpToCue={jumpToCue}
-									onInspectCue={setInteractionCueId}
+									onInspectCue={inspectCue}
 									onLookup={handleLookup}
 									onFollowChange={setFollowPlayback}
 								/>
