@@ -46,8 +46,6 @@ async def test_prompt_without_model_or_initialized_settings_is_read_only(tmp_pat
             "【来源】\n来源名称：作品名\n来源说明：作品の背景",
             "【摘录原文】\n昨日は雨だった。",
             "【前后文】\n前文：\n朝のこと。\n\n后文：\n今日は晴れだ。",
-            "昨天是雨天。",
-            "きのうはあめだった",
             "【书籍出处】\n（未关联书籍出处）",
             "手入力の出典",
             "母语：中文",
@@ -58,6 +56,13 @@ async def test_prompt_without_model_or_initialized_settings_is_read_only(tmp_pat
             "小节内可用三级标题，不用一级标题",
         ):
             assert expected in prompt
+        for heading, value in (
+            ("【参考译文（可能不准确）】", "昨天是雨天。"),
+            ("【参考听写（可能不准确）】", "きのうはあめだった"),
+        ):
+            _, found, section = prompt.partition(heading)
+            assert found, heading
+            assert section.partition("【")[0].strip() == value, heading
         assert "秘密の管理メモ" not in prompt
         assert "片段的私有备注" not in prompt
         assert database_dump(database) == before
