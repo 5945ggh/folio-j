@@ -12,6 +12,7 @@ const otherId = "segment-catalog-other";
 const created = "2026-10-20T00:00:00Z";
 const updated = "2026-10-29T00:00:00Z";
 const material: components["schemas"]["MaterialProvenance"] = {
+	kind: "epub_ranges_v1",
 	contract_version: "1",
 	material_id: "catalog-material",
 	version_id: "catalog-version",

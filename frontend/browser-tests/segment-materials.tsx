@@ -1,7 +1,10 @@
 import type { components } from "../src/api/schema";
 import type { SegmentFields } from "../src/content";
 import type { BrowserHarness } from "./harness";
-import { segmentOriginStability } from "./segment-origin-stability";
+import {
+	segmentOriginStability,
+	timedSegmentOrigin,
+} from "./segment-origin-stability";
 
 /** Keep this regression isolated from installed voices and the real device. */
 function segmentSpeech() {
@@ -41,7 +44,7 @@ function segmentSpeech() {
 	return utterances;
 }
 
-export const materialSegment: components["schemas"]["SegmentResponse"] = {
+export const materialSegment = {
 	id: "segment",
 	source_id: "source",
 	text: "目標原文。",
@@ -57,6 +60,7 @@ export const materialSegment: components["schemas"]["SegmentResponse"] = {
 	created_at: "2026-10-23T00:00:00Z",
 	updated_at: "2026-10-23T00:00:00Z",
 	material_provenance: {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "book",
 		version_id: "version",
@@ -73,7 +77,7 @@ export const materialSegment: components["schemas"]["SegmentResponse"] = {
 			},
 		],
 	},
-};
+} satisfies components["schemas"]["SegmentResponse"];
 
 export async function segmentMaterials(h: BrowserHarness, refreshed = true) {
 	const speech = segmentSpeech();
@@ -82,6 +86,7 @@ export async function segmentMaterials(h: BrowserHarness, refreshed = true) {
 		return "segment content preview: saved current translation and distinct historical result";
 	}
 	const originStability = await segmentOriginStability(h, materialSegment);
+	await timedSegmentOrigin(h, materialSegment);
 	const { SegmentForm } = await import("../src/Forms");
 	const { OriginalCard } = await import("../src/segments/OriginalCard");
 	const { ConfirmDialog } = await import("../src/Shared");
@@ -99,6 +104,7 @@ export async function segmentMaterials(h: BrowserHarness, refreshed = true) {
 			return Response.json({
 				segment_id: "segment",
 				status: "resolved",
+				kind: "epub_ranges_v1",
 				assembly_rule: "concat-nfc-v1",
 				chapter_id: "chapter",
 				title: "回归书籍",
@@ -437,6 +443,7 @@ async function segmentContentAggregation(
 	check(provenance, "Translation fixture requires material provenance");
 	const history: components["schemas"]["TranslationResultResponse"] = {
 		id: "saved-history",
+		kind: "epub_ranges_v1",
 		task_id: "task",
 		source_id: "source",
 		material_id: "book",
@@ -519,6 +526,7 @@ async function segmentContentAggregation(
 							: scenario.name === "snapshot-mismatch"
 								? "snapshot_mismatch"
 								: "resolved",
+					kind: "epub_ranges_v1",
 					assembly_rule: "concat-nfc-v1",
 					chapter_id: "chapter",
 					title: "回归书籍",
@@ -765,7 +773,7 @@ async function segmentContentAggregation(
 						body.textContent?.includes(
 							scenario.name === "material-deleted"
 								? "原书已删除"
-								: "原文内容已变更",
+								: "原文与保存的出处不符",
 						) === true,
 					"Unavailable origin must explain the saved snapshot state",
 				);

@@ -19,6 +19,7 @@ type Direction = "horizontal-tb" | "vertical-rl";
 const text = "夕暮れの道を、猫がゆっくりと歩いていた。";
 const translation = "暮色中的路上，一只猫正慢慢地走着。";
 const reference: components["schemas"]["MaterialProvenance"] = {
+	kind: "epub_ranges_v1",
 	contract_version: "1",
 	material_id: "reading-aids",
 	version_id: "v1",
@@ -133,6 +134,7 @@ export async function readingAidsRegression(
 	const identity = await targetIdentity(reference);
 	const result: components["schemas"]["TranslationResultResponse"] = {
 		id: "translation",
+		kind: "epub_ranges_v1",
 		task_id: "task",
 		source_id: "source",
 		material_id: "reading-aids",

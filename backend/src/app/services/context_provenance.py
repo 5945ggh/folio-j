@@ -6,9 +6,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.material_models import EpubMaterial, Material
+from app.material_models import EpubMaterial, Material, TimedTextMaterial
 from app.models import Segment, SegmentMaterialProvenance
-from app.provenance_schemas import SegmentProvenanceResponse
+from app.provenance_schemas import ResolvedOrigin
 from app.services import material_provenance
 
 
@@ -22,6 +22,7 @@ async def _basis(session: AsyncSession, segment_id: str) -> tuple[Any, ...]:
                 SegmentMaterialProvenance.material_id,
                 SegmentMaterialProvenance.version_id,
                 SegmentMaterialProvenance.assembly_rule,
+                SegmentMaterialProvenance.identity_sha256,
                 SegmentMaterialProvenance.payload,
                 Material.source_id,
                 Material.version_id,
@@ -30,7 +31,10 @@ async def _basis(session: AsyncSession, segment_id: str) -> tuple[Any, ...]:
                 Material.metadata_revision,
                 Material.title,
                 Material.deleted_at,
+                Material.material_type,
                 EpubMaterial.compiled_bundle,
+                TimedTextMaterial.compiled_bundle,
+                TimedTextMaterial.duration_ms,
             )
             .select_from(Segment)
             .outerjoin(
@@ -38,6 +42,7 @@ async def _basis(session: AsyncSession, segment_id: str) -> tuple[Any, ...]:
             )
             .outerjoin(Material, Material.id == SegmentMaterialProvenance.material_id)
             .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
+            .outerjoin(TimedTextMaterial, TimedTextMaterial.material_id == Material.id)
             .where(Segment.id == segment_id)
         )
     ).first()
@@ -46,7 +51,7 @@ async def _basis(session: AsyncSession, segment_id: str) -> tuple[Any, ...]:
 
 @dataclass(frozen=True)
 class PreparedContextProvenance:
-    value: SegmentProvenanceResponse
+    value: ResolvedOrigin
     basis: tuple[Any, ...]
 
     async def matches(self, session: AsyncSession, segment_id: str) -> bool:

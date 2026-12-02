@@ -6,6 +6,7 @@ from functools import partial
 from typing import Any, cast
 
 from fastapi import FastAPI, HTTPException
+from pydantic import ValidationError
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,10 +17,12 @@ from app.llm.adapters import CallSnapshot, generate_text
 from app.llm.errors import describe_call_failure
 from app.material_models import Material
 from app.models import Segment
+from app.provenance_schemas import TimedTextLocation, TimedTextProvenance, reference_adapter
 from app.resources import PROMPTS
 from app.services.material_provenance import (
     identity_sha256,
     prepare_reference,
+    receipt_exclusions,
     recheck_reference,
 )
 from app.services.settings import read_credential, redact_credential
@@ -37,11 +40,13 @@ from app.translation_models import (
     TranslationTask,
 )
 from app.translation_schemas import (
+    TimedTranslationResult,
     TranslationCreate,
     TranslationDeleteImpact,
     TranslationHistoryResponse,
     TranslationRemovalResponse,
     TranslationResultResponse,
+    TranslationResultView,
     TranslationSettingsResponse,
     TranslationSettingsUpdate,
     TranslationTaskResponse,
@@ -136,7 +141,7 @@ async def visible_task(session: AsyncSession, task: TranslationTask) -> Material
     await require_source(session, task.source_id)
     material = await session.scalar(select(Material).where(Material.id == task.material_id))
     if material is None:
-        raise HTTPException(404, "书籍不存在")
+        raise HTTPException(404, "素材不存在")
     if material.deleted_at is not None or task.reader_deleted_at is not None:
         linked = await session.scalar(
             select(TranslationAdoption.id)
@@ -154,6 +159,7 @@ async def visible_task(session: AsyncSession, task: TranslationTask) -> Material
 
 
 def task_response(task: TranslationTask) -> TranslationTaskResponse:
+    payload = json.loads(task.payload)
     return TranslationTaskResponse(
         id=task.id,
         source_id=task.source_id,
@@ -162,10 +168,10 @@ def task_response(task: TranslationTask) -> TranslationTaskResponse:
         result_id=task.result_id,
         run_id=task.run_id,
         error=task.error,
-        text=json.loads(task.payload)["text"],
-        material_provenance=json.loads(task.payload)["material_provenance"],
-        context_before=json.loads(task.payload)["context_before"],
-        context_after=json.loads(task.payload)["context_after"],
+        text=payload["text"],
+        material_provenance=payload["material_provenance"],
+        context_before=payload["context_before"],
+        context_after=payload["context_after"],
         created_at=task.created_at,
     )
 
@@ -203,9 +209,10 @@ def result_response(
     task: TranslationTask,
     material: Material,
     adopted_segment_ids: list[str],
-) -> TranslationResultResponse:
+) -> TranslationResultView:
     payload = json.loads(task.payload)
-    return TranslationResultResponse(
+    reference = reference_adapter.validate_python(payload["material_provenance"])
+    fields: dict[str, object] = dict(
         id=result.id,
         task_id=task.id,
         adopted_segment_ids=adopted_segment_ids,
@@ -213,10 +220,7 @@ def result_response(
         material_id=task.material_id,
         material_deleted=material.deleted_at is not None,
         reader_deleted=task.reader_deleted_at is not None,
-        material_provenance=payload["material_provenance"],
         identity_sha256=task.identity_sha256,
-        chapter_id=payload["chapter_id"],
-        parts=payload["parts"],
         text=payload["text"],
         translation=result.translation,
         context_before=payload["context_before"],
@@ -235,9 +239,19 @@ def result_response(
         run_id=task.run_id or "",
         created_at=result.created_at,
     )
+    fields["material_provenance"] = reference
+    if isinstance(reference, TimedTextProvenance):
+        try:
+            location = TimedTextLocation.model_validate(payload.get("location"), strict=True)
+        except ValidationError as exc:
+            raise HTTPException(422, "译文的字幕位置记录无效") from exc
+        return TimedTranslationResult.model_validate(fields | {"location": location})
+    return TranslationResultResponse.model_validate(
+        fields | {"chapter_id": payload["chapter_id"], "parts": payload["parts"]}
+    )
 
 
-async def get_result(session: AsyncSession, result_id: str) -> TranslationResultResponse:
+async def get_result(session: AsyncSession, result_id: str) -> TranslationResultView:
     result = await session.get(TranslationResult, result_id)
     if result is None:
         raise HTTPException(404, "译文不存在")
@@ -253,7 +267,7 @@ async def history(
 ) -> TranslationHistoryResponse:
     material = await session.scalar(select(Material).where(Material.id == material_id))
     if material is None or material.deleted_at is not None:
-        raise HTTPException(404, "书籍不存在")
+        raise HTTPException(404, "素材不存在")
     await require_source(session, material.source_id)
     query = select(TranslationTask).where(
         TranslationTask.material_id == material_id, TranslationTask.reader_deleted_at.is_(None)
@@ -271,7 +285,7 @@ async def history(
     )
     page = rows[:limit]
     result_ids = [task.result_id for task in page if task.result_id is not None]
-    results: list[TranslationResultResponse] = []
+    results: list[TranslationResultView] = []
     if result_ids:
         by_id = {
             row.id: row
@@ -298,7 +312,12 @@ async def accept(
     session: AsyncSession, material_id: str, data: TranslationCreate
 ) -> TranslationTaskResponse:
     limits = load_settings().translation
-    serialized = encode(dict(path_material_id=material_id, **data.model_dump(mode="json")))
+    serialized = encode(
+        dict(
+            path_material_id=material_id,
+            **data.model_dump(mode="json", exclude=receipt_exclusions(data.material_provenance)),
+        )
+    )
     old = await session.scalar(
         select(TranslationTask).where(TranslationTask.request_id == str(data.request_id))
     )
@@ -314,11 +333,11 @@ async def accept(
         or len(data.context_before) + len(data.context_after) > limits.max_context_characters
         or len(data.text) > limits.max_target_characters
     ):
-        raise HTTPException(422, "书籍出处或前后文范围无效，请检查选区和前后文")
+        raise HTTPException(422, "素材出处或前后文范围无效，请检查选区和前后文")
     await session.rollback()
     prepared = await prepare_reference(session, data.source_id, data.material_provenance)
     if data.text != prepared.text:
-        raise HTTPException(422, "原文与书籍出处不符，请重新选择")
+        raise HTTPException(422, "原文与素材出处不符，请重新选择")
     await begin_write(session)
     old = await session.scalar(
         select(TranslationTask).where(TranslationTask.request_id == str(data.request_id))
@@ -332,7 +351,7 @@ async def accept(
         await session.commit()
         return task_response(old)
     material = await recheck_reference(session, prepared)
-    source = await require_source(session, prepared.source_id)
+    source = await require_source(session, prepared.content.identity.source_id)
     count = await session.scalar(
         select(func.count()).select_from(TranslationTask).where(TranslationTask.status.in_(ACTIVE))
     )
@@ -366,8 +385,6 @@ async def accept(
     )
     payload = data.model_dump(mode="json") | dict(
         material_provenance=prepared.reference.model_dump(mode="json"),
-        chapter_id=prepared.chapter_id,
-        parts=[part.model_dump(mode="json") for part in prepared.parts],
         target_language=settings.target_language,
         scheme_name=settings.name,
         scheme_id=settings.id,
@@ -378,6 +395,14 @@ async def accept(
         prompt="\n\n".join(message["content"] for message in messages),
         messages=messages,
     )
+    location = prepared.location
+    if isinstance(location, TimedTextLocation):
+        payload["location"] = location.model_dump(mode="json")
+    else:
+        payload.update(
+            chapter_id=location.chapter_id,
+            parts=[part.model_dump(mode="json") for part in location.parts],
+        )
     task = TranslationTask(
         id=new_ulid(),
         request_id=str(data.request_id),
@@ -417,7 +442,7 @@ async def remove_reader_history(
     await begin_write(session)
     material = await session.scalar(select(Material).where(Material.id == material_id))
     if material is None or material.deleted_at is not None:
-        raise HTTPException(404, "书籍不存在")
+        raise HTTPException(404, "素材不存在")
     await require_source(session, material.source_id)
     tasks = list(
         (
@@ -451,9 +476,7 @@ async def remove_reader_history(
     return response
 
 
-async def segment_results(
-    session: AsyncSession, segment_id: str
-) -> list[TranslationResultResponse]:
+async def segment_results(session: AsyncSession, segment_id: str) -> list[TranslationResultView]:
     await require_segment(session, segment_id)
     ids = (
         await session.scalars(
@@ -580,7 +603,7 @@ async def _execute(application: FastAPI, task_id: str) -> None:
                     run.usage = output.usage
                     run.raw_response = redact_credential(output.raw_response, key)
             except HTTPException:
-                error = "来源或书籍已删除"
+                error = "来源或素材已删除"
             run.finished_at = utc_now()
             task.token = None
             if error:
@@ -661,7 +684,7 @@ async def revoke_tasks(
     if material_id is not None:
         query = query.where(TranslationTask.material_id == material_id)
     for task in (await session.scalars(query)).all():
-        task.status, task.token, task.error = "cancelled", None, "来源或书籍已删除"
+        task.status, task.token, task.error = "cancelled", None, "来源或素材已删除"
         if task.run_id:
             run = await session.get(Run, task.run_id)
             if run:
@@ -673,7 +696,7 @@ async def delete_impact(
 ) -> TranslationDeleteImpact:
     material = await session.scalar(select(Material).where(Material.id == material_id))
     if material is None:
-        raise HTTPException(404, "书籍不存在")
+        raise HTTPException(404, "素材不存在")
     await require_source(session, material.source_id)
     linked = func.count(Segment.id)
     surviving = (

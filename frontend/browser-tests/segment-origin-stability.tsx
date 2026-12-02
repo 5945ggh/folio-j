@@ -9,7 +9,9 @@ const afterLayout = () =>
 
 export async function segmentOriginStability(
 	h: BrowserHarness,
-	segment: Segment,
+	segment: Segment & {
+		material_provenance: components["schemas"]["MaterialProvenance"];
+	},
 ) {
 	const { SegmentMaterialOrigin } = await import(
 		"../src/materials/SegmentMaterialOrigin"
@@ -24,6 +26,7 @@ export async function segmentOriginStability(
 		Response.json({
 			segment_id: segment.id,
 			status,
+			kind: "epub_ranges_v1",
 			assembly_rule: "concat-nfc-v1",
 			title: "保留在背景的书籍标题",
 			chapter_title: "独立的第二行章节标题",
@@ -157,7 +160,7 @@ export async function segmentOriginStability(
 									? "重试"
 									: outcome === "material_deleted"
 										? "原书已删除"
-										: "原文内容已变更",
+										: "原文与保存的出处不符",
 							) === true,
 				"Origin revalidation must settle to its fresh state",
 			);
@@ -261,4 +264,100 @@ export async function segmentOriginStability(
 		dispose();
 	}
 	return verifiedGeometry;
+}
+
+export async function timedSegmentOrigin(h: BrowserHarness, segment: Segment) {
+	const { SegmentMaterialOrigin } = await import(
+		"../src/materials/SegmentMaterialOrigin"
+	);
+	const { sha256 } = await import("../src/translation/state");
+	const reference: components["schemas"]["TimedTextProvenance"] = {
+		kind: "timed_text_v1",
+		contract_version: "1",
+		material_id: "video",
+		version_id: "v1",
+		ranges: [
+			{
+				cue_id: "cue-2",
+				start: 0,
+				end: 1,
+				exact: "声",
+				text_sha256: await sha256("声"),
+				prefix: "",
+				suffix: "",
+			},
+		],
+	};
+	const label = "主字幕 00:00:01–00:00:02";
+	const timed = {
+		...segment,
+		id: "timed-segment",
+		text: "声",
+		material_provenance: reference,
+	};
+	h.mock(async (request) => {
+		if (
+			new URL(request.url).pathname !==
+			`/api/segments/${timed.id}/material-provenance`
+		)
+			throw new Error(`Unexpected request: ${request.url}`);
+		return Response.json({
+			kind: "timed_text_v1",
+			segment_id: timed.id,
+			title: "猫の声",
+			status: "resolved",
+			material_provenance: reference,
+			assembly_rule: "cue-newline-nfc-v1",
+			location: {
+				position_label: label,
+				start_ms: 1000,
+				end_ms: 2000,
+				cue_ranges: [
+					{ cue_id: "cue-2", start: 0, end: 1, start_ms: 1000, end_ms: 2000 },
+				],
+			},
+		} satisfies components["schemas"]["TimedSegmentOrigin"]);
+	});
+	const dispose = await h.mount(<SegmentMaterialOrigin segment={timed} />);
+	try {
+		await h.until(
+			() =>
+				h.container
+					.querySelector('a[href="/materials/video"]')
+					?.textContent?.includes("打开视频工作区") === true &&
+				h.container.textContent?.includes(label) === true,
+			"Video origin must show verified subtitle time and open the workspace without promising an exact jump",
+		);
+	} finally {
+		dispose();
+	}
+	const broken = {
+		...timed,
+		id: "broken-video",
+		material_provenance: null,
+		material_provenance_error: "invalid_reference",
+	} satisfies Segment;
+	h.mock(async () =>
+		Response.json({
+			kind: "timed_text_v1",
+			segment_id: broken.id,
+			status: "invalid_reference",
+			material_provenance: null,
+			location: null,
+			assembly_rule: "cue-newline-nfc-v1",
+		} satisfies components["schemas"]["TimedSegmentOrigin"]),
+	);
+	const unmount = await h.mount(<SegmentMaterialOrigin segment={broken} />);
+	try {
+		await h.until(
+			() => h.container.textContent?.includes("字幕出处无效") === true,
+			"A malformed subtitle reference must still report the failed verification",
+		);
+		h.check(
+			!h.container.querySelector("a"),
+			"A malformed subtitle reference must not expose navigation",
+		);
+	} finally {
+		unmount();
+	}
 }

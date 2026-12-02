@@ -1,12 +1,18 @@
 """Independent translation settings, persistent tasks and explicit adoption."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.provenance_schemas import MaterialProvenance, ProvenancePart
+from app.provenance_schemas import (
+    ExactProvenance,
+    MaterialProvenance,
+    ProvenancePart,
+    TimedTextLocation,
+    TimedTextProvenance,
+)
 from app.schemas import StrictInput
 
 
@@ -39,7 +45,7 @@ class TranslationSettingsResponse(BaseModel):
 class TranslationCreate(StrictInput):
     request_id: UUID
     source_id: str
-    material_provenance: MaterialProvenance
+    material_provenance: ExactProvenance
     text: str = Field(min_length=1, max_length=100000)
     context_before: str = Field(default="", max_length=100000)
     context_after: str = Field(default="", max_length=100000)
@@ -56,13 +62,13 @@ class TranslationTaskResponse(BaseModel):
     run_id: str | None
     error: str | None
     text: str
-    material_provenance: MaterialProvenance
+    material_provenance: ExactProvenance
     context_before: str
     context_after: str
     created_at: datetime
 
 
-class TranslationResultResponse(BaseModel):
+class TranslationResultFields(BaseModel):
     id: str
     task_id: str
     adopted_segment_ids: list[str]
@@ -70,10 +76,7 @@ class TranslationResultResponse(BaseModel):
     material_id: str
     material_deleted: bool
     reader_deleted: bool = False
-    material_provenance: MaterialProvenance
     identity_sha256: str
-    chapter_id: str
-    parts: list[ProvenancePart]
     text: str
     translation: str
     context_before: str
@@ -93,8 +96,26 @@ class TranslationResultResponse(BaseModel):
     created_at: datetime
 
 
+class TranslationResultResponse(TranslationResultFields):
+    kind: Literal["epub_ranges_v1"] = "epub_ranges_v1"
+    material_provenance: MaterialProvenance
+    chapter_id: str
+    parts: list[ProvenancePart]
+
+
+class TimedTranslationResult(TranslationResultFields):
+    kind: Literal["timed_text_v1"] = "timed_text_v1"
+    material_provenance: TimedTextProvenance
+    location: TimedTextLocation
+
+
+TranslationResultView = Annotated[
+    TranslationResultResponse | TimedTranslationResult, Field(discriminator="kind")
+]
+
+
 class TranslationHistoryResponse(BaseModel):
-    results: list[TranslationResultResponse]
+    results: list[TranslationResultView]
     tasks: list[TranslationTaskResponse]
     next_offset: int | None
 

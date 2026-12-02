@@ -8,7 +8,7 @@ import {
 	segmentContextKey,
 } from "../settings/segment-context-api";
 import {
-	getTranslationResult,
+	getEpubTranslationResult,
 	type TranslationResult,
 } from "../translation/api";
 import type { ChapterTranslation } from "./chapter-translations-query";
@@ -104,7 +104,7 @@ export function StudySegmentPanel({
 	const savedTranslation = useQuery({
 		queryKey: ["translation-result", translationResultId],
 		queryFn: ({ signal }) =>
-			getTranslationResult(translationResultId ?? "", signal),
+			getEpubTranslationResult(translationResultId ?? "", signal),
 		enabled: !!translationResultId,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,

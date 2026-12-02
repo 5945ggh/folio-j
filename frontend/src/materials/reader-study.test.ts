@@ -163,6 +163,7 @@ function harness(
 	const mark = (id: string, start: number, end: number): StudyMark => ({
 		segment_id: id,
 		material_provenance: {
+			kind: "epub_ranges_v1",
 			contract_version: "1",
 			material_id: "m",
 			version_id: "v",

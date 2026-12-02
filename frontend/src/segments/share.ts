@@ -25,8 +25,13 @@ export function segmentShareText(
 			origin.push(
 				title.startsWith("《") && title.endsWith("》") ? title : `《${title}》`,
 			);
-		if (provenance.status === "resolved" && provenance.chapter_title?.trim())
-			origin.push(provenance.chapter_title.trim());
+		if (provenance.status === "resolved") {
+			const position =
+				provenance.kind === "timed_text_v1"
+					? provenance.location?.position_label
+					: provenance.chapter_title?.trim();
+			if (position) origin.push(position);
+		}
 	}
 	if (!title && sourceTitle?.trim()) origin.unshift(sourceTitle.trim());
 	const sourceRef = segment.source_ref.trim();

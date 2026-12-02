@@ -507,7 +507,7 @@ async def accept_job(
         if prepared_provenance is None or not await prepared_provenance.matches(
             session, segment.id
         ):
-            raise ChatError(409, "片段的书籍出处已变化，请刷新后重新发送", "stale_provenance")
+            raise ChatError(409, "片段的材料出处已变化，请刷新后重新发送", "stale_provenance")
         snapshot = await make_input_snapshot(
             session,
             thread_id,

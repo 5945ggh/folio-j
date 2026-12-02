@@ -61,6 +61,7 @@ export async function readerSearch(h: BrowserHarness, preview = false) {
 		reader_deleted: false,
 		material_deleted: false,
 		adopted_segment_ids: [],
+		kind: "epub_ranges_v1",
 		task_id: "task",
 		run_id: "run",
 		scheme_id: "scheme",

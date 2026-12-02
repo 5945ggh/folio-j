@@ -118,6 +118,7 @@ test("deletion evicts inactive catalog and reader marks before another subscript
 		material_provenance: {
 			material_id: "book",
 			version_id: "version",
+			kind: "epub_ranges_v1",
 			contract_version: "1",
 			ranges: [],
 		},

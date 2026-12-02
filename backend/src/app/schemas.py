@@ -2,11 +2,12 @@
 
 import unicodedata
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.provenance_schemas import MaterialProvenance
+from app.provenance_schemas import ExactProvenance
 
 
 class StrictInput(BaseModel):
@@ -99,7 +100,7 @@ class SegmentDeleteImpact(BaseModel):
 class SegmentCreate(StrictInput):
     text: str | None = None
     request_id: UUID | None = None
-    material_provenance: MaterialProvenance | None = None
+    material_provenance: ExactProvenance | None = None
     translation_result_id: str | None = None
     translation: str = ""
     context_before: str = ""
@@ -157,7 +158,8 @@ class SegmentUpdate(StrictInput):
 
 
 class SegmentResponse(BaseModel):
-    material_provenance: MaterialProvenance | None = None
+    material_provenance: ExactProvenance | None = None
+    material_provenance_error: Literal["invalid_reference"] | None = None
     id: str
     source_id: str
     text: str

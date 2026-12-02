@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useViewActivity } from "../navigation/view-activity";
-import { getTranslationResult } from "../translation/api";
+import { getEpubTranslationResult } from "../translation/api";
 import { ReaderPanel } from "./ReaderControls";
 import { useReaderSessionRefresh } from "./reader-session-query";
 
@@ -22,7 +22,7 @@ export function ReaderSearchTranslation({
 	const query = useQuery({
 		queryKey: key,
 		queryFn: async ({ signal }) => {
-			const result = await getTranslationResult(resultId, signal);
+			const result = await getEpubTranslationResult(resultId, signal);
 			if (
 				result.reader_deleted ||
 				result.material_deleted ||

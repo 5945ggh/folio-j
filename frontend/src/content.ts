@@ -3,6 +3,9 @@ import type { components } from "./api/schema";
 
 export type Source = components["schemas"]["SourceResponse"];
 export type Segment = components["schemas"]["SegmentResponse"];
+export function hasMaterialOrigin(segment: Segment): boolean {
+	return !!(segment.material_provenance || segment.material_provenance_error);
+}
 export type SourceFields = Required<components["schemas"]["SourceCreate"]>;
 export type SegmentFields = Required<
 	Omit<components["schemas"]["SegmentUpdate"], "expected_revision">

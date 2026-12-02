@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Segment } from "../content";
+import { hasMaterialOrigin, type Segment } from "../content";
 import { LookupText } from "../dictionary/LookupText";
 import { SegmentMaterialOrigin } from "../materials/SegmentMaterialOrigin";
 import { ConfirmDialog, dateLabel } from "../Shared";
@@ -185,7 +185,7 @@ export function OriginalCard({
 								</section>
 							)}
 							<SegmentTranslations segmentId={segment.id} />
-							{(segment.material_provenance ||
+							{(hasMaterialOrigin(segment) ||
 								segment.source_ref.trim() ||
 								segment.note.trim()) && (
 								<section
@@ -195,9 +195,7 @@ export function OriginalCard({
 									<h3 className="segment-group-title">出处与备注</h3>
 									<SegmentMaterialOrigin segment={segment} />
 									<Field
-										label={
-											segment.material_provenance ? "出处补充" : "出处说明"
-										}
+										label={hasMaterialOrigin(segment) ? "出处补充" : "出处说明"}
 										value={segment.source_ref}
 									/>
 									<Field label="备注" value={segment.note} />

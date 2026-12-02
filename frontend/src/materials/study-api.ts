@@ -4,8 +4,14 @@ import { errorMessage, RequestError } from "../content";
 import type { Chapter } from "./api";
 
 export type MaterialProvenance = components["schemas"]["MaterialProvenance"];
-export type SegmentProvenance =
+export type EpubSegmentProvenance =
 	components["schemas"]["SegmentProvenanceResponse"];
+export type SegmentProvenance = Awaited<
+	ReturnType<typeof getSegmentProvenance>
+>;
+export type ExactProvenance = NonNullable<
+	components["schemas"]["SegmentCreate"]["material_provenance"]
+>;
 export type MaterialSegmentInput = components["schemas"]["SegmentCreate"];
 export type StudyTarget = { reference: MaterialProvenance; chapter: Chapter };
 export type ChapterSegment = components["schemas"]["MaterialChapterSegment"];
@@ -68,7 +74,7 @@ export async function getSegmentProvenance(id: string, signal?: AbortSignal) {
 
 export async function matchMaterialSegments(
 	sourceId: string,
-	reference: MaterialProvenance,
+	reference: ExactProvenance,
 	signal?: AbortSignal,
 ) {
 	const response = await api.POST(
@@ -84,7 +90,7 @@ export async function matchMaterialSegments(
 
 export async function selectMaterialSegment(
 	segmentId: string,
-	reference: MaterialProvenance,
+	reference: ExactProvenance,
 ) {
 	const response = await api.POST(
 		"/api/segments/{segment_id}/material-provenance/select",

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.provenance_schemas import MaterialProvenance, SegmentProvenanceResponse
+from app.provenance_schemas import ExactProvenance, ResolvedOrigin
 from app.schemas import (
     SegmentCreate,
     SegmentDeleteImpact,
@@ -131,13 +131,13 @@ async def delete_segment(segment_id: str, session: Session, request: Request) ->
 
 @router.get(
     "/segments/{segment_id}/material-provenance",
-    response_model=SegmentProvenanceResponse,
+    response_model=ResolvedOrigin,
     operation_id="getSegmentMaterialProvenance",
 )
 async def get_segment_material_provenance(
     segment_id: str,
     session: Session,
-) -> SegmentProvenanceResponse:
+) -> ResolvedOrigin:
     return await material_provenance.resolve(session, segment_id)
 
 
@@ -148,7 +148,7 @@ async def get_segment_material_provenance(
 )
 async def match_segment_material_provenance(
     source_id: str,
-    data: MaterialProvenance,
+    data: ExactProvenance,
     session: Session,
 ) -> SegmentProvenanceMatches:
     return await material_provenance.matches(session, source_id, data)
@@ -161,7 +161,7 @@ async def match_segment_material_provenance(
 )
 async def select_segment_material_provenance(
     segment_id: str,
-    data: MaterialProvenance,
+    data: ExactProvenance,
     session: Session,
 ) -> SegmentResponse:
     return await material_provenance.select_existing(session, segment_id, data)

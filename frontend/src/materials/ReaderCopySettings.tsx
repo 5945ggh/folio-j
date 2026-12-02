@@ -48,6 +48,7 @@ const exampleChapter: Chapter = {
 	],
 };
 const exampleReference: Parameters<typeof buildContextCopy>[1] = {
+	kind: "epub_ranges_v1",
 	contract_version: "1",
 	material_id: exampleChapter.material_id,
 	version_id: exampleChapter.version_id,

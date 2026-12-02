@@ -23,6 +23,7 @@ async function segmentShareComponentRegression(h: BrowserHarness) {
 		segment_id: materialSegment.id,
 		status: "resolved" as const,
 		material_provenance: materialSegment.material_provenance ?? null,
+		kind: "epub_ranges_v1" as const,
 		assembly_rule: "concat-nfc-v1",
 		title: "回帰テストの本",
 		chapter_title: "第3章",

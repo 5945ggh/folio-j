@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
-import type { Segment } from "../content";
+import { hasMaterialOrigin, type Segment } from "../content";
 import { returnDestination, returnState } from "../navigation";
 import { InlineError } from "../Shared";
 import { originFailure } from "./reader-origin";
@@ -20,19 +20,27 @@ export function SegmentMaterialOrigin({
 		to: `/sources/${segment.source_id}`,
 		label: "所属来源",
 	});
+	const hasOrigin = hasMaterialOrigin(segment);
 	const origin = useQuery({
 		queryKey: ["segments", segment.id, "material-provenance"],
 		queryFn: ({ signal }) => getSegmentProvenance(segment.id, signal),
-		enabled: !!segment.material_provenance,
+		enabled: hasOrigin,
 		refetchOnMount: "always",
 	});
-	if (!segment.material_provenance) return null;
+	if (!hasOrigin) return null;
 	// A dialog mounts another observer of this query. Keep the last verified
 	// identity in place while it refreshes, but wait for verification to navigate.
 	const saved = origin.data;
 	const failure = saved ? originFailure(saved) : null;
 	const title = saved?.title;
-	const chapter = saved && !failure ? saved.chapter_title : null;
+	const video = saved?.kind === "timed_text_v1";
+	const materialId =
+		saved?.kind !== "unknown" ? saved?.material_provenance?.material_id : null;
+	const chapter =
+		!failure &&
+		(saved?.kind === "timed_text_v1"
+			? saved.location?.position_label
+			: saved?.kind === "epub_ranges_v1" && saved.chapter_title);
 	return (
 		<section
 			className="segment-material-origin"
@@ -91,19 +99,23 @@ export function SegmentMaterialOrigin({
 					aria-disabled="true"
 					title="正在核对出处"
 				>
-					在原文中定位 →
+					{video ? "打开视频工作区 →" : "在原文中定位 →"}
 				</span>
-			) : showReturnLink ? (
+			) : showReturnLink && materialId ? (
 				<Link
 					className="segment-material-origin-link"
-					to={`/materials/${segment.material_provenance.material_id}?segment=${segment.id}`}
+					to={
+						video
+							? `/materials/${materialId}`
+							: `/materials/${materialId}?segment=${segment.id}`
+					}
 					state={returnState(
 						{ to: `${location.pathname}${location.search}`, label: "学习片段" },
 						parent,
-						`/materials/${segment.material_provenance.material_id}`,
+						`/materials/${materialId}`,
 					)}
 				>
-					在原文中定位 →
+					{video ? "打开视频工作区 →" : "在原文中定位 →"}
 				</Link>
 			) : null}
 		</section>

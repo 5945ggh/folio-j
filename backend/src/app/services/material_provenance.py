@@ -5,31 +5,52 @@ import hashlib
 import json
 import unicodedata
 from dataclasses import dataclass
-from typing import cast
+from typing import Literal, cast
 
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalog_schemas import SegmentProvenanceSummary
+from app import timed_text_storage
+from app.catalog_schemas import (
+    CatalogOriginSummary,
+    SegmentProvenanceSummary,
+    TimedSegmentSummary,
+    UnlocatedSummary,
+)
 from app.epub_schemas import CompiledBook, CompiledResource
 from app.epub_storage import decode as decode_epub
 from app.ids import new_ulid
-from app.material_models import EpubMaterial, Material
+from app.material_models import EpubMaterial, Material, TimedTextMaterial
 from app.models import Segment, SegmentMaterialProvenance, Source
 from app.provenance_schemas import (
-    ASSEMBLY_RULE,
     MAX_PROVENANCE_CONTEXT,
     MAX_PROVENANCE_MATCHES,
     MAX_PROVENANCE_TEXT,
+    CuePosition,
+    CueRange,
+    ExactProvenance,
     MaterialProvenance,
     MaterialProvenanceRange,
     ProvenancePart,
+    ResolvedOrigin,
     SegmentProvenanceResponse,
+    TimedSegmentOrigin,
+    TimedTextLocation,
+    TimedTextProvenance,
+    UnlocatedSegmentOrigin,
+    assembly_rule,
+    reference_adapter,
 )
 from app.schemas import SegmentCreate, SegmentProvenanceMatches, SegmentResponse
-from app.services.material_content import EpubContent, MaterialIdentity, load_epub_content
+from app.services.material_content import (
+    EpubContent,
+    MaterialContent,
+    MaterialIdentity,
+    TimedTextContent,
+    load_material_content,
+)
 from app.services.sources import (
     begin_write,
     lock_segment_text,
@@ -39,7 +60,8 @@ from app.services.sources import (
     segment_text_sha256,
     utc_now,
 )
-from app.translation_schemas import TranslationResultResponse
+from app.timed_text_storage import TimedTextBundle, TimedTextCue
+from app.translation_schemas import TimedTranslationResult, TranslationResultView
 
 
 class ProvenanceError(ValueError):
@@ -52,7 +74,18 @@ def failure(code: str, message: str, status: int = 422) -> HTTPException:
     return HTTPException(status, {"code": code, "message": message})
 
 
-def identity_payload(reference: MaterialProvenance) -> str:
+def identity_payload(reference: ExactProvenance) -> str:
+    if isinstance(reference, TimedTextProvenance):
+        return json.dumps(
+            [
+                reference.kind,
+                reference.material_id,
+                reference.version_id,
+                [[item.cue_id, item.start, item.end] for item in reference.ranges],
+            ],
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
     return json.dumps(
         [
             reference.material_id,
@@ -67,7 +100,7 @@ def identity_payload(reference: MaterialProvenance) -> str:
     )
 
 
-def identity_sha256(reference: MaterialProvenance) -> str:
+def identity_sha256(reference: ExactProvenance) -> str:
     return hashlib.sha256(identity_payload(reference).encode()).hexdigest()
 
 
@@ -79,17 +112,18 @@ _TRANSLATION_EDGE_SPACE = (
 )
 
 
-def translation_reference_matches(left: MaterialProvenance, right: MaterialProvenance) -> bool:
+def translation_reference_matches(left: ExactProvenance, right: ExactProvenance) -> bool:
     """Compare exact locations after trimming only the complete ordered target's edges."""
-    if (left.contract_version, left.material_id, left.version_id) != (
+    if (left.kind, left.contract_version, left.material_id, left.version_id) != (
+        right.kind,
         right.contract_version,
         right.material_id,
         right.version_id,
     ):
         return False
 
-    def trimmed(reference: MaterialProvenance) -> list[tuple[str, int, int, int, str, str]]:
-        ranges = list(reference.ranges)
+    def trimmed(reference: ExactProvenance) -> list[tuple[str, int | None, int, int, str, str]]:
+        ranges: list[MaterialProvenanceRange | CueRange] = list(reference.ranges)
         while ranges:
             item = ranges[0]
             exact = item.exact.lstrip(_TRANSLATION_EDGE_SPACE)
@@ -108,11 +142,16 @@ def translation_reference_matches(left: MaterialProvenance, right: MaterialProve
                 )
                 break
             ranges.pop()
-        canonical: list[tuple[str, int, int, int, str, str]] = []
+        canonical: list[tuple[str, int | None, int, int, str, str]] = []
         for item in ranges:
+            resource, spine = (
+                (item.resource_id, item.spine_index)
+                if isinstance(item, MaterialProvenanceRange)
+                else (item.cue_id, None)
+            )
             if canonical and (
-                canonical[-1][0] == item.resource_id
-                and canonical[-1][1] == item.spine_index
+                canonical[-1][0] == resource
+                and canonical[-1][1] == spine
                 and canonical[-1][3] == item.start
                 and canonical[-1][5] == item.text_sha256
             ):
@@ -123,8 +162,8 @@ def translation_reference_matches(left: MaterialProvenance, right: MaterialProve
             else:
                 canonical.append(
                     (
-                        item.resource_id,
-                        item.spine_index,
+                        resource,
+                        spine,
                         item.start,
                         item.end,
                         item.exact,
@@ -259,29 +298,111 @@ def validate_reference(
 
 
 @dataclass(frozen=True)
-class PreparedReference:
-    reference: MaterialProvenance
-    text: str
+class EpubLocation:
     chapter_id: str
     parts: list[ProvenancePart]
-    source_id: str
-    product_sha256: str
-    contract_version: str
-    compiled_bundle: bytes
     chapter_title: str | None
     chapter_percent: int | None
 
 
+@dataclass(frozen=True)
+class PreparedReference:
+    reference: ExactProvenance
+    text: str
+    location: EpubLocation | TimedTextLocation
+    content: MaterialContent
+
+
+def _timestamp(milliseconds: int) -> str:
+    seconds, fraction = divmod(milliseconds, 1000)
+    minutes, seconds = divmod(seconds, 60)
+    return f"{minutes:02}:{seconds:02}.{fraction:03}"
+
+
+class PrimaryTimeline:
+    def __init__(self, bundle: TimedTextBundle) -> None:
+        self.cues = {cue.cue_id: (index, cue) for index, cue in enumerate(bundle.primary_cues)}
+
+    def validate(
+        self, reference: TimedTextProvenance
+    ) -> tuple[TimedTextProvenance, str, TimedTextLocation]:
+        canonical: list[CueRange] = []
+        positions: list[CuePosition] = []
+        previous: tuple[int, TimedTextCue] | None = None
+        for item in reference.ranges:
+            found = self.cues.get(item.cue_id)
+            if found is None:
+                raise ProvenanceError("主字幕中没有此条目")
+            index, cue = found
+            if (
+                item.end > len(cue.text)
+                or segment_text_sha256(cue.text) != item.text_sha256
+                or cue.text[item.start : item.end] != item.exact
+            ):
+                raise ProvenanceError("主字幕与所选原文不符，请重新选择", snapshot=True)
+            start = item.start
+            if previous is not None:
+                previous_index, previous_cue = previous
+                if index == previous_index and start == canonical[-1].end:
+                    start = canonical.pop().start
+                    positions.pop()
+                elif (
+                    index != previous_index + 1
+                    or canonical[-1].end != len(previous_cue.text)
+                    or start != 0
+                ):
+                    raise ProvenanceError("请选择主字幕中的一段连续原文")
+            canonical.append(
+                item.model_copy(
+                    update={
+                        "start": start,
+                        "exact": cue.text[start : item.end],
+                        "prefix": cue.text[max(0, start - MAX_PROVENANCE_CONTEXT) : start],
+                        "suffix": cue.text[item.end : item.end + MAX_PROVENANCE_CONTEXT],
+                    }
+                )
+            )
+            positions.append(
+                CuePosition(
+                    cue_id=cue.cue_id,
+                    start=start,
+                    end=item.end,
+                    start_ms=cue.start_ms,
+                    end_ms=cue.end_ms,
+                )
+            )
+            previous = found
+        text = unicodedata.normalize("NFC", "\n".join(item.exact for item in canonical))
+        if not text.strip() or len(text) > MAX_PROVENANCE_TEXT:
+            raise ProvenanceError(f"请选取非空原文，最多 {MAX_PROVENANCE_TEXT} 个字符")
+        start_ms = min(item.start_ms for item in positions)
+        end_ms = max(item.end_ms for item in positions)
+        location = TimedTextLocation(
+            cue_ranges=positions,
+            start_ms=start_ms,
+            end_ms=end_ms,
+            position_label=f"主字幕 {_timestamp(start_ms)}–{_timestamp(end_ms)}",
+        )
+        return reference.model_copy(update={"ranges": canonical}), text, location
+
+
 def _validate_bundle(
-    material: EpubContent,
-    reference: MaterialProvenance,
+    material: MaterialContent,
+    reference: ExactProvenance,
     *,
     include_location: bool,
 ) -> PreparedReference:
     try:
+        if isinstance(material, TimedTextContent) and isinstance(reference, TimedTextProvenance):
+            timed, text, location = PrimaryTimeline(material.bundle()).validate(reference)
+            return PreparedReference(timed, text, location, material)
+        if not isinstance(material, EpubContent) or not isinstance(reference, MaterialProvenance):
+            raise ProvenanceError("出处类型与素材不符")
         book = material.book()
+    except ProvenanceError:
+        raise
     except ValueError as exc:
-        raise ProvenanceError("书籍内容无法读取，请重新打开本书", snapshot=True) from exc
+        raise ProvenanceError("素材内容无法读取，请重新打开", snapshot=True) from exc
     except HTTPException as exc:
         raise ProvenanceError(str(exc.detail), snapshot=True) from exc
     normalized, target, chapter, parts = validate_reference(book, reference)
@@ -289,21 +410,15 @@ def _validate_bundle(
     return PreparedReference(
         reference=normalized,
         text=target,
-        chapter_id=chapter,
-        parts=parts,
-        source_id=material.identity.source_id,
-        product_sha256=material.identity.product_sha256,
-        contract_version=material.identity.contract_version,
-        compiled_bundle=material.compiled_bundle,
-        chapter_title=title,
-        chapter_percent=percent,
+        location=EpubLocation(chapter, parts, title, percent),
+        content=material,
     )
 
 
 async def prepare_reference(
     session: AsyncSession,
     source_id: str,
-    reference: MaterialProvenance,
+    reference: ExactProvenance,
     *,
     include_location: bool = False,
 ) -> PreparedReference:
@@ -317,15 +432,15 @@ async def prepare_reference(
         )
     )
     if material is None:
-        raise failure("not_found", "书籍不存在或不属于当前来源", 404)
+        raise failure("not_found", "素材不存在或不属于当前来源", 404)
     if material.version_id != reference.version_id:
-        raise failure("stale_provenance", "原书版本不可用，请重新打开本书", 409)
+        raise failure("stale_provenance", "素材版本不可用，请重新打开", 409)
     try:
-        content = await load_epub_content(session, MaterialIdentity.from_material(material))
+        content = await load_material_content(session, MaterialIdentity.from_material(material))
     except HTTPException as exc:
         if exc.status_code == 404:
-            raise failure("not_found", "书籍不存在", 404) from exc
-        raise failure("invalid_provenance", "书籍内容无法读取，请重新打开本书") from exc
+            raise failure("not_found", "素材不存在", 404) from exc
+        raise failure("invalid_provenance", "素材内容无法读取，请重新打开") from exc
     # Validation runs in a thread on an independent value, never a live ORM object.
     await session.rollback()
     try:
@@ -341,38 +456,57 @@ async def prepare_reference(
 
 async def recheck_reference(session: AsyncSession, prepared: PreparedReference) -> Material:
     """Recheck visibility and every immutable input under the caller's transaction."""
-    await require_source(session, prepared.source_id)
+    original = prepared.content
+    await require_source(session, original.identity.source_id)
     material = await session.scalar(
         select(Material)
         .where(
             Material.id == prepared.reference.material_id,
-            Material.source_id == prepared.source_id,
+            Material.source_id == original.identity.source_id,
             Material.deleted_at.is_(None),
         )
         .execution_options(populate_existing=True)
     )
     if material is None:
-        raise failure("not_found", "书籍已删除", 404)
-    if (
-        material.version_id != prepared.reference.version_id
-        or material.product_sha256 != prepared.product_sha256
-        or material.contract_version != prepared.contract_version
-        or await session.scalar(
-            select(EpubMaterial.compiled_bundle).where(EpubMaterial.material_id == material.id)
+        raise failure("not_found", "素材已删除", 404)
+    identity = MaterialIdentity.from_material(material)
+    if isinstance(original, TimedTextContent):
+        row = (
+            await session.execute(
+                select(TimedTextMaterial.compiled_bundle, TimedTextMaterial.duration_ms).where(
+                    TimedTextMaterial.material_id == material.id
+                )
+            )
+        ).first()
+        same_product = row is not None and tuple(row) == (
+            original.compiled_bundle,
+            original.duration_ms,
         )
-        != prepared.compiled_bundle
-    ):
-        raise failure("stale_provenance", "原书内容已变化，请重新打开本书", 409)
+    else:
+        same_product = (
+            await session.scalar(
+                select(EpubMaterial.compiled_bundle).where(EpubMaterial.material_id == material.id)
+            )
+            == original.compiled_bundle
+        )
+    if identity != original.identity or not same_product:
+        raise failure("stale_provenance", "素材内容已变化，请重新打开", 409)
     return material
 
 
 def request_payload(data: SegmentCreate) -> str:
     return json.dumps(
-        data.model_dump(mode="json", exclude_unset=True),
+        data.model_dump(
+            mode="json", exclude_unset=True, exclude=receipt_exclusions(data.material_provenance)
+        ),
         ensure_ascii=True,
         sort_keys=True,
         separators=(",", ":"),
     )
+
+
+def receipt_exclusions(reference: ExactProvenance | None) -> dict[str, set[str]]:
+    return {"material_provenance": {"kind"}} if isinstance(reference, MaterialProvenance) else {}
 
 
 async def replay_creation(
@@ -404,7 +538,7 @@ async def create_material_segment(
 
     reference = data.material_provenance
     if reference is None or data.request_id is None:
-        raise failure("invalid_provenance", "保存所需的书籍出处不完整，请重新选择原文后保存")
+        raise failure("invalid_provenance", "保存所需的素材出处不完整，请重新选择原文后保存")
     try:
         replay = await replay_creation(session, source_id, data)
         if replay is not None:
@@ -413,9 +547,9 @@ async def create_material_segment(
         await session.rollback()
         prepared = await prepare_reference(session, source_id, reference)
         if data.text is not None and data.text != prepared.text:
-            raise failure("invalid_provenance", "原文与书籍出处不符，请重新选择")
+            raise failure("invalid_provenance", "原文与素材出处不符，请重新选择")
         translation_reference: PreparedReference | None = None
-        translation: TranslationResultResponse | None = None
+        translation: TranslationResultView | None = None
         if data.translation_result_id is not None:
             translation = await get_result(session, data.translation_result_id)
             if translation.reader_deleted:
@@ -430,8 +564,12 @@ async def create_material_segment(
             if (
                 translation_reference.text != translation.text
                 or identity_sha256(translation_reference.reference) != translation.identity_sha256
+                or (
+                    isinstance(translation, TimedTranslationResult)
+                    and translation.location != translation_reference.location
+                )
             ):
-                raise failure("invalid_provenance", "译文与所选书籍不符，请重新选择")
+                raise failure("invalid_provenance", "译文与所选素材不符，请重新选择")
         await begin_write(session)
         # Another request may have committed while validation ran outside the write lock.
         replay = await replay_creation(session, source_id, data)
@@ -470,7 +608,7 @@ async def create_material_segment(
             identity_sha256=identity_sha256(prepared.reference),
             request_id=str(data.request_id),
             request_payload=request_payload(data),
-            assembly_rule=ASSEMBLY_RULE,
+            assembly_rule=assembly_rule(prepared.reference),
             created_at=created,
         )
         session.add(segment)
@@ -514,15 +652,16 @@ async def create_material_segment(
 def _matches_saved_reference(segment: Segment, prepared: PreparedReference) -> bool:
     origin = segment.material_provenance
     if origin is None or (
-        origin.assembly_rule != ASSEMBLY_RULE
+        origin.assembly_rule != assembly_rule(prepared.reference)
         or origin.source_id != segment.source_id
         or origin.material_id != prepared.reference.material_id
         or origin.version_id != prepared.reference.version_id
+        or origin.identity_sha256 != identity_sha256(prepared.reference)
         or segment.text != prepared.text
     ):
         return False
     try:
-        stored = MaterialProvenance.model_validate_json(origin.payload)
+        stored = reference_adapter.validate_json(origin.payload)
     except ValidationError:
         return False
     if identity_payload(stored) != identity_payload(prepared.reference):
@@ -537,7 +676,7 @@ def _matches_saved_reference(segment: Segment, prepared: PreparedReference) -> b
 async def matches(
     session: AsyncSession,
     source_id: str,
-    reference: MaterialProvenance,
+    reference: ExactProvenance,
 ) -> SegmentProvenanceMatches:
     try:
         prepared = await prepare_reference(session, source_id, reference)
@@ -573,7 +712,7 @@ async def matches(
 async def select_existing(
     session: AsyncSession,
     segment_id: str,
-    reference: MaterialProvenance,
+    reference: ExactProvenance,
 ) -> SegmentResponse:
     try:
         segment = await require_segment(session, segment_id)
@@ -648,8 +787,12 @@ def _origin_display(title: str | None, chapter: str | None, percent: int | None)
     return " · ".join(item for item in (title, chapter, position) if item) or None
 
 
+def _timed_display(title: str | None, location: TimedTextLocation) -> str:
+    return " · ".join(item for item in (title, location.position_label) if item)
+
+
 def _display_title(
-    segment: Segment, reference: MaterialProvenance, material: Material | None
+    segment: Segment, reference: ExactProvenance, material: Material | None
 ) -> str | None:
     origin = segment.material_provenance
     if (
@@ -664,23 +807,60 @@ def _display_title(
     return material.title if material.title.strip() else None
 
 
-async def resolve(session: AsyncSession, segment_id: str) -> SegmentProvenanceResponse:
+def _snapshot_kind(
+    material_type: str | None, payload: str
+) -> Literal["timed_text_v1", "epub_ranges_v1", "unknown"]:
+    if material_type == "video":
+        return "timed_text_v1"
+    if material_type == "book":
+        return "epub_ranges_v1"
+    try:
+        snapshot = json.loads(payload)
+    except ValueError:
+        return "unknown"
+    kind = cast(dict[str, object], snapshot).get("kind") if isinstance(snapshot, dict) else None
+    if kind == "timed_text_v1":
+        return "timed_text_v1"
+    if kind == "epub_ranges_v1":
+        return "epub_ranges_v1"
+    return "unknown"
+
+
+async def resolve(session: AsyncSession, segment_id: str) -> ResolvedOrigin:
     segment = await require_segment(session, segment_id)
     origin = segment.material_provenance
     if origin is None:
-        return SegmentProvenanceResponse(
-            segment_id=segment_id, material_provenance=None, status="none"
-        )
-    try:
-        reference = MaterialProvenance.model_validate_json(origin.payload)
-    except ValidationError:
-        return SegmentProvenanceResponse(
-            segment_id=segment_id, material_provenance=None, status="invalid_reference"
-        )
-    result = SegmentProvenanceResponse(
-        segment_id=segment_id, material_provenance=reference, status="version_unavailable"
-    )
+        return UnlocatedSegmentOrigin(segment_id=segment_id, status="none")
     material = await session.get(Material, origin.material_id)
+    material_type = material.material_type if material else None
+    try:
+        reference = reference_adapter.validate_json(origin.payload)
+    except ValidationError:
+        reference = None
+    kind = (
+        _snapshot_kind(material_type, origin.payload)
+        if material or reference is None
+        else reference.kind
+    )
+    if reference is None or reference.kind != kind:
+        if kind == "timed_text_v1":
+            return TimedSegmentOrigin(
+                segment_id=segment_id, material_provenance=None, status="invalid_reference"
+            )
+        if kind == "epub_ranges_v1":
+            return SegmentProvenanceResponse(
+                segment_id=segment_id, material_provenance=None, status="invalid_reference"
+            )
+        return UnlocatedSegmentOrigin(segment_id=segment_id, status="invalid_reference")
+    result: ResolvedOrigin
+    if isinstance(reference, TimedTextProvenance):
+        result = TimedSegmentOrigin(
+            segment_id=segment_id, material_provenance=reference, status="version_unavailable"
+        )
+    else:
+        result = SegmentProvenanceResponse(
+            segment_id=segment_id, material_provenance=reference, status="version_unavailable"
+        )
     if material is None:
         return result
     title = _display_title(segment, reference, material)
@@ -694,15 +874,14 @@ async def resolve(session: AsyncSession, segment_id: str) -> SegmentProvenanceRe
         or origin.source_id != segment.source_id
         or origin.material_id != reference.material_id
         or origin.version_id != reference.version_id
-        or origin.assembly_rule != ASSEMBLY_RULE
+        or origin.assembly_rule != assembly_rule(reference)
     ):
         return result.model_copy(update={"status": "invalid_reference"})
-    original_text = segment.text
     source_id = segment.source_id
     try:
         prepared = await prepare_reference(session, source_id, reference, include_location=True)
         # Re-read after off-thread work so ancestor/material deletion cannot expose stale success.
-        await require_segment(session, segment_id)
+        segment = await require_segment(session, segment_id)
         material = await recheck_reference(session, prepared)
     except HTTPException as exc:
         # Ancestor deletion is still a visibility gate, never a historical location status.
@@ -723,15 +902,24 @@ async def resolve(session: AsyncSession, segment_id: str) -> SegmentProvenanceRe
         return result.model_copy(update={"status": "snapshot_mismatch"})
     title = _display_title(segment, reference, material)
     result = result.model_copy(update={"display": title, "title": title})
-    if prepared.text != original_text:
+    if not _matches_saved_reference(segment, prepared):
         return result.model_copy(update={"status": "snapshot_mismatch"})
+    location = prepared.location
+    if isinstance(location, TimedTextLocation):
+        return result.model_copy(
+            update={
+                "status": "resolved",
+                "location": location,
+                "display": _timed_display(title, location),
+            }
+        )
     return result.model_copy(
         update={
             "status": "resolved",
-            "chapter_id": prepared.chapter_id,
-            "chapter_title": prepared.chapter_title,
-            "parts": prepared.parts,
-            "display": _origin_display(title, prepared.chapter_title, prepared.chapter_percent),
+            "chapter_id": location.chapter_id,
+            "chapter_title": location.chapter_title,
+            "parts": location.parts,
+            "display": _origin_display(title, location.chapter_title, location.chapter_percent),
         }
     )
 
@@ -742,6 +930,7 @@ class _CatalogOrigin:
     material_id: str
     version_id: str
     assembly_rule: str
+    identity_sha256: str
     payload: str
     text: str
 
@@ -755,9 +944,13 @@ class _CatalogMaterial:
     product_sha256: str
     contract_version: str
     compiled_bundle: bytes
+    material_type: str
+    duration_ms: int | None
 
     @classmethod
-    def snapshot(cls, material: Material, compiled_bundle: bytes | None) -> "_CatalogMaterial":
+    def snapshot(
+        cls, material: Material, compiled_bundle: bytes | None, duration_ms: int | None
+    ) -> "_CatalogMaterial":
         return cls(
             material.source_id,
             material.title,
@@ -766,62 +959,119 @@ class _CatalogMaterial:
             material.product_sha256,
             material.contract_version,
             compiled_bundle or b"",
+            material.material_type,
+            duration_ms,
         )
 
-    def identity(self) -> tuple[str, str, str, bytes]:
+    def identity(self) -> tuple[str, str, str, bytes, str, int | None]:
         return (
             self.version_id,
             self.product_sha256,
             self.contract_version,
             self.compiled_bundle,
+            self.material_type,
+            self.duration_ms,
         )
+
+
+def _invalid_catalog_origin(
+    material: _CatalogMaterial | None, payload: str
+) -> CatalogOriginSummary:
+    kind = _snapshot_kind(material.material_type if material else None, payload)
+    if kind == "timed_text_v1":
+        return TimedSegmentSummary(kind=kind, status="invalid_reference")
+    if kind == "epub_ranges_v1":
+        return SegmentProvenanceSummary(status="invalid_reference")
+    return UnlocatedSummary(kind=kind, status="invalid_reference")
 
 
 def _catalog_summary(
     source_id: str,
     origin: _CatalogOrigin,
     material: _CatalogMaterial | None,
-    books: dict[str, CompiledBook | None],
-) -> SegmentProvenanceSummary:
+    products: dict[str, CompiledBook | PrimaryTimeline | None],
+) -> CatalogOriginSummary:
     try:
-        reference = MaterialProvenance.model_validate_json(origin.payload)
+        reference = reference_adapter.validate_json(origin.payload)
     except ValidationError:
-        return SegmentProvenanceSummary(status="invalid_reference")
+        reference = None
     if (
-        origin.source_id != source_id
+        reference is None
+        or origin.source_id != source_id
         or origin.material_id != reference.material_id
         or origin.version_id != reference.version_id
-        or origin.assembly_rule != ASSEMBLY_RULE
-        or (material is not None and material.source_id != source_id)
+        or origin.assembly_rule != assembly_rule(reference)
+        or (
+            material is not None
+            and (
+                material.source_id != source_id
+                or reference.kind != _snapshot_kind(material.material_type, origin.payload)
+            )
+        )
     ):
-        return SegmentProvenanceSummary(status="invalid_reference")
+        return _invalid_catalog_origin(material, origin.payload)
+    title = material.title if material and material.title.strip() else None
+    result: CatalogOriginSummary
+    if isinstance(reference, TimedTextProvenance):
+        result = TimedSegmentSummary(
+            kind=reference.kind, status="version_unavailable", display=title, title=title
+        )
+    else:
+        result = SegmentProvenanceSummary(status="version_unavailable", display=title, title=title)
     if material is None:
-        return SegmentProvenanceSummary(status="version_unavailable")
-    title = material.title if material.title.strip() else None
-    result = SegmentProvenanceSummary(status="version_unavailable", display=title, title=title)
+        return result
     if material.deleted:
         return result.model_copy(update={"status": "material_deleted"})
     if material.version_id != reference.version_id:
         return result
-    if origin.material_id not in books:
+    if origin.material_id not in products:
+        product: CompiledBook | PrimaryTimeline | None = None
         try:
-            book = decode_epub(material.compiled_bundle)
-            books[origin.material_id] = (
-                book
-                if book.product_sha256 == material.product_sha256
-                and book.contract == material.contract_version
-                else None
-            )
+            if material.material_type == "book":
+                book = decode_epub(material.compiled_bundle)
+                if (
+                    book.product_sha256 == material.product_sha256
+                    and book.contract == material.contract_version
+                ):
+                    product = book
+            elif (
+                material.material_type == "video"
+                and material.contract_version == timed_text_storage.CONTRACT
+                and material.duration_ms is not None
+            ):
+                product = PrimaryTimeline(
+                    timed_text_storage.decode(
+                        material.compiled_bundle,
+                        product_sha256=material.product_sha256,
+                        duration_ms=material.duration_ms,
+                    )
+                )
         except ValueError:
-            books[origin.material_id] = None
-    book = books[origin.material_id]
-    if book is None:
+            pass
+        products[origin.material_id] = product
+    product = products[origin.material_id]
+    if isinstance(product, PrimaryTimeline) and isinstance(reference, TimedTextProvenance):
+        try:
+            normalized, text, location = product.validate(reference)
+        except ProvenanceError:
+            return result.model_copy(update={"status": "snapshot_mismatch"})
+        if text != origin.text or identity_sha256(normalized) != origin.identity_sha256:
+            return result.model_copy(update={"status": "snapshot_mismatch"})
+        return result.model_copy(
+            update={
+                "status": "resolved",
+                "location": location,
+                "display": _timed_display(title, location),
+            }
+        )
+    if not isinstance(product, CompiledBook) or not isinstance(reference, MaterialProvenance):
         return result.model_copy(update={"status": "snapshot_mismatch"})
+    book = product
     try:
-        _, text, chapter_id, parts = validate_reference(book, reference)
+        normalized, text, chapter_id, parts = validate_reference(book, reference)
     except ProvenanceError:
         return result.model_copy(update={"status": "snapshot_mismatch"})
-    if text != origin.text:
+    if text != origin.text or identity_sha256(normalized) != origin.identity_sha256:
         return result.model_copy(update={"status": "snapshot_mismatch"})
     chapter_title, percent = chapter_location(book, chapter_id, parts)
     return result.model_copy(
@@ -838,17 +1088,40 @@ def _catalog_summaries(
     source_id: str,
     origins: dict[str, _CatalogOrigin],
     materials: dict[str, _CatalogMaterial],
-) -> dict[str, SegmentProvenanceSummary]:
-    books: dict[str, CompiledBook | None] = {}
+) -> dict[str, CatalogOriginSummary]:
+    products: dict[str, CompiledBook | PrimaryTimeline | None] = {}
     return {
-        segment_id: _catalog_summary(source_id, origin, materials.get(origin.material_id), books)
+        segment_id: _catalog_summary(source_id, origin, materials.get(origin.material_id), products)
         for segment_id, origin in origins.items()
+    }
+
+
+async def _catalog_materials(
+    session: AsyncSession, material_ids: set[str]
+) -> dict[str, _CatalogMaterial]:
+    rows = await session.execute(
+        select(
+            Material,
+            EpubMaterial.compiled_bundle,
+            TimedTextMaterial.compiled_bundle,
+            TimedTextMaterial.duration_ms,
+        )
+        .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
+        .outerjoin(TimedTextMaterial, TimedTextMaterial.material_id == Material.id)
+        .where(Material.id.in_(material_ids))
+        .execution_options(populate_existing=True)
+    )
+    return {
+        material.id: _CatalogMaterial.snapshot(
+            material, timed if material.material_type == "video" else epub, duration
+        )
+        for material, epub, timed, duration in rows
     }
 
 
 async def catalog_provenance_summaries(
     session: AsyncSession, source_id: str, segments: list[Segment]
-) -> dict[str, SegmentProvenanceSummary]:
+) -> dict[str, CatalogOriginSummary]:
     """Validate one page off-thread, decoding each material once, then recheck visibility."""
     ids = [segment.id for segment in segments]
     origins = {
@@ -857,6 +1130,7 @@ async def catalog_provenance_summaries(
             origin.material_id,
             origin.version_id,
             origin.assembly_rule,
+            origin.identity_sha256,
             origin.payload,
             segment.text,
         )
@@ -864,31 +1138,12 @@ async def catalog_provenance_summaries(
         if (origin := segment.material_provenance) is not None
     }
     material_ids = {origin.material_id for origin in origins.values()}
-    materials = {
-        material.id: _CatalogMaterial.snapshot(material, compiled)
-        for material, compiled in (
-            await session.execute(
-                select(Material, EpubMaterial.compiled_bundle)
-                .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
-                .where(Material.id.in_(material_ids))
-            )
-        ).all()
-    }
+    materials = await _catalog_materials(session, material_ids)
     # Release the read snapshot before potentially expensive EPUB validation.
     await session.rollback()
     summaries = await asyncio.to_thread(_catalog_summaries, source_id, origins, materials)
     await require_source(session, source_id)
-    current_materials = {
-        material.id: _CatalogMaterial.snapshot(material, compiled)
-        for material, compiled in (
-            await session.execute(
-                select(Material, EpubMaterial.compiled_bundle)
-                .outerjoin(EpubMaterial, EpubMaterial.material_id == Material.id)
-                .where(Material.id.in_(material_ids))
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-    }
+    current_materials = await _catalog_materials(session, material_ids)
     unchanged_products = {
         material_id
         for material_id, material in current_materials.items()
@@ -904,12 +1159,18 @@ async def catalog_provenance_summaries(
             .execution_options(populate_existing=True)
         )
     ).all()
-    result: dict[str, SegmentProvenanceSummary] = {}
+    result: dict[str, CatalogOriginSummary] = {}
     for segment in current_segments:
         origin = origins.get(segment.id)
         current_origin = segment.material_provenance
         if origin is None:
-            result[segment.id] = SegmentProvenanceSummary(status="none")
+            result[segment.id] = (
+                UnlocatedSummary(kind="unknown", status="none")
+                if current_origin is None
+                else _invalid_catalog_origin(
+                    current_materials.get(current_origin.material_id), current_origin.payload
+                )
+            )
             continue
         material = current_materials.get(origin.material_id)
         before = materials.get(origin.material_id)
@@ -920,34 +1181,39 @@ async def catalog_provenance_summaries(
             current_origin.material_id,
             current_origin.version_id,
             current_origin.assembly_rule,
+            current_origin.identity_sha256,
             current_origin.payload,
         ) != (
             origin.source_id,
             origin.material_id,
             origin.version_id,
             origin.assembly_rule,
+            origin.identity_sha256,
             origin.payload,
         ):
-            summary = SegmentProvenanceSummary(status="invalid_reference")
+            summary = (
+                UnlocatedSummary(kind="unknown", status="invalid_reference")
+                if current_origin is None
+                else _invalid_catalog_origin(
+                    current_materials.get(current_origin.material_id), current_origin.payload
+                )
+            )
         elif current_summary.status != "snapshot_mismatch":
             summary = current_summary
         elif material is None or before is None or origin.material_id not in unchanged_products:
             # Never attach a chapter derived from an obsolete immutable product.
             summary = current_summary.model_copy(update={"status": "version_unavailable"})
         elif segment.text != origin.text:
-            summary = SegmentProvenanceSummary(
-                status="snapshot_mismatch", title=summary.title, display=summary.title
-            )
+            summary = current_summary
         elif material.title != before.title:
             title = current_summary.title
             # Title is mutable metadata; the validated location remains reliable.
-            summary = summary.model_copy(
-                update={
-                    "title": title,
-                    "display": _origin_display(
-                        title, summary.chapter_title, summary.chapter_percent
-                    ),
-                }
-            )
+            if isinstance(summary, TimedSegmentSummary):
+                display = _timed_display(title, summary.location) if summary.location else title
+            elif isinstance(summary, SegmentProvenanceSummary):
+                display = _origin_display(title, summary.chapter_title, summary.chapter_percent)
+            else:
+                display = title
+            summary = summary.model_copy(update={"title": title, "display": display})
         result[segment.id] = summary
     return result

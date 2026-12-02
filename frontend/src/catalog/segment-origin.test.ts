@@ -10,14 +10,15 @@ const manual: Pick<
 	material_provenance: null,
 	provenance_summary: {
 		status: "none",
+		kind: "unknown",
 		display: null,
 		title: null,
-		chapter_title: null,
 	},
 	source_ref: "",
 };
 const material: typeof manual = {
 	material_provenance: {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "book",
 		version_id: "version",
@@ -132,7 +133,7 @@ test("失效出处保留可靠书名和状态，不沿用失效的章名与位�
 	for (const [status, label] of [
 		["material_deleted", "原书已删除"],
 		["version_unavailable", "原书版本已变更"],
-		["snapshot_mismatch", "原文已变动，无法定位"],
+		["snapshot_mismatch", "原文与保存的出处不符，无法定位"],
 		["invalid_reference", "无法定位到原文"],
 	] as const) {
 		assert.deepEqual(
@@ -149,6 +150,21 @@ test("失效出处保留可靠书名和状态，不沿用失效的章名与位�
 });
 
 test("损坏出处即使缺少原始定位仍显示失效，不冒充手动片段", () => {
+	for (const [kind, label] of [
+		["unknown", "材料出处"],
+		["timed_text_v1", "字幕出处"],
+	] as const) {
+		assert.deepEqual(
+			segmentOriginParts({
+				...manual,
+				provenance_summary: { kind, status: "invalid_reference" },
+			}),
+			[
+				{ kind: "title", text: label },
+				{ kind: "state", text: "无法定位到原文" },
+			],
+		);
+	}
 	assert.deepEqual(
 		segmentOriginParts({
 			...manual,

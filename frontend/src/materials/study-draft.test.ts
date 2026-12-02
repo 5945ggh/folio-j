@@ -21,6 +21,7 @@ const fill = {
 	afterTruncated: false,
 };
 const reference: MaterialProvenance = {
+	kind: "epub_ranges_v1",
 	contract_version: "1",
 	material_id: "m",
 	version_id: "v",

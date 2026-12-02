@@ -22,6 +22,7 @@ const segment: Segment = {
 	updated_at: "2026-10-24T00:00:00Z",
 };
 const provenance: SegmentProvenance = {
+	kind: "epub_ranges_v1",
 	segment_id: segment.id,
 	status: "resolved",
 	material_provenance: null,

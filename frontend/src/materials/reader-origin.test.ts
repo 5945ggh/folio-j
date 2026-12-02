@@ -9,7 +9,7 @@ import {
 } from "./reader-origin.ts";
 import type { ReaderHighlightRange } from "./reader-selection.ts";
 import { referenceParts } from "./reader-selection.ts";
-import type { SegmentProvenance } from "./study-api.ts";
+import type { EpubSegmentProvenance } from "./study-api.ts";
 
 const settings = {
 	font_size: 22,
@@ -66,6 +66,7 @@ for (const item of cases.chapter_cases) {
 			chapter_id: "chapter",
 			assembly_rule: "concat-nfc-v1",
 			material_provenance: {
+				kind: "epub_ranges_v1",
 				contract_version: "1",
 				material_id: "m",
 				version_id: "v",
@@ -79,7 +80,7 @@ for (const item of cases.chapter_cases) {
 				start: item.ranges[index]?.start,
 				end: item.ranges[index]?.end,
 			})),
-		} as SegmentProvenance;
+		} as EpubSegmentProvenance;
 		const anchor = originPosition(origin, settings);
 		assert.equal(anchor.part_index, item.navigation.part_index);
 		assert.equal(anchor.resource_id, item.navigation.resource_id);

@@ -8,7 +8,7 @@ import type { MaterialProvenance } from "../materials/study-api";
 import { useViewActivity } from "../navigation/view-activity";
 import {
 	createTranslation,
-	getTranslationHistory,
+	getEpubTranslationHistory,
 	getTranslationSettings,
 	removeTranslation,
 	stopTranslation,
@@ -62,7 +62,7 @@ export function translationQueryAdapter(
 			return client.fetchQuery({
 				queryKey: ["translations", reference.material_id, identity, 0],
 				queryFn: ({ signal }) =>
-					getTranslationHistory(reference.material_id, 0, identity, signal),
+					getEpubTranslationHistory(reference.material_id, 0, identity, signal),
 				staleTime: 0,
 				retry: false,
 			});
@@ -95,8 +95,9 @@ export function translationQueryAdapter(
 				...(activity?.tasks ?? []),
 			].filter(
 				(task) =>
+					task.material_provenance.kind !== "timed_text_v1" &&
 					translationTargetKey(task.material_provenance) ===
-					translationTargetKey(reference),
+						translationTargetKey(reference),
 			);
 			// A task never becomes active again after a terminal server fact. Polling
 			// another cache can leave an older queued copy behind after a card closes.

@@ -23,6 +23,7 @@ export function marginRecordFixture(base: Schema["MaterialChapterResponse"]) {
 		const from = paragraphs.slice(0, start).join("").length + trim;
 		const to = paragraphs.slice(0, end + 1).join("").length;
 		return {
+			kind: "epub_ranges_v1",
 			contract_version: "1",
 			material_id: base.material_id,
 			version_id: base.version_id,

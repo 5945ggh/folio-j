@@ -14,7 +14,7 @@ from app.chat_models import ChatMessage, ChatThread, Job
 from app.ids import new_ulid
 from app.material_models import Material
 from app.models import Segment, Source
-from app.provenance_schemas import MaterialProvenance
+from app.provenance_schemas import ExactProvenance, reference_adapter
 from app.schemas import (
     SegmentCreate,
     SegmentDeleteImpact,
@@ -127,14 +127,17 @@ async def source_response(session: AsyncSession, source: Source) -> SourceRespon
 
 def segment_response(segment: Segment) -> SegmentResponse:
     origin = segment.material_provenance
-    reference: MaterialProvenance | None = None
+    reference: ExactProvenance | None = None
     if origin is not None:
         try:
-            reference = MaterialProvenance.model_validate_json(origin.payload)
+            reference = reference_adapter.validate_json(origin.payload)
         except ValidationError:
             pass  # Historical text remains readable; the dedicated resolver reports failure.
     return SegmentResponse(
         material_provenance=reference,
+        material_provenance_error="invalid_reference"
+        if origin is not None and reference is None
+        else None,
         id=segment.id,
         source_id=segment.source_id,
         text=segment.text,

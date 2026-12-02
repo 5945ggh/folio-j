@@ -44,6 +44,19 @@ export async function getTranslationHistory(
 	);
 	return requireData(data, error, response.status);
 }
+export async function getEpubTranslationHistory(
+	...args: Parameters<typeof getTranslationHistory>
+) {
+	const history = await getTranslationHistory(...args);
+	return {
+		...history,
+		results: history.results.map((result) => {
+			if (result.kind === "timed_text_v1")
+				throw new Error("字幕译文不属于本书。");
+			return result;
+		}),
+	};
+}
 export async function createTranslation(
 	materialId: string,
 	body: TranslationInput,
@@ -74,6 +87,13 @@ export async function getTranslationResult(id: string, signal?: AbortSignal) {
 		{ params: { path: { result_id: id } }, signal },
 	);
 	return requireData(data, error, response.status);
+}
+export async function getEpubTranslationResult(
+	...args: Parameters<typeof getTranslationResult>
+) {
+	const result = await getTranslationResult(...args);
+	if (result.kind === "timed_text_v1") throw new Error("字幕译文不属于本书。");
+	return result;
 }
 export async function removeTranslation(materialId: string, identity: string) {
 	const { data, error, response } = await api.DELETE(

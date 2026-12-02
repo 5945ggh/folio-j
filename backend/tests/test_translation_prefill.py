@@ -89,7 +89,10 @@ def test_matching_requires_same_material_identity(field: str, value: str) -> Non
 
 
 def test_old_creation_payload_does_not_gain_default_translation_id() -> None:
-    data = {"request_id": str(uuid4()), "material_provenance": reference((0, "文")).model_dump()}
+    data = {
+        "request_id": str(uuid4()),
+        "material_provenance": reference((0, "文")).model_dump(exclude={"kind"}),
+    }
     assert json.loads(request_payload(SegmentCreate.model_validate(data))) == data
 
 

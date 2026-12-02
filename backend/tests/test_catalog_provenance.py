@@ -64,8 +64,7 @@ async def test_catalog_provenance_batch_names_manual_fallback_and_counts(
             assert items[sid]["provenance_summary"] == {
                 "display": None,
                 "title": None,
-                "chapter_title": None,
-                "chapter_percent": None,
+                "kind": "unknown",
                 "status": "none",
             }
         assert items[manual_ids[0]]["source_ref"] == "手动书名"

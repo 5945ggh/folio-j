@@ -8,7 +8,7 @@ import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { requireData } from "../content";
 import {
-	getTranslationHistory,
+	getEpubTranslationHistory,
 	getTranslationTask,
 	type TranslationTask,
 } from "../translation/api";
@@ -48,7 +48,7 @@ export function useMaterialTranslationActivity(
 		staleTime: activation > 0 ? Number.POSITIVE_INFINITY : 0,
 		queryFn: async ({ signal }): Promise<TranslationActivity> => {
 			const previous = client.getQueryData<TranslationActivity>(key);
-			const recent = await getTranslationHistory(
+			const recent = await getEpubTranslationHistory(
 				materialId,
 				0,
 				undefined,

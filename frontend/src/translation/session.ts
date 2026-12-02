@@ -4,7 +4,7 @@ import type {
 } from "../materials/study-api.ts";
 import { prefillContext } from "../materials/study-context.ts";
 import type {
-	getTranslationHistory,
+	getEpubTranslationHistory,
 	TranslationInput,
 	TranslationRemoval,
 	TranslationSettings,
@@ -17,8 +17,12 @@ import {
 	translationTargetKey,
 } from "./state.ts";
 
+type EpubTranslationInput = TranslationInput & {
+	material_provenance: MaterialProvenance;
+};
+
 export type TranslationHistory = Awaited<
-	ReturnType<typeof getTranslationHistory>
+	ReturnType<typeof getEpubTranslationHistory>
 >;
 
 /** Query owns server facts. The session owns eligibility, input and response identity. */
@@ -30,7 +34,10 @@ export interface TranslationQueryAdapter {
 		reference: MaterialProvenance,
 		acceptedTaskId: string | null,
 	): boolean;
-	submit(materialId: string, input: TranslationInput): Promise<TranslationTask>;
+	submit(
+		materialId: string,
+		input: EpubTranslationInput,
+	): Promise<TranslationTask>;
 	accept(task: TranslationTask): void;
 	stop(taskId: string): Promise<TranslationTask>;
 	remove(reference: MaterialProvenance): Promise<TranslationRemoval>;
@@ -164,7 +171,7 @@ export function createTranslationSessions(
 			posted: boolean;
 			epoch: number;
 		} | null = null;
-		private frozen: TranslationInput | null = null;
+		private frozen: EpubTranslationInput | null = null;
 		private chapter: WeakRef<StudyTarget["chapter"]> | undefined;
 		private sourceId: string;
 		constructor(sourceId: string, reference: MaterialProvenance) {

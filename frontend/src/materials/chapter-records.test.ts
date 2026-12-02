@@ -17,6 +17,7 @@ function reference(
 	spine_index = 0,
 ): MaterialProvenance {
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "book",
 		version_id: "version",

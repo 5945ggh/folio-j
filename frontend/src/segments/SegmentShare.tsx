@@ -1,6 +1,6 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import type { Segment, Source } from "../content";
+import { hasMaterialOrigin, type Segment, type Source } from "../content";
 import { getSegmentProvenance } from "../materials/study-api";
 import { segmentShareText } from "./share";
 import "./share.css";
@@ -39,21 +39,21 @@ export function SegmentShare({
 	const [mode, setMode] = useState<CopyMode>("full");
 	const [message, setMessage] = useState("");
 	const [copying, setCopying] = useState(false);
+	const hasOrigin = hasMaterialOrigin(segment);
 	const origin = useQuery({
 		queryKey: ["segments", segment.id, "material-provenance"],
 		queryFn: ({ signal }) => getSegmentProvenance(segment.id, signal),
 		// Subscribe with the page; opening the dialog must not re-enable a stale query.
-		enabled: !!segment.material_provenance,
+		enabled: hasOrigin,
 	});
 	const text = segmentShareText(
 		segment,
 		sourceQuery?.data?.title ?? sourceTitle,
-		segment.material_provenance ? origin : undefined,
+		hasOrigin ? origin : undefined,
 	);
-	const loadingOrigin =
-		!!segment.material_provenance && (origin.isPending || origin.isFetching);
+	const loadingOrigin = hasOrigin && (origin.isPending || origin.isFetching);
 	const hasMaterialTitle =
-		!!segment.material_provenance &&
+		hasOrigin &&
 		origin.isSuccess &&
 		!origin.isFetching &&
 		origin.data.segment_id === segment.id &&
@@ -238,7 +238,7 @@ export function SegmentShare({
 				>
 					{text[mode]}
 				</section>
-				{segment.material_provenance && origin.isError ? (
+				{hasOrigin && origin.isError ? (
 					<p className="segment-share-origin-status" role="status">
 						出处信息加载失败，仍可复制已有内容。
 						<button

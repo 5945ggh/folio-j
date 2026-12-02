@@ -1,6 +1,10 @@
 import type { Chapter, Position, Settings } from "./api.ts";
 import { referenceParts } from "./reader-selection.ts";
-import type { MaterialProvenance, SegmentProvenance } from "./study-api.ts";
+import type {
+	EpubSegmentProvenance,
+	MaterialProvenance,
+	SegmentProvenance,
+} from "./study-api.ts";
 
 /** Exact record navigation uses verified chapter coordinates, never reading-recovery guesses. */
 export function recordOriginPosition(
@@ -38,20 +42,28 @@ export function originFailure(origin: SegmentProvenance): string | null {
 		case "resolved":
 			return null;
 		case "material_deleted":
-			return "原书已删除，无法跳转回原文。";
+			return origin.kind === "timed_text_v1"
+				? "视频素材已删除，无法定位字幕。"
+				: "原书已删除，无法跳转回原文。";
 		case "version_unavailable":
-			return "原书版本已变更，无法跳转回原文。";
+			return origin.kind === "timed_text_v1"
+				? "字幕版本已变更，无法定位。"
+				: "原书版本已变更，无法跳转回原文。";
 		case "snapshot_mismatch":
-			return "原文内容已变更，无法精确定位。";
+			return origin.kind === "timed_text_v1"
+				? "字幕与保存的出处不符，无法定位。"
+				: "原文与保存的出处不符，无法精确定位。";
 		case "none":
-			return "该片段未关联书籍出处。";
+			return "该片段未关联材料出处。";
 		default:
-			return "出处定位信息无效，无法定位原文。";
+			return origin.kind === "timed_text_v1"
+				? "字幕出处无效，无法定位。"
+				: "出处定位信息无效，无法定位原文。";
 	}
 }
 
 export function originPosition(
-	origin: SegmentProvenance,
+	origin: EpubSegmentProvenance,
 	settings: Settings,
 ): Position {
 	const failure = originFailure(origin);

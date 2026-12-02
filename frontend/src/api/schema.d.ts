@@ -2601,6 +2601,42 @@ export interface components {
             /** Vocabulary Size */
             vocabulary_size: number | null;
         };
+        /** CuePosition */
+        CuePosition: {
+            /** Cue Id */
+            cue_id: string;
+            /** End */
+            end: number;
+            /** End Ms */
+            end_ms: number;
+            /** Start */
+            start: number;
+            /** Start Ms */
+            start_ms: number;
+        };
+        /** CueRange */
+        CueRange: {
+            /** Cue Id */
+            cue_id: string;
+            /** End */
+            end: number;
+            /** Exact */
+            exact: string;
+            /**
+             * Prefix
+             * @default
+             */
+            prefix: string;
+            /** Start */
+            start: number;
+            /**
+             * Suffix
+             * @default
+             */
+            suffix: string;
+            /** Text Sha256 */
+            text_sha256: string;
+        };
         /** DataLocationResponse */
         DataLocationResponse: {
             /** Data Directory */
@@ -3412,6 +3448,11 @@ export interface components {
              * @constant
              */
             contract_version: "1";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "epub_ranges_v1";
             /** Material Id */
             material_id: string;
             /** Ranges */
@@ -4221,6 +4262,19 @@ export interface components {
             /** Version Id */
             version_id: string;
         };
+        /** PrimaryPlayerCue */
+        PrimaryPlayerCue: {
+            /** Cue Id */
+            cue_id: string;
+            /** End Ms */
+            end_ms: number;
+            /** Start Ms */
+            start_ms: number;
+            /** Text */
+            text: string;
+            /** Text Sha256 */
+            text_sha256: string;
+        };
         /** ProfileInput */
         ProfileInput: {
             /** Explain Language */
@@ -4567,10 +4621,14 @@ export interface components {
             created_at: string;
             /** Id */
             id: string;
-            material_provenance?: components["schemas"]["MaterialProvenance"] | null;
+            /** Material Provenance */
+            material_provenance?: (components["schemas"]["MaterialProvenance"] | components["schemas"]["TimedTextProvenance"]) | null;
+            /** Material Provenance Error */
+            material_provenance_error?: "invalid_reference" | null;
             /** Note */
             note: string;
-            provenance_summary: components["schemas"]["SegmentProvenanceSummary"];
+            /** Provenance Summary */
+            provenance_summary: components["schemas"]["SegmentProvenanceSummary"] | components["schemas"]["TimedSegmentSummary"] | components["schemas"]["UnlocatedSummary"];
             /** Revision */
             revision: number;
             /** Source Id */
@@ -4646,7 +4704,8 @@ export interface components {
              * @default
              */
             context_before: string;
-            material_provenance?: components["schemas"]["MaterialProvenance"] | null;
+            /** Material Provenance */
+            material_provenance?: (components["schemas"]["MaterialProvenance"] | components["schemas"]["TimedTextProvenance"]) | null;
             /**
              * Note
              * @default
@@ -4715,6 +4774,11 @@ export interface components {
             chapter_title?: string | null;
             /** Display */
             display?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "epub_ranges_v1";
             material_provenance: components["schemas"]["MaterialProvenance"] | null;
             /** Parts */
             parts?: components["schemas"]["ProvenancePart"][];
@@ -4757,7 +4821,10 @@ export interface components {
             created_at: string;
             /** Id */
             id: string;
-            material_provenance?: components["schemas"]["MaterialProvenance"] | null;
+            /** Material Provenance */
+            material_provenance?: (components["schemas"]["MaterialProvenance"] | components["schemas"]["TimedTextProvenance"]) | null;
+            /** Material Provenance Error */
+            material_provenance_error?: "invalid_reference" | null;
             /** Note */
             note: string;
             /** Revision */
@@ -5134,6 +5201,50 @@ export interface components {
              */
             updated_at: string;
         };
+        /** TimedSegmentOrigin */
+        TimedSegmentOrigin: {
+            /**
+             * Assembly Rule
+             * @default cue-newline-nfc-v1
+             */
+            assembly_rule: string;
+            /** Display */
+            display?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "timed_text_v1";
+            location?: components["schemas"]["TimedTextLocation"] | null;
+            material_provenance: components["schemas"]["TimedTextProvenance"] | null;
+            /** Segment Id */
+            segment_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "material_deleted" | "version_unavailable" | "snapshot_mismatch" | "invalid_reference" | "none";
+            /** Title */
+            title?: string | null;
+        };
+        /** TimedSegmentSummary */
+        TimedSegmentSummary: {
+            /** Display */
+            display?: string | null;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "timed_text_v1";
+            location?: components["schemas"]["TimedTextLocation"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "material_deleted" | "version_unavailable" | "snapshot_mismatch" | "invalid_reference" | "none";
+            /** Title */
+            title?: string | null;
+        };
         /** TimedTextCue */
         TimedTextCue: {
             /** Cue Id */
@@ -5144,6 +5255,102 @@ export interface components {
             start_ms: number;
             /** Text */
             text: string;
+        };
+        /** TimedTextLocation */
+        TimedTextLocation: {
+            /** Cue Ranges */
+            cue_ranges: components["schemas"]["CuePosition"][];
+            /** End Ms */
+            end_ms: number;
+            /** Position Label */
+            position_label: string;
+            /** Start Ms */
+            start_ms: number;
+        };
+        /** TimedTextProvenance */
+        TimedTextProvenance: {
+            /**
+             * Contract Version
+             * @constant
+             */
+            contract_version: "1";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "timed_text_v1";
+            /** Material Id */
+            material_id: string;
+            /** Ranges */
+            ranges: components["schemas"]["CueRange"][];
+            /** Version Id */
+            version_id: string;
+        };
+        /** TimedTranslationResult */
+        TimedTranslationResult: {
+            /** Adopted Segment Ids */
+            adopted_segment_ids: string[];
+            /** Context After */
+            context_after: string;
+            /** Context Before */
+            context_before: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Identity Sha256 */
+            identity_sha256: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "timed_text_v1";
+            location: components["schemas"]["TimedTextLocation"];
+            /** Material Deleted */
+            material_deleted: boolean;
+            /** Material Id */
+            material_id: string;
+            material_provenance: components["schemas"]["TimedTextProvenance"];
+            /** Max Output Tokens */
+            max_output_tokens: number | null;
+            /** Model Id */
+            model_id: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Protocol */
+            protocol: string;
+            /** Provider Name */
+            provider_name: string;
+            /**
+             * Reader Deleted
+             * @default false
+             */
+            reader_deleted: boolean;
+            /** Reasoning Effort */
+            reasoning_effort: string | null;
+            /** Run Id */
+            run_id: string;
+            /** Scheme Id */
+            scheme_id: string;
+            /** Scheme Name */
+            scheme_name: string;
+            /** Scheme Revision */
+            scheme_revision: number;
+            /** Source Id */
+            source_id: string;
+            /** Target Language */
+            target_language: string;
+            /** Task Id */
+            task_id: string;
+            /** Temperature */
+            temperature: number | null;
+            /** Text */
+            text: string;
+            /** Translation */
+            translation: string;
         };
         /** TrackSelection */
         TrackSelection: {
@@ -5170,7 +5377,8 @@ export interface components {
              * @default
              */
             context_before: string;
-            material_provenance: components["schemas"]["MaterialProvenance"];
+            /** Material Provenance */
+            material_provenance: components["schemas"]["MaterialProvenance"] | components["schemas"]["TimedTextProvenance"];
             /**
              * Request Id
              * Format: uuid
@@ -5186,7 +5394,7 @@ export interface components {
             /** Next Offset */
             next_offset: number | null;
             /** Results */
-            results: components["schemas"]["TranslationResultResponse"][];
+            results: (components["schemas"]["TranslationResultResponse"] | components["schemas"]["TimedTranslationResult"])[];
             /** Tasks */
             tasks: components["schemas"]["TranslationTaskResponse"][];
         };
@@ -5220,6 +5428,11 @@ export interface components {
             id: string;
             /** Identity Sha256 */
             identity_sha256: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "epub_ranges_v1";
             /** Material Deleted */
             material_deleted: boolean;
             /** Material Id */
@@ -5356,7 +5569,8 @@ export interface components {
             id: string;
             /** Material Id */
             material_id: string;
-            material_provenance: components["schemas"]["MaterialProvenance"];
+            /** Material Provenance */
+            material_provenance: components["schemas"]["MaterialProvenance"] | components["schemas"]["TimedTextProvenance"];
             /** Result Id */
             result_id: string | null;
             /** Run Id */
@@ -5370,6 +5584,44 @@ export interface components {
             status: "queued" | "running" | "stopping" | "succeeded" | "failed" | "cancelled" | "interrupted";
             /** Text */
             text: string;
+        };
+        /** UnlocatedSegmentOrigin */
+        UnlocatedSegmentOrigin: {
+            /** Display */
+            display?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unknown";
+            /** Material Provenance */
+            material_provenance?: null;
+            /** Segment Id */
+            segment_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "invalid_reference";
+            /** Title */
+            title?: string | null;
+        };
+        /** UnlocatedSummary */
+        UnlocatedSummary: {
+            /** Display */
+            display?: string | null;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "unknown";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "invalid_reference";
+            /** Title */
+            title?: string | null;
         };
         /** UsageResponse */
         UsageResponse: {
@@ -5555,7 +5807,7 @@ export interface components {
             material_id: string;
             playback_position: components["schemas"]["VideoPlaybackPosition"];
             /** Primary Cues */
-            primary_cues: components["schemas"]["TimedTextCue"][];
+            primary_cues: components["schemas"]["PrimaryPlayerCue"][];
             /** Readings Generation Id */
             readings_generation_id: string | null;
             /** Secondary Cues */
@@ -8539,7 +8791,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SegmentProvenanceResponse"];
+                    "application/json": components["schemas"]["SegmentProvenanceResponse"] | components["schemas"]["TimedSegmentOrigin"] | components["schemas"]["UnlocatedSegmentOrigin"];
                 };
             };
             /** @description Validation Error */
@@ -8564,7 +8816,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MaterialProvenance"];
+                "application/json": components["schemas"]["MaterialProvenance"] | components["schemas"]["TimedTextProvenance"];
             };
         };
         responses: {
@@ -8674,7 +8926,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TranslationResultResponse"][];
+                    "application/json": (components["schemas"]["TranslationResultResponse"] | components["schemas"]["TimedTranslationResult"])[];
                 };
             };
             /** @description Validation Error */
@@ -9784,7 +10036,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MaterialProvenance"];
+                "application/json": components["schemas"]["MaterialProvenance"] | components["schemas"]["TimedTextProvenance"];
             };
         };
         responses: {
@@ -10029,7 +10281,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TranslationResultResponse"];
+                    "application/json": components["schemas"]["TranslationResultResponse"] | components["schemas"]["TimedTranslationResult"];
                 };
             };
             /** @description Validation Error */

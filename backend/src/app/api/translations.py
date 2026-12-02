@@ -13,7 +13,7 @@ from app.translation_schemas import (
     TranslationCreate,
     TranslationHistoryResponse,
     TranslationRemovalResponse,
-    TranslationResultResponse,
+    TranslationResultView,
     TranslationSettingsResponse,
     TranslationSettingsUpdate,
     TranslationTaskResponse,
@@ -86,17 +86,15 @@ async def stop_translation(
     return result
 
 
-@router.get("/translation-results/{result_id}", response_model=TranslationResultResponse)
-async def get_translation_result(result_id: str, session: Session) -> TranslationResultResponse:
+@router.get("/translation-results/{result_id}", response_model=TranslationResultView)
+async def get_translation_result(result_id: str, session: Session) -> TranslationResultView:
     return await service.get_result(session, result_id)
 
 
 @router.get(
-    "/segments/{segment_id}/translation-results", response_model=list[TranslationResultResponse]
+    "/segments/{segment_id}/translation-results", response_model=list[TranslationResultView]
 )
-async def segment_translations(
-    segment_id: str, session: Session
-) -> list[TranslationResultResponse]:
+async def segment_translations(segment_id: str, session: Session) -> list[TranslationResultView]:
     return await service.segment_results(session, segment_id)
 
 

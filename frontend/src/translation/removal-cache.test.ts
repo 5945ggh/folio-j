@@ -17,11 +17,13 @@ function result(offset = 0): TranslationResult {
 		identity_sha256: `identity-${offset}`,
 		material_id: "book",
 		source_id: "source",
+		kind: "epub_ranges_v1",
 		chapter_id: "chapter",
 		material_deleted: false,
 		reader_deleted: false,
 		adopted_segment_ids: ["saved"],
 		material_provenance: {
+			kind: "epub_ranges_v1",
 			contract_version: "1",
 			material_id: "book",
 			version_id: "version",

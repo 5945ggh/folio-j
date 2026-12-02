@@ -111,6 +111,7 @@ export async function readerDictionary(h: BrowserHarness) {
 			excerpt: "猫",
 			created_at: stamp,
 			material_provenance: {
+				kind: "epub_ranges_v1",
 				contract_version: "1",
 				material_id: book.id,
 				version_id: "v1",
@@ -133,6 +134,7 @@ export async function readerDictionary(h: BrowserHarness) {
 			excerpt: "静",
 			created_at: stamp,
 			material_provenance: {
+				kind: "epub_ranges_v1",
 				contract_version: "1",
 				material_id: book.id,
 				version_id: "v1",

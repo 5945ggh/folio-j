@@ -49,9 +49,21 @@ export function SegmentTranslations({ segmentId }: { segmentId: string }) {
 								<p>后文：{item.context_after || "（空）"}</p>
 								<p>模型：{item.model_id}</p>
 							</details>
-							{item.material_deleted && <p>原书已删除，此条译文记录已保留。</p>}
+							{item.kind === "timed_text_v1" && (
+								<p>{item.location.position_label}</p>
+							)}
+							{item.material_deleted && (
+								<p>
+									{item.kind === "timed_text_v1" ? "视频素材" : "原书"}
+									已删除，此条译文记录已保留。
+								</p>
+							)}
 							{item.reader_deleted && (
-								<p>阅读器中的该处翻译已删除，此条译文记录已保留。</p>
+								<p>
+									{item.kind === "timed_text_v1"
+										? "该处字幕翻译已删除，此条译文记录已保留。"
+										: "阅读器中的该处翻译已删除，此条译文记录已保留。"}
+								</p>
 							)}
 						</details>
 					))}

@@ -26,6 +26,7 @@ function deferred<T>() {
 function target(spine = 0): StudyTarget {
 	return {
 		reference: {
+			kind: "epub_ranges_v1",
 			contract_version: "1",
 			material_id: "book",
 			version_id: "version",
@@ -87,7 +88,10 @@ const settings: TranslationSettings = {
 	max_context_characters: 2000,
 	max_target_characters: 2000,
 };
-function task(reference = target().reference, id = "task"): TranslationTask {
+function task(
+	reference: TranslationTask["material_provenance"] = target().reference,
+	id = "task",
+): TranslationTask {
 	return {
 		id,
 		source_id: "source",
@@ -109,6 +113,7 @@ function result(): TranslationResult {
 		task_id: "task",
 		source_id: "source",
 		material_id: "book",
+		kind: "epub_ranges_v1",
 		chapter_id: "chapter",
 		material_provenance: target().reference,
 		material_deleted: false,
@@ -186,8 +191,9 @@ function fixture() {
 			const taskIds = accepted
 				.filter(
 					(value) =>
+						value.material_provenance.kind !== "timed_text_v1" &&
 						translationTargetKey(value.material_provenance) ===
-						translationTargetKey(reference),
+							translationTargetKey(reference),
 				)
 				.map((value) => value.id);
 			for (let index = accepted.length - 1; index >= 0; index--)

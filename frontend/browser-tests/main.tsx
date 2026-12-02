@@ -235,6 +235,7 @@ async function clearStudyContext() {
 	const text = "前。学習。後。";
 	const target: StudyTarget = {
 		reference: {
+			kind: "epub_ranges_v1",
 			contract_version: "1",
 			material_id: "material",
 			version_id: "version",

@@ -29,6 +29,7 @@ export async function translationSessionRegression(h: BrowserHarness) {
 	);
 	const check: BrowserHarness["check"] = h.check;
 	const reference: components["schemas"]["MaterialProvenance"] = {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "book",
 		version_id: "version",
@@ -266,6 +267,7 @@ async function translationHostSelectionRegression(
 	const check: BrowserHarness["check"] = h.check;
 	const latest: components["schemas"]["TranslationResultResponse"] = {
 		id: "host-latest",
+		kind: "epub_ranges_v1",
 		task_id: "host-original-task",
 		source_id: "source",
 		material_id: "book",

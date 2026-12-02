@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.chat_models import ChatMessage, Job
 from app.models import Segment, Source
 from app.prompting import assemble_context
-from app.provenance_schemas import SegmentProvenanceResponse
+from app.provenance_schemas import ResolvedOrigin
 from app.services.context_plugins import CONTEXT_PLUGINS, ENV, PROMPTS
 from app.settings_models import Profile, Style
 
@@ -52,7 +52,7 @@ async def make_input_snapshot(
     question: str,
     protocol: str,
     *,
-    material_provenance: SegmentProvenanceResponse | None = None,
+    material_provenance: ResolvedOrigin | None = None,
 ) -> dict[str, Any]:
     history_rows = (
         await session.execute(

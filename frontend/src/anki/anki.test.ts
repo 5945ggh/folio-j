@@ -69,6 +69,7 @@ function makeRef(
 ): MaterialProvenance {
 	const exact = Array.from(text).slice(start, end).join("");
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "mat-1",
 		version_id: "ver-1",

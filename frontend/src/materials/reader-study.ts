@@ -674,6 +674,7 @@ export class ReaderStudy {
 					.slice(localEnd, Math.min(projection.points.length, localEnd + 24))
 					.join("");
 				return {
+					kind: "epub_ranges_v1",
 					contract_version: "1",
 					material_id: boundMaterialId,
 					version_id: boundVersionId,

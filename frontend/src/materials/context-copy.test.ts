@@ -45,6 +45,7 @@ function target(book: Chapter, start: number, end: number): MaterialProvenance {
 	const resource = book.resources[0];
 	assert.ok(resource);
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: book.material_id,
 		version_id: book.version_id,

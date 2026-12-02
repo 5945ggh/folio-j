@@ -72,6 +72,7 @@ export function captureNativeSelection(
 	const exact = Array.from(expected).slice(start, end).join("");
 	if (!exact.trim()) throw new Error("所选原文不能为空。");
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: materialId,
 		version_id: versionId,

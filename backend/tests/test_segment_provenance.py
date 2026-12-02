@@ -566,7 +566,7 @@ async def test_one_range_can_cross_parts_only_without_intervening_text(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("corruption", ["json", "exact", "hash", "segment"])
+@pytest.mark.parametrize("corruption", ["json", "exact", "hash", "segment", "identity"])
 async def test_persisted_snapshot_is_checked_before_matching_or_selecting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, corruption: str
 ) -> None:
@@ -579,7 +579,12 @@ async def test_persisted_snapshot_is_checked_before_matching_or_selecting(
         assert created.status_code == 201, created.text
         saved = created.json()
     with sqlite3.connect(database) as connection:
-        if corruption == "segment":
+        if corruption == "identity":
+            connection.execute(
+                "UPDATE segment_material_provenance SET identity_sha256=? WHERE segment_id=?",
+                ("0" * 64, saved["id"]),
+            )
+        elif corruption == "segment":
             connection.execute(
                 "UPDATE segments SET text='過去の異なる原文' WHERE id=?", (saved["id"],)
             )
@@ -603,6 +608,11 @@ async def test_persisted_snapshot_is_checked_before_matching_or_selecting(
             "invalid_reference" if corruption == "json" else "snapshot_mismatch"
         )
         assert resolved.json()["chapter_title"] is None
+        if corruption == "identity":
+            summary = (await client.get(f"/api/sources/{source_id}/catalog/segments")).json()[
+                "items"
+            ][0]["provenance_summary"]
+            assert summary["status"] == "snapshot_mismatch" and summary["chapter_percent"] is None
         matched = await client.post(
             f"/api/sources/{source_id}/segments/material-provenance/matches", json=reference
         )

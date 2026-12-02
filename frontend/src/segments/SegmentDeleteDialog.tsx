@@ -71,7 +71,7 @@ export function SegmentDeleteDialog({
 					{shownImpact.active_job_count > 0
 						? `，并停止 ${shownImpact.active_job_count} 个对话任务`
 						: ""}
-					。所属来源、原书及其他片段不受影响。此操作无法撤销。
+					。所属来源、原素材及其他片段不受影响。此操作无法撤销。
 				</p>
 			) : impact.isPending ? (
 				<p role="status">正在统计关联内容…</p>

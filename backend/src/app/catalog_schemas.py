@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.analysis_schemas import AnalysisListItem
 from app.material_schemas import MaterialSummary, MaterialType
+from app.provenance_schemas import OriginStatus, TimedTextLocation, UnlocatedStatus
 from app.schemas import SegmentResponse, SourceResponse, StrictInput
 
 ReadingStatus = Literal["not_started", "in_progress", "completed"]
@@ -71,23 +72,33 @@ class SourceCatalogPage(CatalogPage[SourceCatalogItem]):
     pass
 
 
-class SegmentProvenanceSummary(BaseModel):
+class OriginSummary(BaseModel):
     display: str | None = None
     title: str | None = None
+
+
+class SegmentProvenanceSummary(OriginSummary):
+    status: OriginStatus
     chapter_title: str | None = None
     chapter_percent: int | None = Field(default=None, ge=0, le=99)
-    status: Literal[
-        "resolved",
-        "material_deleted",
-        "version_unavailable",
-        "snapshot_mismatch",
-        "invalid_reference",
-        "none",
-    ]
+
+
+class TimedSegmentSummary(OriginSummary):
+    status: OriginStatus
+    kind: Literal["timed_text_v1"]
+    location: TimedTextLocation | None = None
+
+
+class UnlocatedSummary(OriginSummary):
+    kind: Literal["unknown"]
+    status: UnlocatedStatus
+
+
+CatalogOriginSummary = SegmentProvenanceSummary | TimedSegmentSummary | UnlocatedSummary
 
 
 class SegmentCatalogItem(SegmentResponse):
-    provenance_summary: SegmentProvenanceSummary
+    provenance_summary: CatalogOriginSummary
 
 
 class SegmentCatalogPage(CatalogPage[SegmentCatalogItem]):

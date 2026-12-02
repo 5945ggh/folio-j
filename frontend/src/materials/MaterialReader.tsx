@@ -54,7 +54,7 @@ import { SettingsLink } from "../settings/SettingsNavigation";
 import { SpeechPlaybackBar, useStopSpeechOnLeave } from "../speech";
 import { getSpeechController } from "../speech/browser";
 import {
-	getTranslationResult,
+	getEpubTranslationResult,
 	type TranslationResult,
 } from "../translation/api";
 import { TranslationPreferences } from "../translation/preference";
@@ -183,9 +183,9 @@ import { SavedSegmentNotice, SelectionToolbar } from "./StudyOverlays";
 import { StudySegmentPanel } from "./StudySegmentPanel";
 import { readerWheelScroll } from "./scroll";
 import {
+	type EpubSegmentProvenance,
 	getSegmentProvenance,
 	type MaterialProvenance,
-	type SegmentProvenance,
 	type StudyTarget,
 } from "./study-api";
 import type { StudyMarginEntry } from "./study-margin";
@@ -246,7 +246,7 @@ function Reader({
 	positionWriter: ReaderPositionWriter;
 	copyEditor: ReaderCopyEditor;
 	onThemeChange: (theme: "white" | "black") => void;
-	initialOrigin: SegmentProvenance | null;
+	initialOrigin: EpubSegmentProvenance | null;
 	initialVocabulary: VocabularyReaderTarget | null;
 	readingsSummary: ReadingsSummary;
 	notice: "imported" | "reused" | null;
@@ -1152,7 +1152,7 @@ function Reader({
 	const inlineResult = useQuery({
 		queryKey: ["translation-result", inlineRequest?.item.result_id],
 		queryFn: ({ signal }) =>
-			getTranslationResult(inlineRequest?.item.result_id ?? "", signal),
+			getEpubTranslationResult(inlineRequest?.item.result_id ?? "", signal),
 		staleTime: Number.POSITIVE_INFINITY,
 		enabled:
 			active &&
@@ -3467,7 +3467,7 @@ function Reader({
 export type PreparedEpubSession = {
 	book: Material;
 	summary: ReadingsSummary;
-	origin: SegmentProvenance | null;
+	origin: EpubSegmentProvenance | null;
 	vocabulary: VocabularyReaderTarget | null;
 	serial: number;
 	activation: number;
@@ -3504,6 +3504,10 @@ export async function prepareEpubReaderSession({
 			})
 		: null;
 	if (!current()) return null;
+	if (origin?.kind === "timed_text_v1")
+		throw new Error("字幕出处不能在书籍中定位。");
+	if (origin?.kind === "unknown")
+		throw new Error(originFailure(origin) ?? "无法定位到原文。");
 	if (origin) {
 		const message = originFailure(origin);
 		if (message) throw new Error(message);

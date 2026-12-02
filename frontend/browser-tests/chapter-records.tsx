@@ -53,6 +53,7 @@ const reference = (index: number): Schema["MaterialProvenance"] => {
 	const exact = paragraphs[index] ?? "";
 	const start = paragraphs.slice(0, index).join("").length;
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "chapter-records",
 		version_id: "v1",
@@ -260,6 +261,7 @@ export async function chapterRecords(h: BrowserHarness, preview = false) {
 	const results: Schema["TranslationResultResponse"][] = references.map(
 		(material_provenance, index) => ({
 			id: `result-${index}`,
+			kind: "epub_ranges_v1",
 			task_id: `task-${index}`,
 			source_id: "source",
 			material_id: "chapter-records",
@@ -429,6 +431,7 @@ export async function chapterRecords(h: BrowserHarness, preview = false) {
 			const latest = results[3];
 			check(
 				latest &&
+					body.material_provenance.kind === "epub_ranges_v1" &&
 					body.text === latest.text &&
 					(await targetIdentity(body.material_provenance)) ===
 						latest.identity_sha256,

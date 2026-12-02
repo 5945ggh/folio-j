@@ -18,6 +18,7 @@ const targetParagraph = 350;
 const targetStart = startAt(targetParagraph);
 const targetText = paragraphs[targetParagraph] ?? "";
 const reference: Schema["MaterialProvenance"] = {
+	kind: "epub_ranges_v1",
 	contract_version: "1",
 	material_id: materialId,
 	version_id: versionId,
@@ -186,6 +187,7 @@ export function readerSessionFixtureData(
 			segment_id: "saved",
 			status: options.invalidProvenance ? "snapshot_mismatch" : "resolved",
 			title: book.title,
+			kind: "epub_ranges_v1",
 			assembly_rule: "concat-nfc-v1",
 			material_provenance: reference,
 			chapter_id: options.originChapter ?? chapterId,

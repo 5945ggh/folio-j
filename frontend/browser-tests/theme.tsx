@@ -51,6 +51,7 @@ const chapter: Schema["MaterialChapterResponse"] = {
 	],
 };
 const reference: Schema["MaterialProvenance"] = {
+	kind: "epub_ranges_v1",
 	contract_version: "1",
 	material_id: "theme",
 	version_id: "v1",

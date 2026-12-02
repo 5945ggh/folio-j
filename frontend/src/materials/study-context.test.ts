@@ -64,6 +64,7 @@ function reference(
 	}[],
 ): Reference {
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: book.material_id,
 		version_id: book.version_id,

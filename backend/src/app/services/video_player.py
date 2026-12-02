@@ -23,8 +23,10 @@ from app.services.material_content import (
     require_material,
 )
 from app.services.material_usage import get_usage
-from app.services.sources import as_utc, begin_write, require_source, utc_now
+from app.services.sources import as_utc, begin_write, require_source, segment_text_sha256, utc_now
+from app.timed_text_storage import TimedTextCue
 from app.video_player_schemas import (
+    PrimaryPlayerCue,
     VideoBindingPreferencesUpdate,
     VideoDisplayPreferences,
     VideoPlaybackPosition,
@@ -112,7 +114,7 @@ async def get_player(session: AsyncSession, material_id: str) -> VideoPlayerResp
     )
     content = await _load_content(session, identity)
     await session.rollback()
-    bundle = await asyncio.to_thread(content.bundle)
+    primary, secondary = await asyncio.to_thread(_player_cues, content)
     await _check_identity(session, identity)
     return VideoPlayerResponse(
         material_id=identity.id,
@@ -126,9 +128,19 @@ async def get_player(session: AsyncSession, material_id: str) -> VideoPlayerResp
         binding=binding_response,
         playback_position=position,
         readings_generation_id=generation_id,
-        primary_cues=bundle.primary_cues,
-        secondary_cues=bundle.secondary_cues,
+        primary_cues=primary,
+        secondary_cues=secondary,
     )
+
+
+def _player_cues(
+    content: TimedTextContent,
+) -> tuple[tuple[PrimaryPlayerCue, ...], tuple[TimedTextCue, ...]]:
+    bundle = content.bundle()
+    return tuple(
+        PrimaryPlayerCue(**cue.model_dump(), text_sha256=segment_text_sha256(cue.text))
+        for cue in bundle.primary_cues
+    ), bundle.secondary_cues
 
 
 def _decode_asset(

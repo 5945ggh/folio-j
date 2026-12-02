@@ -27,8 +27,8 @@ import { SettingsLink } from "../settings/SettingsNavigation";
 import { SpeechControls } from "../speech";
 import { getSpeechController } from "../speech/browser";
 import {
-	getTranslationHistory,
-	getTranslationResult,
+	getEpubTranslationHistory,
+	getEpubTranslationResult,
 	getTranslationSettings,
 	getTranslationTask,
 	type TranslationResult,
@@ -451,7 +451,12 @@ export function TranslationPanel({
 		queryKey: ["translations", materialId, identity.data, offset],
 		queryFn: ({ signal }) => {
 			if (!identity.data) throw new Error("无法识别要翻译的内容");
-			return getTranslationHistory(materialId, offset, identity.data, signal);
+			return getEpubTranslationHistory(
+				materialId,
+				offset,
+				identity.data,
+				signal,
+			);
 		},
 		enabled: active && !!identity.data,
 		retry: false,
@@ -554,7 +559,7 @@ export function TranslationPanel({
 		resultId ?? (taskId ? task.data?.result_id : history.data?.results[0]?.id);
 	const result = useQuery({
 		queryKey: ["translation-result", resolvedId],
-		queryFn: ({ signal }) => getTranslationResult(resolvedId ?? "", signal),
+		queryFn: ({ signal }) => getEpubTranslationResult(resolvedId ?? "", signal),
 		enabled: active && !!resolvedId,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,

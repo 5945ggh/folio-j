@@ -57,6 +57,7 @@ export function checkAnkiRubyCoordinates(check: BrowserHarness["check"]) {
 		],
 	};
 	const source = expandedSentenceSource(chapter, {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: chapter.material_id,
 		version_id: chapter.version_id,

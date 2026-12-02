@@ -17,6 +17,7 @@ const range = {
 	suffix: "",
 };
 const target = {
+	kind: "epub_ranges_v1" as const,
 	contract_version: "1" as const,
 	material_id: "m",
 	version_id: "v",

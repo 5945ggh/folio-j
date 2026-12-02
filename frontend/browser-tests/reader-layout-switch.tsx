@@ -120,6 +120,7 @@ export async function readerLayoutSwitch(h: BrowserHarness) {
 					excerpt: paragraphs[index] ?? "",
 					created_at: timestamp,
 					material_provenance: {
+						kind: "epub_ranges_v1",
 						contract_version: "1",
 						material_id: materialId,
 						version_id: "v1",

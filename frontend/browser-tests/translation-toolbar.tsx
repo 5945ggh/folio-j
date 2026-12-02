@@ -22,6 +22,7 @@ export async function translationToolbarRegression(h: BrowserHarness) {
 	);
 	const check: BrowserHarness["check"] = h.check;
 	const reference: components["schemas"]["MaterialProvenance"] = {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "toolbar-book",
 		version_id: "version",
@@ -72,6 +73,7 @@ export async function translationToolbarRegression(h: BrowserHarness) {
 	};
 	const latest: components["schemas"]["TranslationResultResponse"] = {
 		id: "toolbar-latest",
+		kind: "epub_ranges_v1",
 		task_id: "saved-task",
 		source_id: "source",
 		material_id: "toolbar-book",

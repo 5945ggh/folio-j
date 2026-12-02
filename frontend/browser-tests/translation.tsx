@@ -20,6 +20,7 @@ export async function translationRegression(h: BrowserHarness) {
 	const { container, mount, until, mock, inputValue } = h;
 	const check: BrowserHarness["check"] = h.check;
 	const reference: components["schemas"]["MaterialProvenance"] = {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "book",
 		version_id: "version",
@@ -216,6 +217,7 @@ export async function translationRegression(h: BrowserHarness) {
 		dispose();
 	}
 	const fullResult: components["schemas"]["TranslationResultResponse"] = {
+		kind: "epub_ranges_v1",
 		...result,
 		chapter_id: "chapter",
 		parts: [],
@@ -497,7 +499,8 @@ export async function translationRegression(h: BrowserHarness) {
 				"B should have its own submission",
 			);
 			check(
-				requests[1]?.material_provenance.ranges[0]?.spine_index === 1,
+				requests[1]?.material_provenance.kind === "epub_ranges_v1" &&
+					requests[1].material_provenance.ranges[0]?.spine_index === 1,
 				"B submission used A's exact target",
 			);
 			click("目标 A");

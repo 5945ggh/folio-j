@@ -46,7 +46,7 @@ async def test_prompt_without_model_or_initialized_settings_is_read_only(tmp_pat
             "【来源】\n来源名称：作品名\n来源说明：作品の背景",
             "【摘录原文】\n昨日は雨だった。",
             "【前后文】\n前文：\n朝のこと。\n\n后文：\n今日は晴れだ。",
-            "【书籍出处】\n（未关联书籍出处）",
+            "【材料出处】\n（未关联材料出处）",
             "手入力の出典",
             "母语：中文",
             "当前预设：默认讲解",
@@ -161,7 +161,7 @@ async def test_prompt_obeys_segment_and_source_visibility(tmp_path: Path, delete
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("change", "status"),
-    [("deleted", "原书已删除"), ("version", "原书版本不可用")],
+    [("deleted", "原材料已删除"), ("version", "材料版本不可用")],
 )
 async def test_prompt_retains_book_title_when_exact_location_unavailable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str, status: str
@@ -176,7 +176,7 @@ async def test_prompt_retains_book_title_when_exact_location_unavailable(
         url = f"/api/segments/{response.json()['id']}/explanation-prompt"
         prompt = (await client.get(url)).json()["prompt"]
         assert "が𠮷" in prompt
-        assert "【书籍出处】\n引用検証" in prompt
+        assert "【材料出处】\n引用検証" in prompt
         assert "同じ章" in prompt
         if change == "deleted":
             assert (await client.delete(f"/api/materials/{material['id']}")).status_code == 204
@@ -187,6 +187,6 @@ async def test_prompt_retains_book_title_when_exact_location_unavailable(
                     (material["id"],),
                 )
         prompt = (await client.get(url)).json()["prompt"]
-        assert "【书籍出处】\n引用検証" in prompt
+        assert "【材料出处】\n引用検証" in prompt
         assert f"出处状态：{status}" in prompt
         assert "同じ章" not in prompt

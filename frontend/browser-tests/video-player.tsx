@@ -65,6 +65,10 @@ export async function videoPlayerRegression(
 	const { container, until } = h;
 	const check: BrowserHarness["check"] = h.check;
 	const params = new URLSearchParams(location.search);
+	const { sha256 } = await import("../src/translation/state");
+	const primaryCues = await Promise.all(
+		CUES.map(async (cue) => ({ ...cue, text_sha256: await sha256(cue.text) })),
+	);
 	const theme = params.get("theme") === "dark" ? "dark" : "light";
 	const picker = nativePickerStub();
 
@@ -246,7 +250,7 @@ export async function videoPlayerRegression(
 					updated_at: null,
 				},
 				readings_generation_id: "gen-1",
-				primary_cues: matId === "video-noffmpeg" ? [] : CUES,
+				primary_cues: matId === "video-noffmpeg" ? [] : primaryCues,
 				secondary_cues: SECONDARY_CUES,
 			} satisfies Schema["VideoPlayerResponse"]);
 		}

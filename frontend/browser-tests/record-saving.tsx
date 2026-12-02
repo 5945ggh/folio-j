@@ -18,6 +18,7 @@ const reference = (
 	const exact = paragraphs[index] ?? "";
 	const start = paragraphs.slice(0, index).join("").length;
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "record-saving",
 		version_id: "v1",
@@ -134,6 +135,7 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 		trim: boolean,
 	): Promise<Schema["TranslationResultResponse"]> => ({
 		id: "latest",
+		kind: "epub_ranges_v1",
 		task_id: "task",
 		source_id: "source",
 		material_id: book.id,
@@ -615,7 +617,8 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 				const body = submitted.at(-1);
 				check(body, "Save request must be captured");
 				check(
-					sameSelection(body.material_provenance, index),
+					body.material_provenance?.kind === "epub_ranges_v1" &&
+						sameSelection(body.material_provenance, index),
 					"Save must preserve actual native selection including Unicode edge whitespace",
 				);
 				if (

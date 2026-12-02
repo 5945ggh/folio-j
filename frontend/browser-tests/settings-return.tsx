@@ -38,6 +38,7 @@ export async function settingsReturn(h: BrowserHarness): Promise<string> {
 	const identity = await targetIdentity(fixture.reference);
 	const result: Schema["TranslationResultResponse"] = {
 		id: "settings-result",
+		kind: "epub_ranges_v1",
 		task_id: "settings-task",
 		source_id: "source",
 		material_id: fixture.materialId,

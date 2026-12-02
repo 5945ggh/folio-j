@@ -21,7 +21,7 @@ import type { ChapterSegment } from "../materials/study-api";
 import { previewAnalyses, previewDocument } from "../materials/study-preview";
 import { NativeSelect } from "../NativeSelect";
 import {
-	getTranslationHistory,
+	getEpubTranslationHistory,
 	type TranslationResult,
 } from "../translation/api";
 import type { AnkiFieldDefinition } from "./api";
@@ -127,7 +127,7 @@ function TranslationGroupCard({
 		],
 		initialPageParam: 0,
 		queryFn: ({ pageParam, signal }) =>
-			getTranslationHistory(
+			getEpubTranslationHistory(
 				materialId,
 				pageParam,
 				translation.identity_sha256,

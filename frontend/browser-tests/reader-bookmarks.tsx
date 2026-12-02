@@ -78,6 +78,7 @@ const marks: Schema["MaterialChapterSegment"][] = [
 		excerpt: exact,
 		created_at: timestamp,
 		material_provenance: {
+			kind: "epub_ranges_v1",
 			contract_version: "1",
 			material_id: "bookmark-book",
 			version_id: "version",

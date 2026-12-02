@@ -2043,6 +2043,92 @@
         "title": "CoverageThreshold",
         "type": "object"
       },
+      "CuePosition": {
+        "properties": {
+          "cue_id": {
+            "title": "Cue Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cue_id",
+          "start",
+          "end",
+          "start_ms",
+          "end_ms"
+        ],
+        "title": "CuePosition",
+        "type": "object"
+      },
+      "CueRange": {
+        "additionalProperties": false,
+        "properties": {
+          "cue_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Cue Id",
+            "type": "string"
+          },
+          "end": {
+            "exclusiveMinimum": 0.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "exact": {
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Exact",
+            "type": "string"
+          },
+          "prefix": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Prefix",
+            "type": "string"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          },
+          "suffix": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Suffix",
+            "type": "string"
+          },
+          "text_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Text Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "exact",
+          "text_sha256",
+          "cue_id"
+        ],
+        "title": "CueRange",
+        "type": "object"
+      },
       "DataLocationResponse": {
         "properties": {
           "data_directory": {
@@ -4531,6 +4617,12 @@
             "title": "Contract Version",
             "type": "string"
           },
+          "kind": {
+            "const": "epub_ranges_v1",
+            "default": "epub_ranges_v1",
+            "title": "Kind",
+            "type": "string"
+          },
           "material_id": {
             "maxLength": 26,
             "minLength": 1,
@@ -4611,12 +4703,12 @@
           }
         },
         "required": [
-          "resource_id",
-          "spine_index",
           "start",
           "end",
           "exact",
-          "text_sha256"
+          "text_sha256",
+          "resource_id",
+          "spine_index"
         ],
         "title": "MaterialProvenanceRange",
         "type": "object"
@@ -7023,6 +7115,44 @@
         "title": "PositionAnchor",
         "type": "object"
       },
+      "PrimaryPlayerCue": {
+        "additionalProperties": false,
+        "properties": {
+          "cue_id": {
+            "minLength": 1,
+            "title": "Cue Id",
+            "type": "string"
+          },
+          "end_ms": {
+            "exclusiveMinimum": 0.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "start_ms": {
+            "minimum": 0.0,
+            "title": "Start Ms",
+            "type": "integer"
+          },
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "text_sha256": {
+            "title": "Text Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cue_id",
+          "start_ms",
+          "end_ms",
+          "text",
+          "text_sha256"
+        ],
+        "title": "PrimaryPlayerCue",
+        "type": "object"
+      },
       "ProfileInput": {
         "additionalProperties": false,
         "properties": {
@@ -7955,19 +8085,57 @@
           "material_provenance": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MaterialProvenance"
+                "discriminator": {
+                  "mapping": {
+                    "epub_ranges_v1": "#/components/schemas/MaterialProvenance",
+                    "timed_text_v1": "#/components/schemas/TimedTextProvenance"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MaterialProvenance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TimedTextProvenance"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Material Provenance"
+          },
+          "material_provenance_error": {
+            "anyOf": [
+              {
+                "const": "invalid_reference",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Provenance Error"
           },
           "note": {
             "title": "Note",
             "type": "string"
           },
           "provenance_summary": {
-            "$ref": "#/components/schemas/SegmentProvenanceSummary"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SegmentProvenanceSummary"
+              },
+              {
+                "$ref": "#/components/schemas/TimedSegmentSummary"
+              },
+              {
+                "$ref": "#/components/schemas/UnlocatedSummary"
+              }
+            ],
+            "title": "Provenance Summary"
           },
           "revision": {
             "title": "Revision",
@@ -8178,12 +8346,27 @@
           "material_provenance": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MaterialProvenance"
+                "discriminator": {
+                  "mapping": {
+                    "epub_ranges_v1": "#/components/schemas/MaterialProvenance",
+                    "timed_text_v1": "#/components/schemas/TimedTextProvenance"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MaterialProvenance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TimedTextProvenance"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Material Provenance"
           },
           "note": {
             "default": "",
@@ -8350,6 +8533,12 @@
             ],
             "title": "Display"
           },
+          "kind": {
+            "const": "epub_ranges_v1",
+            "default": "epub_ranges_v1",
+            "title": "Kind",
+            "type": "string"
+          },
           "material_provenance": {
             "anyOf": [
               {
@@ -8397,8 +8586,8 @@
         },
         "required": [
           "segment_id",
-          "material_provenance",
-          "status"
+          "status",
+          "material_provenance"
         ],
         "title": "SegmentProvenanceResponse",
         "type": "object"
@@ -8492,12 +8681,39 @@
           "material_provenance": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MaterialProvenance"
+                "discriminator": {
+                  "mapping": {
+                    "epub_ranges_v1": "#/components/schemas/MaterialProvenance",
+                    "timed_text_v1": "#/components/schemas/TimedTextProvenance"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MaterialProvenance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TimedTextProvenance"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Material Provenance"
+          },
+          "material_provenance_error": {
+            "anyOf": [
+              {
+                "const": "invalid_reference",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Provenance Error"
           },
           "note": {
             "title": "Note",
@@ -9509,6 +9725,145 @@
         "title": "ThreadResponse",
         "type": "object"
       },
+      "TimedSegmentOrigin": {
+        "properties": {
+          "assembly_rule": {
+            "default": "cue-newline-nfc-v1",
+            "title": "Assembly Rule",
+            "type": "string"
+          },
+          "display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display"
+          },
+          "kind": {
+            "const": "timed_text_v1",
+            "default": "timed_text_v1",
+            "title": "Kind",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimedTextLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "material_provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimedTextProvenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segment_id": {
+            "title": "Segment Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "resolved",
+              "material_deleted",
+              "version_unavailable",
+              "snapshot_mismatch",
+              "invalid_reference",
+              "none"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "segment_id",
+          "status",
+          "material_provenance"
+        ],
+        "title": "TimedSegmentOrigin",
+        "type": "object"
+      },
+      "TimedSegmentSummary": {
+        "properties": {
+          "display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display"
+          },
+          "kind": {
+            "const": "timed_text_v1",
+            "title": "Kind",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimedTextLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "resolved",
+              "material_deleted",
+              "version_unavailable",
+              "snapshot_mismatch",
+              "invalid_reference",
+              "none"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "status",
+          "kind"
+        ],
+        "title": "TimedSegmentSummary",
+        "type": "object"
+      },
       "TimedTextCue": {
         "additionalProperties": false,
         "properties": {
@@ -9540,6 +9895,254 @@
           "text"
         ],
         "title": "TimedTextCue",
+        "type": "object"
+      },
+      "TimedTextLocation": {
+        "properties": {
+          "cue_ranges": {
+            "items": {
+              "$ref": "#/components/schemas/CuePosition"
+            },
+            "title": "Cue Ranges",
+            "type": "array"
+          },
+          "end_ms": {
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "position_label": {
+            "title": "Position Label",
+            "type": "string"
+          },
+          "start_ms": {
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cue_ranges",
+          "start_ms",
+          "end_ms",
+          "position_label"
+        ],
+        "title": "TimedTextLocation",
+        "type": "object"
+      },
+      "TimedTextProvenance": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": "1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "kind": {
+            "const": "timed_text_v1",
+            "title": "Kind",
+            "type": "string"
+          },
+          "material_id": {
+            "maxLength": 26,
+            "minLength": 1,
+            "title": "Material Id",
+            "type": "string"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/CueRange"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Ranges",
+            "type": "array"
+          },
+          "version_id": {
+            "maxLength": 26,
+            "minLength": 1,
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_version",
+          "material_id",
+          "version_id",
+          "ranges",
+          "kind"
+        ],
+        "title": "TimedTextProvenance",
+        "type": "object"
+      },
+      "TimedTranslationResult": {
+        "properties": {
+          "adopted_segment_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Adopted Segment Ids",
+            "type": "array"
+          },
+          "context_after": {
+            "title": "Context After",
+            "type": "string"
+          },
+          "context_before": {
+            "title": "Context Before",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "identity_sha256": {
+            "title": "Identity Sha256",
+            "type": "string"
+          },
+          "kind": {
+            "const": "timed_text_v1",
+            "default": "timed_text_v1",
+            "title": "Kind",
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/TimedTextLocation"
+          },
+          "material_deleted": {
+            "title": "Material Deleted",
+            "type": "boolean"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_provenance": {
+            "$ref": "#/components/schemas/TimedTextProvenance"
+          },
+          "max_output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Output Tokens"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "protocol": {
+            "title": "Protocol",
+            "type": "string"
+          },
+          "provider_name": {
+            "title": "Provider Name",
+            "type": "string"
+          },
+          "reader_deleted": {
+            "default": false,
+            "title": "Reader Deleted",
+            "type": "boolean"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "scheme_id": {
+            "title": "Scheme Id",
+            "type": "string"
+          },
+          "scheme_name": {
+            "title": "Scheme Name",
+            "type": "string"
+          },
+          "scheme_revision": {
+            "title": "Scheme Revision",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "target_language": {
+            "title": "Target Language",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "translation": {
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "adopted_segment_ids",
+          "source_id",
+          "material_id",
+          "material_deleted",
+          "identity_sha256",
+          "text",
+          "translation",
+          "context_before",
+          "context_after",
+          "target_language",
+          "scheme_name",
+          "scheme_id",
+          "scheme_revision",
+          "prompt_version",
+          "provider_name",
+          "protocol",
+          "temperature",
+          "max_output_tokens",
+          "reasoning_effort",
+          "model_id",
+          "run_id",
+          "created_at",
+          "material_provenance",
+          "location"
+        ],
+        "title": "TimedTranslationResult",
         "type": "object"
       },
       "TrackSelection": {
@@ -9587,7 +10190,22 @@
             "type": "string"
           },
           "material_provenance": {
-            "$ref": "#/components/schemas/MaterialProvenance"
+            "discriminator": {
+              "mapping": {
+                "epub_ranges_v1": "#/components/schemas/MaterialProvenance",
+                "timed_text_v1": "#/components/schemas/TimedTextProvenance"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MaterialProvenance"
+              },
+              {
+                "$ref": "#/components/schemas/TimedTextProvenance"
+              }
+            ],
+            "title": "Material Provenance"
           },
           "request_id": {
             "format": "uuid",
@@ -9629,7 +10247,21 @@
           },
           "results": {
             "items": {
-              "$ref": "#/components/schemas/TranslationResultResponse"
+              "discriminator": {
+                "mapping": {
+                  "epub_ranges_v1": "#/components/schemas/TranslationResultResponse",
+                  "timed_text_v1": "#/components/schemas/TimedTranslationResult"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/TranslationResultResponse"
+                },
+                {
+                  "$ref": "#/components/schemas/TimedTranslationResult"
+                }
+              ]
             },
             "title": "Results",
             "type": "array"
@@ -9719,6 +10351,12 @@
           },
           "identity_sha256": {
             "title": "Identity Sha256",
+            "type": "string"
+          },
+          "kind": {
+            "const": "epub_ranges_v1",
+            "default": "epub_ranges_v1",
+            "title": "Kind",
             "type": "string"
           },
           "material_deleted": {
@@ -9837,10 +10475,7 @@
           "source_id",
           "material_id",
           "material_deleted",
-          "material_provenance",
           "identity_sha256",
-          "chapter_id",
-          "parts",
           "text",
           "translation",
           "context_before",
@@ -9857,7 +10492,10 @@
           "reasoning_effort",
           "model_id",
           "run_id",
-          "created_at"
+          "created_at",
+          "material_provenance",
+          "chapter_id",
+          "parts"
         ],
         "title": "TranslationResultResponse",
         "type": "object"
@@ -10041,7 +10679,22 @@
             "type": "string"
           },
           "material_provenance": {
-            "$ref": "#/components/schemas/MaterialProvenance"
+            "discriminator": {
+              "mapping": {
+                "epub_ranges_v1": "#/components/schemas/MaterialProvenance",
+                "timed_text_v1": "#/components/schemas/TimedTextProvenance"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MaterialProvenance"
+              },
+              {
+                "$ref": "#/components/schemas/TimedTextProvenance"
+              }
+            ],
+            "title": "Material Provenance"
           },
           "result_id": {
             "anyOf": [
@@ -10102,6 +10755,105 @@
           "created_at"
         ],
         "title": "TranslationTaskResponse",
+        "type": "object"
+      },
+      "UnlocatedSegmentOrigin": {
+        "properties": {
+          "display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display"
+          },
+          "kind": {
+            "const": "unknown",
+            "default": "unknown",
+            "title": "Kind",
+            "type": "string"
+          },
+          "material_provenance": {
+            "title": "Material Provenance",
+            "type": "null"
+          },
+          "segment_id": {
+            "title": "Segment Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "invalid_reference"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "segment_id",
+          "status"
+        ],
+        "title": "UnlocatedSegmentOrigin",
+        "type": "object"
+      },
+      "UnlocatedSummary": {
+        "properties": {
+          "display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display"
+          },
+          "kind": {
+            "const": "unknown",
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "invalid_reference"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "kind",
+          "status"
+        ],
+        "title": "UnlocatedSummary",
         "type": "object"
       },
       "UsageResponse": {
@@ -10679,7 +11431,7 @@
           },
           "primary_cues": {
             "items": {
-              "$ref": "#/components/schemas/TimedTextCue"
+              "$ref": "#/components/schemas/PrimaryPlayerCue"
             },
             "title": "Primary Cues",
             "type": "array"
@@ -15448,7 +16200,26 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SegmentProvenanceResponse"
+                  "discriminator": {
+                    "mapping": {
+                      "epub_ranges_v1": "#/components/schemas/SegmentProvenanceResponse",
+                      "timed_text_v1": "#/components/schemas/TimedSegmentOrigin",
+                      "unknown": "#/components/schemas/UnlocatedSegmentOrigin"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SegmentProvenanceResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TimedSegmentOrigin"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnlocatedSegmentOrigin"
+                    }
+                  ],
+                  "title": "Response Getsegmentmaterialprovenance"
                 }
               }
             },
@@ -15486,7 +16257,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MaterialProvenance"
+                "discriminator": {
+                  "mapping": {
+                    "epub_ranges_v1": "#/components/schemas/MaterialProvenance",
+                    "timed_text_v1": "#/components/schemas/TimedTextProvenance"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MaterialProvenance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TimedTextProvenance"
+                  }
+                ],
+                "title": "Data"
               }
             }
           },
@@ -15651,7 +16437,21 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/TranslationResultResponse"
+                    "discriminator": {
+                      "mapping": {
+                        "epub_ranges_v1": "#/components/schemas/TranslationResultResponse",
+                        "timed_text_v1": "#/components/schemas/TimedTranslationResult"
+                      },
+                      "propertyName": "kind"
+                    },
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/TranslationResultResponse"
+                      },
+                      {
+                        "$ref": "#/components/schemas/TimedTranslationResult"
+                      }
+                    ]
                   },
                   "title": "Response Segment Translations Api Segments  Segment Id  Translation Results Get",
                   "type": "array"
@@ -17082,7 +17882,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MaterialProvenance"
+                "discriminator": {
+                  "mapping": {
+                    "epub_ranges_v1": "#/components/schemas/MaterialProvenance",
+                    "timed_text_v1": "#/components/schemas/TimedTextProvenance"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MaterialProvenance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TimedTextProvenance"
+                  }
+                ],
+                "title": "Data"
               }
             }
           },
@@ -17457,7 +18272,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TranslationResultResponse"
+                  "discriminator": {
+                    "mapping": {
+                      "epub_ranges_v1": "#/components/schemas/TranslationResultResponse",
+                      "timed_text_v1": "#/components/schemas/TimedTranslationResult"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TranslationResultResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TimedTranslationResult"
+                    }
+                  ],
+                  "title": "Response Get Translation Result Api Translation Results  Result Id  Get"
                 }
               }
             },

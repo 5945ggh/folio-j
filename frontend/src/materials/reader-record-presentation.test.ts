@@ -17,6 +17,7 @@ const createdAt = "2026-10-31T00:00:00Z";
 
 function reference(start: number): MaterialProvenance {
 	return {
+		kind: "epub_ranges_v1",
 		contract_version: "1",
 		material_id: "book",
 		version_id: "version",
@@ -76,6 +77,7 @@ function result(item: ChapterTranslation): TranslationResult {
 		identity_sha256: item.identity_sha256,
 		material_id: "book",
 		material_provenance: item.material_provenance,
+		kind: "epub_ranges_v1",
 		chapter_id: "chapter",
 		source_id: "source",
 		task_id: "task",

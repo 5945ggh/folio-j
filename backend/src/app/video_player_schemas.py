@@ -55,6 +55,10 @@ class VideoPlaybackPosition(BaseModel):
     updated_at: datetime | None
 
 
+class PrimaryPlayerCue(TimedTextCue):
+    text_sha256: str
+
+
 class VideoPlayerResponse(BaseModel):
     material_id: str
     title: str
@@ -67,5 +71,5 @@ class VideoPlayerResponse(BaseModel):
     binding: VideoPlayerBinding | None
     playback_position: VideoPlaybackPosition
     readings_generation_id: str | None
-    primary_cues: tuple[TimedTextCue, ...]
+    primary_cues: tuple[PrimaryPlayerCue, ...]
     secondary_cues: tuple[TimedTextCue, ...]
