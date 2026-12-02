@@ -1,0 +1,84 @@
+frontend/scripts/cdp-pipe.mjs
+  s_e346626c2e3cd4::t_eaa8cf4d4da400 74-75
+  s_e346626c2e3cd4::t_5e1b18ed70d3db 1-73,76-79
+frontend/src/catalog/hooks.ts
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 1,66-70,78-83,104-105,108,110
+frontend/src/catalog/state.test.ts
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 43-44,108
+frontend/src/catalog/SourceDirectory.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 59-60
+frontend/src/catalog/SourceViews.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 62,244
+frontend/src/catalog/state.ts
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 148
+frontend/src/catalog/Books.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 171
+frontend/src/catalog/SourceOverview.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 62
+frontend/src/catalog/VideoDetailFields.tsx
+  s_e346626c2e3cd4::t_33e47fddce660e 31-32
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 2,5,8-9,24
+justfile
+  s_e346626c2e3cd4::t_5e1b18ed70d3db 91-92
+frontend/scripts/test-browser.mjs
+  s_e346626c2e3cd4::t_13d3a3fa531b20 13,378-391,396-397,402-416,418-429,431-432,435-479,482,484,486,633
+  s_e346626c2e3cd4::t_eaa8cf4d4da400 392,430
+frontend/src/catalog/MaterialCardMenu.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 12,15,138
+frontend/scripts/cdp-pipe.test.mjs
+  s_e346626c2e3cd4::t_74f803cb67cbc7 1-25,31-48,53-76
+  s_e346626c2e3cd4::t_eaa8cf4d4da400 26-30,49-52
+frontend/scripts/measure-loading.mjs
+  s_e346626c2e3cd4::t_13d3a3fa531b20 8,52,120,264
+  s_e346626c2e3cd4::t_467bcbcc373187 116-118,131-135,149
+  s_e346626c2e3cd4::t_d6adea9d94c645 128-129,139,170-182,191-217,239-246
+frontend/src/catalog/SourceMaterials.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 167
+docs/INFORMATION_ARCHITECTURE.md
+  s_e346626c2e3cd4::t_6c0b87197ed6cf 447
+docs/handovers/archived/epub-reading/DIRECTION.md
+  s_e346626c2e3cd4::t_17e6b6ec5fa29c 17
+docs/USAGE.md
+  s_e346626c2e3cd4::t_17e6b6ec5fa29c 28
+  s_e346626c2e3cd4::t_3e57de9bb64927 14-27,29
+docs/handovers/README.md
+  s_e346626c2e3cd4::t_6c0b87197ed6cf 11
+docs/handovers/text-study/C2_EXACT_CASES.md
+  s_e346626c2e3cd4::t_76357df1cda1b3 1,3,8-9,13,17,19
+  s_e346626c2e3cd4::t_d6adea9d94c645 7
+docs/handovers/epub-reading/README.md
+  s_e346626c2e3cd4::t_5fc023b6751b6f 52
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_e346626c2e3cd4::t_5f4f2404269201 3,5,15,27
+docs/PRD.md
+  s_e346626c2e3cd4::t_6c0b87197ed6cf 55,63,93,181,184,302
+docs/handovers/video-modality/PLAN.md
+  s_e346626c2e3cd4::t_5f4f2404269201 3,13
+  s_e346626c2e3cd4::t_5fc023b6751b6f 17,19
+  s_e346626c2e3cd4::t_17e6b6ec5fa29c 11
+  s_e346626c2e3cd4::t_4d8218db1d1f6b 1,5,7,9,15,21,23,27,29,31,33
+  s_e346626c2e3cd4::t_d6adea9d94c645 25
+docs/README.md
+  s_e346626c2e3cd4::t_3e57de9bb64927 8,19
+docs/handovers/reading-practice/PLAN.md
+  s_e346626c2e3cd4::t_5fc023b6751b6f 7-11
+docs/handovers/text-study/TEST_MATRIX.md
+  s_e346626c2e3cd4::t_76357df1cda1b3 1,3,5,7,9-13,15,17,19-22,24,26-27,29,31,33-36
+  s_e346626c2e3cd4::t_17e6b6ec5fa29c 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4379ef8e8bf8090a29edb20e040d80e7f703e282",
+  "prompts": {},
+  "sessions": {
+    "s_e346626c2e3cd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23542-7392-7900-814d-1de0d996d1ac",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
