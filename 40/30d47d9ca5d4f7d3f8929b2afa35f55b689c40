@@ -1,0 +1,57 @@
+backend/src/app/jobs/runtime.py
+  s_e346626c2e3cd4::t_7798f5af294f13 4-5,7,28-48,50-85,113,156,159,162,184,249-251
+  s_e346626c2e3cd4::t_f679efbb7d19a6 49
+frontend/browser-tests/video-player-races.tsx
+  s_e346626c2e3cd4::t_8c6064f853c4b6 723,747-753,778-787,790-794,796,798-800,817,819,843
+  s_e346626c2e3cd4::t_cfa2b973f454f1 725,818,840
+  s_e346626c2e3cd4::t_6ebf0048a12a14 743-744
+  s_e346626c2e3cd4::t_3cdcab7b934673 60-65,68,74-75,83,406,465-470,518,520-523
+  s_e346626c2e3cd4::t_9532995ec6bc25 795,797
+frontend/src/video/VideoStage.tsx
+  s_e346626c2e3cd4::t_b57b7e2bc1af4d 234-243,262,290-292,315-325,406-408
+  s_e346626c2e3cd4::t_10a355ceeaa22c 24,43,75,84,179-181,247,253,256,264,266,273-274,281,286-287,294-295,310-312,353-354,372,391,394
+  s_e346626c2e3cd4::t_cfa2b973f454f1 19,28
+docs/ARCHITECTURE.md
+  s_e346626c2e3cd4::t_f086c80d5c36a8 811
+  s_e346626c2e3cd4::t_c2052ff9f35e53 439,594
+  s_e346626c2e3cd4::t_698b6ec2aaefe4 812
+frontend/src/video/VideoPlayerSession.tsx
+  s_e346626c2e3cd4::t_cfa2b973f454f1 401
+  s_e346626c2e3cd4::t_80e3e72a29e041 417-425,429-447,452,454,484-486,488,490-491,497,505,558-559,561-565,1435,1451-1453,1601-1605,1607-1608,1629
+  s_e346626c2e3cd4::t_ffe28c9682124b 72
+backend/src/app/services/chat.py
+  s_e346626c2e3cd4::t_7798f5af294f13 707-708
+backend/src/app/jobs/agent.py
+  s_e346626c2e3cd4::t_b93b29595234a9 589-595,612-613,636,645,651-655,668,679,690,702,713,726,734,750,769,792,810,824-825,844,857,866
+  s_e346626c2e3cd4::t_15706492ef0a32 13,66-68,73,131,151,158,219-224,232,242,279,284,287-288,290,298,338,350,367-373,375-376,395,405,421-422,456,471
+  s_e346626c2e3cd4::t_ecc32fe158c61a 741-743
+backend/tests/test_worker_supervision.py
+  s_e346626c2e3cd4::t_f5cd0e8f8e76af 370
+frontend/src/video/usePlaybackPreparation.ts
+  s_e346626c2e3cd4::t_b57b7e2bc1af4d 67-69,140-144,172-173
+  s_e346626c2e3cd4::t_4808da5ccee6b7 1-65,70-80,82-84,87-90,92-112,114,116-130,133-139,145-164,166-171,174-228
+  s_e346626c2e3cd4::t_6b22336d91a446 66,81,85-86,91,131-132
+  s_e346626c2e3cd4::t_cfa2b973f454f1 113,115,165
+backend/tests/test_analysis_agent.py
+  s_e346626c2e3cd4::t_f5cd0e8f8e76af 549,551,553-554,563,575-581,583-604,606-608,611,617-628,1198-1199,1222
+  s_e346626c2e3cd4::t_ecc32fe158c61a 1213-1221
+  s_e346626c2e3cd4::t_25c909cd636676 539-547
+backend/tests/test_stream_progress.py
+  s_e346626c2e3cd4::t_f5cd0e8f8e76af 46,51,249,251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4030d47d9ca5d4f7d3f8929b2afa35f55b689c40",
+  "prompts": {},
+  "sessions": {
+    "s_e346626c2e3cd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23542-7392-7900-814d-1de0d996d1ac",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
