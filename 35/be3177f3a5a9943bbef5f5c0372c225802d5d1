@@ -1,0 +1,22 @@
+backend/tests/test_chat_runtime.py
+  s_b38d07e907f7a9::t_b265f806903088 166-167,169-172,179-182,184-185,187,189,194-202,204,209-221,223,230,233-237,239-249,269-272,277-278,280-284
+  s_b38d07e907f7a9::t_3f547e80a08205 5,255
+  s_b38d07e907f7a9::t_ba503ae6bf7911 6,250-254,256-268,273
+  s_b38d07e907f7a9::t_81a187c6ddc6aa 168,191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "35be3177f3a5a9943bbef5f5c0372c225802d5d1",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
