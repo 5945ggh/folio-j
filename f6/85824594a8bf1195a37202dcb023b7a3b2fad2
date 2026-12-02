@@ -1,0 +1,25 @@
+frontend/scripts/browser-theme-bootstrap.mjs
+  s_b38d07e907f7a9::t_33488cf84e4775 49-56,60-63,76-77,87-100,109-118,126-130
+  s_b38d07e907f7a9::t_3825cf2c7c43bd 1-7,9-48,57-59,64-75,78-84,86,104-108,119-125,131-132
+  s_b38d07e907f7a9::t_576a97e69a1686 8,85,101-103
+frontend/scripts/test-browser.mjs
+  s_b38d07e907f7a9::t_576a97e69a1686 379,383,594
+  s_b38d07e907f7a9::t_33488cf84e4775 624-627
+  s_b38d07e907f7a9::t_3825cf2c7c43bd 13,33,382,589-591,593,596-616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f685824594a8bf1195a37202dcb023b7a3b2fad2",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
