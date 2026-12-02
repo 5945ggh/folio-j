@@ -1,0 +1,112 @@
+frontend/src/materials/study.css
+  s_643c07ae817d9f::t_0cd158d8cda208 27
+frontend/src/translation/preference.ts
+  s_643c07ae817d9f::t_562e6a25853a1f 1,28
+frontend/src/translation/session.ts
+  s_643c07ae817d9f::t_562e6a25853a1f 4,6-7,9,11,20,24-26,29,35-36,38,41,44,85,111,117,161,175-176,179,185-188,202-208,210-216,218,234,370,413-414,457-462,464-466,529,531,536,581
+  s_643c07ae817d9f::t_5333ece544892c 275-278,320,450
+  s_643c07ae817d9f::t_0cd158d8cda208 269-271,306
+  s_643c07ae817d9f::t_f7bfd75580c35c 3,8,103,184,209,274,296,463
+frontend/src/translation/TranslationRemoval.tsx
+  s_643c07ae817d9f::t_0cd158d8cda208 39,96-98,115-119
+  s_643c07ae817d9f::t_562e6a25853a1f 3,12
+frontend/src/translation/api.ts
+  s_643c07ae817d9f::t_562e6a25853a1f 5
+frontend/src/translation/state.ts
+  s_643c07ae817d9f::t_d6d61ef03458a5 1-4,7,9,13,16-19
+  s_643c07ae817d9f::t_17d4fb5ee7b6f8 20-27,46-59,61
+frontend/src/materials/study-translation.ts
+  s_643c07ae817d9f::t_562e6a25853a1f 3-4,8,26,40,43,47,52
+frontend/src/translation/translation.css
+  s_643c07ae817d9f::t_5333ece544892c 312,318,327,329-330,343
+frontend/src/translation/TranslationPanel.tsx
+  s_643c07ae817d9f::t_d18afa5892cd9b 561-563
+  s_643c07ae817d9f::t_5333ece544892c 1025-1029,1064-1066,1149-1153
+  s_643c07ae817d9f::t_562e6a25853a1f 21,30-31,39-43,49,121,340,459,566,580,773-777,779-780,784-785,935-939,970
+  s_643c07ae817d9f::t_d8036545a79c7f 276,559-560,778
+frontend/src/translation/removal-cache.test.ts
+  s_643c07ae817d9f::t_d18afa5892cd9b 186-218,221-227,231-236,240-245,248-253,257-260
+  s_643c07ae817d9f::t_d31d22bd61d487 12,181-185,219-220,228-230,237-239,246-247,254-256,261-263
+  s_643c07ae817d9f::t_45a7b9e9104356 264-265
+frontend/src/translation/state.test.ts
+  s_643c07ae817d9f::t_c965bc8c697649 3,5,7,90-123
+  s_643c07ae817d9f::t_50aefbe2d9072c 124-192
+frontend/browser-tests/video-player.tsx
+  s_643c07ae817d9f::t_1d249bf72d11cf 163-167,547-560,575-576
+  s_643c07ae817d9f::t_d18afa5892cd9b 561-574
+  s_643c07ae817d9f::t_22ab4280e37a57 3
+frontend/src/materials/MaterialReader.tsx
+  s_643c07ae817d9f::t_5333ece544892c 2121
+  s_643c07ae817d9f::t_a5ad78d5c8729e 2122-2125,2830,3107
+frontend/src/materials/study-draft.ts
+  s_643c07ae817d9f::t_d6d61ef03458a5 5
+  s_643c07ae817d9f::t_f02dfb6a7cf301 1
+frontend/browser-tests/video-translation.ts
+  s_643c07ae817d9f::t_d18afa5892cd9b 64,74,96,105-806
+  s_643c07ae817d9f::t_aab6980db82e1e 1-63,65-73,75-95,97-104,807-818
+frontend/src/materials/reader-record-presentation.ts
+  s_643c07ae817d9f::t_5333ece544892c 365
+frontend/src/materials/reader-record-presentation.test.ts
+  s_643c07ae817d9f::t_0cd158d8cda208 74
+  s_643c07ae817d9f::t_059f3bfab0b02a 75-76
+frontend/browser-tests/main.tsx
+  s_643c07ae817d9f::t_d18afa5892cd9b 5-9
+  s_643c07ae817d9f::t_1d249bf72d11cf 471
+  s_643c07ae817d9f::t_962e2b1f34d58b 144
+frontend/src/translation/session-react.ts
+  s_643c07ae817d9f::t_562e6a25853a1f 7,11,40,42,65
+  s_643c07ae817d9f::t_ec19ea77425f3f 99,173-176
+frontend/src/video/VideoLookupText.tsx
+  s_643c07ae817d9f::t_5333ece544892c 56,62,92
+frontend/scripts/test-browser.mjs
+  s_643c07ae817d9f::t_1d249bf72d11cf 71,74-77
+  s_643c07ae817d9f::t_b527daafcf1e5d 72-73
+frontend/src/video/segment-origin.ts
+  s_643c07ae817d9f::t_5333ece544892c 10-11,44-46
+  s_643c07ae817d9f::t_eaaef8c93797a9 47-73
+frontend/src/materials/chapter-translations-query.ts
+  s_643c07ae817d9f::t_562e6a25853a1f 11,51
+frontend/src/video/useVideoOriginHighlight.ts
+  s_643c07ae817d9f::t_5333ece544892c 3,9,14-15
+frontend/src/translation/session.test.ts
+  s_643c07ae817d9f::t_1d249bf72d11cf 238,242-243,249
+  s_643c07ae817d9f::t_c965bc8c697649 227-237,239-241,244-248,250,253,273,276
+  s_643c07ae817d9f::t_fbc4837474c669 4,196,251-252,254-272,274-275,277-278,415-416
+frontend/src/materials/provenance-ranges.ts
+  s_643c07ae817d9f::t_1d249bf72d11cf 5
+  s_643c07ae817d9f::t_0cd158d8cda208 11,16
+  s_643c07ae817d9f::t_d6d61ef03458a5 1-4,6-10,12-15,17-24
+  s_643c07ae817d9f::t_19ac9543d148b4 25-47
+frontend/browser-tests/video-study.ts
+  s_643c07ae817d9f::t_0cd158d8cda208 134
+frontend/src/materials/study-context.ts
+  s_643c07ae817d9f::t_0cd158d8cda208 3,364-368
+  s_643c07ae817d9f::t_562e6a25853a1f 350
+  s_643c07ae817d9f::t_6bc28ceee077f4 351-353,371
+frontend/browser-tests/harness.ts
+  s_643c07ae817d9f::t_ec554705fc0832 2,15
+frontend/browser-tests/translation.tsx
+  s_643c07ae817d9f::t_416bf6645f3487 94-110,138-140,151,163,174
+frontend/src/materials/StudySegmentPanel.tsx
+  s_643c07ae817d9f::t_12bb33a3d8bdf9 56,68,126-128,402
+frontend/src/speech/speech.css
+  s_643c07ae817d9f::t_5f6ab833fcf994 448-449
+frontend/src/video/VideoPlayerSession.tsx
+  s_643c07ae817d9f::t_f8dce5878215ed 13,21,35-40,68-73,137-144,288-295,533,665,1031,1035-1036,1240-1252,1291,1363,1399,1402,1447-1477,1504-1521,1524,1565,1575-1579,1610-1646,1649,2053
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc9084ee8e4d6e8c7096bc50f37e93b55917a804",
+  "prompts": {},
+  "sessions": {
+    "s_643c07ae817d9f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a238af-f491-76e3-9288-e50f49b23f45",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
