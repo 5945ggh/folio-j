@@ -1,0 +1,25 @@
+backend/tests/support_sqlite_reads.py
+  s_b38d07e907f7a9::t_ff81aa0f85f3ec 1-40
+backend/tests/test_reader_views.py
+  s_b38d07e907f7a9::t_7e481377d1ebbd 9-10,21,231-241
+backend/tests/test_translation_removal.py
+  s_b38d07e907f7a9::t_7e6c60c4ccbec2 58,60
+  s_b38d07e907f7a9::t_53c08b82cbbde2 6,14-15,51-52,54-57,71,75-81,87-88,91,98,108-109,115,118,120-123,125-128,130-134,137,139-144,164,231-236,253-254
+  s_b38d07e907f7a9::t_6a3a9e02bc2dc6 5,7,20,53,59,61-70,72-74,119,124,129,135-136,238,244,252,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d491ddae638d6159727d2b9b65cd7e52db284556",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}

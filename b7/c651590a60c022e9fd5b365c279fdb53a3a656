@@ -1,0 +1,24 @@
+frontend/browser-tests/dictionary-settings.tsx
+  s_b38d07e907f7a9::t_a909b4d4f63595 190-193,198,203-207,218,225,246-247
+  s_b38d07e907f7a9::t_5a9df8be50e877 195-196,199-202,209-217,243-245,249-254
+  s_b38d07e907f7a9::t_b31a456d638ff6 197,208
+frontend/browser-tests/media-tools.tsx
+  s_b38d07e907f7a9::t_5a9df8be50e877 254-263
+  s_b38d07e907f7a9::t_a909b4d4f63595 234,238,241-249,264-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b7c651590a60c022e9fd5b365c279fdb53a3a656",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}

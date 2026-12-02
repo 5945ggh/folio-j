@@ -1,0 +1,25 @@
+frontend/src/chat/state.test.ts
+  s_b38d07e907f7a9::t_3ed4ce00125ecc 26
+frontend/src/chat/discussion.test.ts
+  s_b38d07e907f7a9::t_3ed4ce00125ecc 109,128-129,134-135,140,156,163,169-170,178,188
+  s_b38d07e907f7a9::t_cc3144b75ac699 9
+frontend/browser-tests/workbench-history.tsx
+  s_b38d07e907f7a9::t_ca648822ad0979 14-17,41,55-62,68-72,75,90,95,120-140,143-146,156-161,164-167,174,177-178,204,212-213,215-216,222,231
+  s_b38d07e907f7a9::t_e2f9d5ab72012f 18-40,51-54,64-66,141-142,147-155,168-170,207-209,224-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ceede8f9e6dca09b56ca94ef761dfa18c3266d83",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
