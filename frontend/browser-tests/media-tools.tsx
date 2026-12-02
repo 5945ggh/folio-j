@@ -231,22 +231,39 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		);
 		const actions = container.querySelector(".media-tool-actions");
 		const capabilities = container.querySelector(".media-capabilities");
-		const item = capabilities?.querySelector(".media-capability-list > div");
+		const list = capabilities?.querySelector("dl");
 		const encoders = capabilities?.querySelector("details");
 		const summary = encoders?.querySelector("summary");
 		check(
-			actions && capabilities && item && encoders && summary,
+			actions && capabilities && list && encoders && summary,
 			"The diagnostic section must expose its capability and encoder details",
 		);
+		const textBounds = (node: Element) => {
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			return range.getBoundingClientRect();
+		};
+		const listBounds = list.getBoundingClientRect();
+		const labels = [...list.querySelectorAll("dt, dd")].map(textBounds);
+		const summaryText = textBounds(summary);
+		const disclosureBounds = encoders.getBoundingClientRect();
 		check(
 			capabilities.getBoundingClientRect().top -
 				actions.getBoundingClientRect().bottom >=
 				24 &&
-				Number.parseFloat(getComputedStyle(item).paddingInlineStart) >= 16 &&
-				Number.parseFloat(getComputedStyle(summary).paddingBlockStart) >= 10 &&
-				summary.getBoundingClientRect().left -
-					encoders.getBoundingClientRect().left >=
-					16,
+				labels.length > 0 &&
+				labels.every(
+					(bounds) =>
+						bounds.width > 0 &&
+						bounds.height > 0 &&
+						bounds.left - listBounds.left >= 16 &&
+						bounds.right <= listBounds.right &&
+						bounds.left >= 0 &&
+						bounds.right <= innerWidth,
+				) &&
+				summaryText.top - disclosureBounds.top >= 10 &&
+				summary.getBoundingClientRect().left - disclosureBounds.left >= 16 &&
+				summaryText.right <= Math.min(disclosureBounds.right, innerWidth),
 			"Diagnostics must have separate spacing, inset capability cells and an inset encoder disclosure",
 		);
 		summary.click();

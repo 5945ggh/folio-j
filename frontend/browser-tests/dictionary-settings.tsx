@@ -187,19 +187,42 @@ export async function dictionarySettings(h: BrowserHarness) {
 	};
 	const emptyState = () => {
 		const empty = find<HTMLElement>(".dictionary-empty");
-		const style = getComputedStyle(empty);
+		const icon = empty.querySelector('[aria-hidden="true"]');
+		const title = empty.querySelector("strong");
+		const importAction = empty.querySelector("#dictionary-import");
+		const format = empty.querySelector(".dictionary-format");
 		check(
-			parseFloat(style.paddingTop) >= 30 &&
-				parseFloat(style.paddingInlineStart) >= 18,
-			"Empty dictionary card must preserve generous padding inside the settings group",
+			icon && title && importAction && format,
+			"Empty dictionary card needs its introduction, import action and format guidance",
+		);
+		const card = empty.getBoundingClientRect();
+		const paintedBounds = [
+			icon.getBoundingClientRect(),
+			importAction.getBoundingClientRect(),
+		];
+		for (const text of [title, format]) {
+			const range = document.createRange();
+			range.selectNodeContents(text);
+			paintedBounds.push(range.getBoundingClientRect());
+		}
+		check(
+			paintedBounds.every(
+				(bounds) =>
+					bounds.width > 0 &&
+					bounds.height > 0 &&
+					bounds.top - card.top >= 30 &&
+					bounds.left - card.left >= 18 &&
+					card.right - bounds.right >= 18 &&
+					bounds.bottom <= card.bottom,
+			),
+			"Empty dictionary content must be visible with at least 30px of top and 18px of side breathing room",
 		);
 		check(
 			!h.container.querySelector("#installed-dictionaries") &&
 				[...h.container.querySelectorAll("button")].filter((button) =>
 					button.textContent?.includes("导入词典"),
 				).length === 1 &&
-				empty.querySelector("#dictionary-import") &&
-				empty.textContent?.includes("Yomitan 第 3 版词条词典"),
+				format.textContent?.includes("Yomitan 第 3 版词条词典"),
 			"An empty library must show one import action and format guidance inside the card, without an installed count",
 		);
 		fit();
@@ -217,10 +240,18 @@ export async function dictionarySettings(h: BrowserHarness) {
 			() => !!h.container.querySelector(".dictionary-delete-dialog[open]"),
 			"Delete must open a confirmation",
 		);
+		const explanation = [
+			...find<HTMLElement>(".dictionary-delete-dialog").querySelectorAll("p"),
+		]
+			.map((paragraph) => paragraph.textContent?.trim())
+			.join("\n");
 		check(
-			find<HTMLElement>(".dictionary-delete-dialog").textContent?.includes(
-				"之后可随时重新导入",
-			),
+			/(?:删除[^。；\n]*(?:离线|本机|本地)|(?:离线|本机|本地)[^。；\n]*删除)/.test(
+				explanation,
+			) &&
+				/(?<!不)(?:可(?:以)?|能|支持)(?:随时)?(?:重新|再次)导入/.test(
+					explanation,
+				),
 			"Delete confirmation must explain local removal and reimport",
 		);
 		fit();
