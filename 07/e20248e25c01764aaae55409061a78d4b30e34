@@ -1,0 +1,21 @@
+frontend/browser-tests/reader-search.tsx
+  s_b38d07e907f7a9::t_61a6a0d7c5aa95 6,1032-1033,1039-1040,1042,1076-1077,1081,1090,1095-1100,1104-1105,1107-1108
+  s_b38d07e907f7a9::t_5a9df8be50e877 1021-1022,1034-1038,1043-1045,1084-1089,1091-1094,1101-1103
+  s_b38d07e907f7a9::t_39fd488536a087 4,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "07e20248e25c01764aaae55409061a78d4b30e34",
+  "prompts": {},
+  "sessions": {
+    "s_b38d07e907f7a9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2360e-9f57-72e2-8fc9-fb73f3f37f3b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
