@@ -175,6 +175,7 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 				"edit",
 				"clear",
 				"frozen",
+				"rejected",
 				"history",
 				"chapter-history-failure",
 				"existing",
@@ -217,7 +218,7 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 		let selectedExisting = false;
 		let generated = 0;
 		const submitted: Schema["SegmentCreate"][] = [];
-		const delayed = ["edit", "clear", "frozen"].includes(scenario);
+		const delayed = ["edit", "clear", "frozen", "rejected"].includes(scenario);
 		h.mock(async (request) => {
 			const url = new URL(request.url),
 				path = url.pathname;
@@ -323,6 +324,8 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 			) {
 				const body: Schema["SegmentCreate"] = await request.json();
 				submitted.push(body);
+				if (scenario === "rejected" && submitted.length === 1)
+					return Response.json({ detail: "首次保存被拒绝" }, { status: 422 });
 				if (scenario === "frozen" && submitted.length === 1)
 					return new Promise<Response>((resolve) => {
 						releaseSave = () =>
@@ -542,6 +545,23 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 						textarea().value === (scenario === "edit" ? "手工编辑" : ""),
 						"Late result must preserve edit or explicit clear",
 					);
+				} else if (scenario === "rejected") {
+					button("保存片段").click();
+					await h.until(
+						() =>
+							!textarea().disabled &&
+							!!h.container.textContent?.includes("首次保存被拒绝"),
+						"First untouched EPUB submission was rejected",
+					);
+					releaseDetail?.();
+					await h.until(
+						() => !h.container.textContent?.includes("正在加载已存译文"),
+						"Late EPUB translation settled after rejection",
+					);
+					check(
+						textarea().value === "",
+						"Rejected EPUB draft does not adopt late text",
+					);
 				} else {
 					h.inputValue(textarea(), "首次提交固定值");
 					await h.until(
@@ -629,6 +649,7 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 						"internal-space",
 						"punctuation",
 						"frozen",
+						"rejected",
 					].includes(scenario)
 				)
 					check(

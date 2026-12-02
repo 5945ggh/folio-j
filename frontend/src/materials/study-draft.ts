@@ -154,7 +154,7 @@ export function prepareStudyRequest(
 		context_before: draft.before.value.normalize("NFC"),
 		context_after: draft.after.value.normalize("NFC"),
 		translation: draft.translation.value.normalize("NFC"),
-		...(reference.kind === "epub_ranges_v1" && draft.translation.resultId
+		...(draft.translation.resultId
 			? { translation_result_id: draft.translation.resultId }
 			: {}),
 		transcription: "",

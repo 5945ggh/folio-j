@@ -588,6 +588,7 @@ export function VideoControls({
 				onKeyDown={(event) => {
 					if (
 						!canPlayMedia ||
+						event.nativeEvent.isComposing ||
 						openMenu !== null ||
 						isShortcutBlocked?.() ||
 						event.ctrlKey ||

@@ -9,7 +9,6 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { chapterTranslationsKey } from "../materials/chapter-translations-query";
 import { useExpandFlipMotion } from "../materials/motion";
 import {
 	clampReaderCardPosition,
@@ -20,6 +19,7 @@ import { useReaderSessionRefresh } from "../materials/reader-session-query";
 import type { ScreenAnchor } from "../materials/reader-study";
 import type { ExactProvenance } from "../materials/study-api";
 import { studySidebarPosition } from "../materials/study-overlays";
+import { refreshStudyTranslations } from "../materials/study-translation-cache";
 import { useReaderCardDrag } from "../materials/use-reader-card-drag";
 import { useViewActivity } from "../navigation/view-activity";
 import { InlineError } from "../Shared";
@@ -427,7 +427,9 @@ export function TranslationPanel({
 		initialResultId ?? null,
 	);
 	const [retainedResult, setRetainedResult] = useState<ResultSnapshot>();
-	const [versionReturnId, setVersionReturnId] = useState<string | null>(null);
+	const [versionReturn, setVersionReturn] = useState<TranslationResult | null>(
+		null,
+	);
 	const [selectedTaskId, setTaskId] = useState<string | null | undefined>(
 		undefined,
 	);
@@ -550,10 +552,7 @@ export function TranslationPanel({
 	]);
 	const publishedResult = task.data?.result_id ?? history.data?.results[0]?.id;
 	useEffect(() => {
-		if (active && publishedResult)
-			void client.invalidateQueries({
-				queryKey: chapterTranslationsKey(materialId),
-			});
+		if (active && publishedResult) refreshStudyTranslations(client, materialId);
 	}, [active, client, materialId, publishedResult]);
 	const resolvedId =
 		resultId ??
@@ -626,17 +625,14 @@ export function TranslationPanel({
 		}
 		if (includes(lastLoadedResult.current?.result.id))
 			lastLoadedResult.current = null;
-		if (includes(versionReturnId)) setVersionReturnId(null);
+		if (includes(versionReturn?.id)) setVersionReturn(null);
 		if (includes(resolvedId)) {
 			choiceGeneration.current++;
 			setResultId(null);
 			setTaskId(null);
 			setOffset(0);
 		}
-	}, [state.removal, retainedResult, versionReturnId, resolvedId]);
-	useEffect(() => {
-		if (visible && readableResult) onResultSelected?.(readableResult);
-	}, [visible, readableResult, onResultSelected]);
+	}, [state.removal, retainedResult, versionReturn, resolvedId]);
 	useEffect(() => {
 		if (visible) heading.current?.focus({ preventScroll: true });
 	}, [visible]);
@@ -646,7 +642,7 @@ export function TranslationPanel({
 				? { session, activation, result: displayedResult }
 				: undefined,
 		);
-		setVersionReturnId(null);
+		setVersionReturn(null);
 		void applyOutcome(
 			session.execute({ kind: uncertain ? "verify" : "translate" }),
 			session,
@@ -721,12 +717,18 @@ export function TranslationPanel({
 		choiceGeneration.current++;
 		session.browseHistory();
 		setRetainedResult(undefined);
-		setVersionReturnId(null);
+		setVersionReturn(null);
+	};
+	const chooseVersion = (choice: TranslationResult) => {
+		browse();
+		setResultId(choice.id);
+		setTaskId(null);
+		onResultSelected?.(choice);
 	};
 	const versionShortcut = translationVersionShortcut(
 		history.data?.results ?? [],
 		displayedResult?.id ?? resolvedId ?? undefined,
-		versionReturnId,
+		versionReturn?.id ?? null,
 	);
 	const versionAction = versionShortcut && (
 		<button
@@ -734,11 +736,16 @@ export function TranslationPanel({
 			className="translation-version-action"
 			disabled={busy || (!!displayedResult && !!resolvedId && !readableResult)}
 			onClick={() => {
-				const returnId = versionReturnId ? null : (displayedResult?.id ?? null);
-				browse();
-				setVersionReturnId(returnId);
-				setResultId(versionShortcut.id);
-				setTaskId(null);
+				const choice =
+					versionReturn?.id === versionShortcut.id
+						? versionReturn
+						: history.data?.results.find(
+								(item) => item.id === versionShortcut.id,
+							);
+				if (!choice) return;
+				chooseVersion(choice);
+				if (!versionReturn && displayedResult)
+					setVersionReturn(displayedResult);
 			}}
 		>
 			<TranslationIcon action="history" />
@@ -1189,11 +1196,7 @@ export function TranslationPanel({
 										type="button"
 										key={item.id}
 										aria-pressed={resolvedId === item.id}
-										onClick={() => {
-											browse();
-											setResultId(item.id);
-											setTaskId(null);
-										}}
+										onClick={() => chooseVersion(item)}
 									>
 										<small>
 											{new Date(item.created_at).toLocaleString()} ·{" "}

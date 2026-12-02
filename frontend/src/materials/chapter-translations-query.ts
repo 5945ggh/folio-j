@@ -1,4 +1,5 @@
 import {
+	type QueryClient,
 	useInfiniteQuery,
 	useQuery,
 	useQueryClient,
@@ -15,24 +16,38 @@ import {
 import { activeTranslation } from "../translation/state";
 import { completeChapterTranslations } from "./chapter-records";
 import { useReaderSessionRefresh } from "./reader-session-query";
+import {
+	chapterTranslationsKey,
+	refreshStudyTranslations,
+} from "./study-translation-cache";
 
 export type ChapterTranslation =
 	components["schemas"]["MaterialChapterTranslation"];
-export const chapterTranslationsKey = (
-	materialId: string,
-	versionId?: string,
-	chapterId?: string,
-) =>
-	[
-		"material-chapter-translations",
-		materialId,
-		...(versionId ? [versionId] : []),
-		...(chapterId ? [chapterId] : []),
-	] as const;
 
 export const translationActivityKey = (materialId: string) =>
 	["material-translation-activity", materialId] as const;
 type TranslationActivity = { tasks: TranslationTask[]; resultIds: string[] };
+
+export function trackStudyTranslationTasks(
+	client: QueryClient,
+	materialId: string,
+	tasks: TranslationTask[],
+) {
+	if (!tasks.length) return;
+	client.setQueryData<TranslationActivity>(
+		translationActivityKey(materialId),
+		(previous) => {
+			const missing = tasks.filter(
+				(task) => !previous?.tasks.some((known) => known.id === task.id),
+			);
+			if (!missing.length) return previous;
+			return {
+				tasks: [...(previous?.tasks ?? []), ...missing],
+				resultIds: previous?.resultIds ?? [],
+			};
+		},
+	);
+}
 
 /** Accepted work remains observable after its card is closed or replaced by another selection. */
 export function useMaterialTranslationActivity(
@@ -47,13 +62,13 @@ export function useMaterialTranslationActivity(
 		enabled,
 		staleTime: activation > 0 ? Number.POSITIVE_INFINITY : 0,
 		queryFn: async ({ signal }): Promise<TranslationActivity> => {
-			const previous = client.getQueryData<TranslationActivity>(key);
 			const recent = await getTranslationHistory(
 				materialId,
 				0,
 				undefined,
 				signal,
 			);
+			const previous = client.getQueryData<TranslationActivity>(key);
 			const missing = (previous?.tasks.filter(activeTranslation) ?? []).filter(
 				(task) => !recent.tasks.some((item) => item.id === task.id),
 			);
@@ -61,6 +76,15 @@ export function useMaterialTranslationActivity(
 				missing.map((task) => getTranslationTask(task.id, signal)),
 			);
 			const tasks = [...recent.tasks, ...tracked];
+			const concurrent =
+				client.getQueryData<TranslationActivity>(key)?.tasks ?? [];
+			for (const task of concurrent) {
+				if (
+					activeTranslation(task) &&
+					!tasks.some((known) => known.id === task.id)
+				)
+					tasks.push(task);
+			}
 			return {
 				tasks,
 				resultIds: [
@@ -82,10 +106,7 @@ export function useMaterialTranslationActivity(
 	useReaderSessionRefresh(key, query.refetch, enabled, activation);
 	const published = query.data?.resultIds.join(":");
 	useEffect(() => {
-		if (enabled && published)
-			void client.invalidateQueries({
-				queryKey: chapterTranslationsKey(materialId),
-			});
+		if (enabled && published) refreshStudyTranslations(client, materialId);
 	}, [client, materialId, published, enabled]);
 }
 
@@ -129,10 +150,11 @@ export function useChapterTranslations(
 		activation,
 	);
 	const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+	const nextCursor = query.data?.pages.at(-1)?.next_cursor;
 	useEffect(() => {
-		if (refreshed && hasNextPage && !isFetching && !isError)
+		if (refreshed && nextCursor != null && !isFetching && !isError)
 			void fetchNextPage();
-	}, [refreshed, hasNextPage, isFetching, isError, fetchNextPage]);
+	}, [refreshed, nextCursor, isFetching, isError, fetchNextPage]);
 	const items = useMemo(
 		() =>
 			!refreshed || query.isError || !query.isFetchedAfterMount

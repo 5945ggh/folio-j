@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { MaterialProvenance } from "./study-api";
+import type { MaterialProvenance, TimedTextProvenance } from "./study-api";
 import {
 	applyContextFill,
 	applyStudyTranslation,
@@ -134,11 +134,42 @@ test("manual context is not cut to automatic budget and its input limit counts N
 });
 
 test("译文只预填一次，迟到结果不覆盖修改、清空或另一目标", () => {
-	const initial = createContextDraft("target");
+	const video: TimedTextProvenance = {
+		kind: "timed_text_v1",
+		contract_version: "1",
+		material_id: "video",
+		version_id: "v1",
+		ranges: [
+			{
+				cue_id: "cue",
+				start: 0,
+				end: 1,
+				exact: "学",
+				text_sha256: "a".repeat(64),
+				prefix: "",
+				suffix: "",
+			},
+		],
+	};
+	const initial = createContextDraft("target", "副字幕");
+	assert.deepEqual(initial.translation, {
+		value: "副字幕",
+		resultId: null,
+		edited: false,
+	});
 	const result = { id: "translation-a", translation: "译文" };
 	assert.equal(applyStudyTranslation(initial, "other", result), initial);
 	const filled = applyStudyTranslation(initial, "target", result);
 	assert.equal(filled.translation.value, "译文");
+	const early = prepareStudyRequest(null, video, initial, () => "frozen");
+	assert.equal(early.translation, "副字幕");
+	assert.ok(!("translation_result_id" in early));
+	assert.equal(
+		prepareStudyRequest(early, video, filled, () =>
+			assert.fail("不能更换 UUID"),
+		),
+		early,
+	);
 	assert.equal(
 		applyStudyTranslation(filled, "target", {
 			id: "translation-b",
@@ -146,10 +177,27 @@ test("译文只预填一次，迟到结果不覆盖修改、清空或另一目�
 		}),
 		filled,
 	);
-	for (const value of ["手动译文", ""]) {
-		const edited = editStudyTranslation(initial, value);
+	for (const value of ["手动译文", "", "副字幕"]) {
+		const edited = editStudyTranslation(
+			editStudyTranslation(initial, "修改"),
+			value,
+		);
 		assert.equal(applyStudyTranslation(edited, "target", result), edited);
 		assert.equal(edited.translation.value, value);
+		assert.ok(
+			!(
+				"translation_result_id" in
+				prepareStudyRequest(null, video, edited, () => "independent")
+			),
+		);
+		const adopted = prepareStudyRequest(
+			null,
+			video,
+			editStudyTranslation(filled, value),
+			() => "adopted",
+		);
+		assert.equal(adopted.translation, value);
+		assert.equal(adopted.translation_result_id, result.id);
 	}
 });
 

@@ -309,6 +309,7 @@ async function translationHostSelectionRegression(
 		translation: "重新生成的新译文。",
 	};
 	for (const changeInitiatorSelection of [false, true]) {
+		const choices: string[] = [];
 		let releaseSubmission: ((response: Response) => void) | undefined;
 		let posts = 0;
 		const succeeded = {
@@ -374,6 +375,7 @@ async function translationHostSelectionRegression(
 				sourceId: "source",
 				target,
 				translationSessions: sessions,
+				onResultSelected: (choice: { id: string }) => choices.push(choice.id),
 				onClose: () => {},
 				onSaved: () => {},
 				onBackToOrigin: () => {},
@@ -418,6 +420,10 @@ async function translationHostSelectionRegression(
 					output("initiator") === latest.translation &&
 					output("observer") === latest.translation,
 				"Both hosts must load existing latest translation without generation",
+			);
+			check(
+				!choices.length,
+				"Displaying the default result is not a version choice",
 			);
 			chooseOld("observer");
 			await h.until(
@@ -526,6 +532,11 @@ async function translationHostSelectionRegression(
 					"Another host's accepted task must not pull an older-page view away from its default result",
 				);
 			}
+			check(
+				choices.join() ===
+					(changeInitiatorSelection ? [old.id, old.id] : [old.id]).join(),
+				"Only explicit history clicks count, never a page default or newly completed task",
+			);
 		} finally {
 			dispose();
 		}

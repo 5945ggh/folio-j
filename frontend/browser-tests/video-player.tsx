@@ -545,7 +545,18 @@ export async function videoPlayerRegression(
 		return videoOriginRegression(h, scene ?? "", respond, primaryCues);
 	}
 	if (params.get("suite") === "video-translation") {
-		if (scene === "document" || scene === "settings") planMode = "unbound";
+		if (
+			scene === "document" ||
+			scene === "settings" ||
+			scene?.startsWith("adoption-")
+		)
+			planMode = "unbound";
+		if (scene === "adoption-late") {
+			const cue = primaryCues[2];
+			if (!cue) throw new Error("Missing cue");
+			cue.text = `　${cue.text}　`;
+			cue.text_sha256 = await sha256(cue.text);
+		}
 		syncOffsetMs = 200;
 		if (currentBinding) currentBinding.sync_offset_ms = syncOffsetMs;
 		const first = primaryCues[0];

@@ -6,14 +6,14 @@ const RECENT_CHOICES = 32;
 
 /** Keep a bounded user choice, without retaining the result or its entire chapter. */
 export class TranslationPreferences {
-	private choices = new Map<string, { reference: string; resultId: string }>();
+	private choices = new Map<string, { identity: string; resultId: string }>();
 	remember(result: TranslationResult): void {
 		if (result.reader_deleted || result.material_deleted) return;
 		const reference = translationReferenceKey(result.material_provenance);
 		if (!reference) return;
-		this.choices.delete(result.identity_sha256);
-		this.choices.set(result.identity_sha256, {
-			reference,
+		this.choices.delete(reference);
+		this.choices.set(reference, {
+			identity: result.identity_sha256,
 			resultId: result.id,
 		});
 		while (this.choices.size > RECENT_CHOICES) {
@@ -23,14 +23,12 @@ export class TranslationPreferences {
 		}
 	}
 	forget(identity: string): void {
-		this.choices.delete(identity);
+		for (const [reference, choice] of this.choices) {
+			if (choice.identity === identity) this.choices.delete(reference);
+		}
 	}
 	matching(reference: ExactProvenance): string | null {
 		const key = translationReferenceKey(reference);
-		return (
-			[...this.choices.values()]
-				.reverse()
-				.find((choice) => choice.reference === key)?.resultId ?? null
-		);
+		return key ? (this.choices.get(key)?.resultId ?? null) : null;
 	}
 }

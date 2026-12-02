@@ -12,11 +12,20 @@ type CachedQuery = {
 };
 type Activity = { tasks: TranslationTask[]; resultIds: string[] };
 type ChapterTranslations = components["schemas"]["MaterialChapterTranslations"];
+const removedTaskOrigins = new WeakMap<QueryClient, Map<string, string>>();
+
+export function wasTranslationTaskRemoved(
+	client: QueryClient,
+	taskId: string,
+): boolean {
+	return removedTaskOrigins.get(client)?.has(taskId) ?? false;
+}
 
 function belongsToMaterial(query: CachedQuery, materialId: string): boolean {
 	const [kind, id] = query.queryKey;
 	if (
 		(kind === "translations" ||
+			kind === "video-study-translations" ||
 			kind === "material-translation-activity" ||
 			kind === "material-chapter-translations") &&
 		id === materialId
@@ -38,6 +47,7 @@ function affectedHistory(
 	removed: TranslationRemoval,
 ): boolean {
 	const [kind, id, identity] = query.queryKey;
+	if (kind === "video-study-translations") return id === materialId;
 	return (
 		kind === "translations" &&
 		id === materialId &&
@@ -69,13 +79,24 @@ export async function cancelTranslationReads(
 	client: QueryClient,
 	materialId: string,
 	removed?: TranslationRemoval,
-): Promise<void> {
-	await client.cancelQueries({
-		predicate: (query) =>
-			removed
-				? affectedRead(query, materialId, removed)
-				: belongsToMaterial(query, materialId),
-	});
+): Promise<() => void> {
+	const matches = (query: CachedQuery) =>
+		removed
+			? affectedRead(query, materialId, removed)
+			: belongsToMaterial(query, materialId);
+	const interrupted = new Set(
+		client
+			.getQueryCache()
+			.findAll({ predicate: matches })
+			.filter((query) => query.state.fetchStatus !== "idle"),
+	);
+	await client.cancelQueries({ predicate: (query) => interrupted.has(query) });
+	return () => {
+		void client.refetchQueries(
+			{ type: "active", predicate: (query) => interrupted.has(query) },
+			{ cancelRefetch: false },
+		);
+	};
 }
 
 /** Query remains the only owner of server facts; retained Segment snapshots stay readable. */
@@ -84,6 +105,9 @@ export async function applyTranslationRemoval(
 	materialId: string,
 	removed: TranslationRemoval,
 ): Promise<void> {
+	const origins = removedTaskOrigins.get(client) ?? new Map<string, string>();
+	for (const id of removed.task_ids) origins.set(id, removed.identity_sha256);
+	removedTaskOrigins.set(client, origins);
 	await cancelTranslationReads(client, materialId, removed);
 	const taskIds = new Set(removed.task_ids);
 	const resultIds = new Set(removed.result_ids);
@@ -129,7 +153,7 @@ export async function applyTranslationRemoval(
 	});
 	void client.invalidateQueries({
 		predicate: (query) =>
-			query.queryKey[0] !== "translations" &&
+			!affectedHistory(query, materialId, removed) &&
 			affectedRead(query, materialId, removed),
 	});
 }

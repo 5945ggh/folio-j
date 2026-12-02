@@ -33,6 +33,16 @@ export async function videoTranslationRegression(
 	const staleRead = readGate();
 	let staleReadStarted = false;
 	const saveGate = readGate();
+	const adoption = scene.startsWith("adoption-");
+	const historyGate = readGate();
+	let olderStarted = false,
+		olderReturned = false;
+	let failOlderPage = scene === "adoption-retry-history";
+	const saveBodies: string[] = [];
+	const receipts = new Map<string, Schema["SegmentResponse"]>();
+	let retained: Result | undefined;
+	let snapshotsRead = false;
+	let observedNewer = false;
 	const planGate = readGate();
 	let planRequested = false;
 	const providers = [provider];
@@ -56,6 +66,12 @@ export async function videoTranslationRegression(
 		max_context_characters: 2000,
 		max_target_characters: scene === "drafts" ? 2 : 2000,
 	};
+	if (scene === "session-races") {
+		const { videoTranslationSessionRaces } = await import(
+			"./video-translation-session-races"
+		);
+		return videoTranslationSessionRaces(h, cues, config);
+	}
 	function publish(task: Task, id = `result-${task.id}`) {
 		const reference = task.material_provenance;
 		check(
@@ -98,7 +114,7 @@ export async function videoTranslationRegression(
 		task.status = "succeeded";
 		task.result_id = id;
 	}
-	if (scene === "drafts") {
+	if (scene === "drafts" || adoption) {
 		const index = 2;
 		const cue = cues[index];
 		check(cue, "History seed cue");
@@ -106,15 +122,15 @@ export async function videoTranslationRegression(
 			"video-1",
 			"ver-1",
 			cues,
-			{ index, offset: 0 },
-			{ index, offset: Array.from(cue.text).length },
+			{ index, offset: scene === "adoption-late" ? 1 : 0 },
+			{ index, offset: Array.from(cue.text.trimEnd()).length },
 		);
 		const task: Task = {
 			id: "seed",
 			source_id: "src-1",
 			material_id: "video-1",
 			material_provenance: reference,
-			text: cue.text,
+			text: reference.ranges.map((range) => range.exact).join("\n"),
 			context_before: "",
 			context_after: "",
 			status: "queued",
@@ -125,7 +141,14 @@ export async function videoTranslationRegression(
 		};
 		groups.set(task.id, await targetIdentity(reference));
 		tasks.set(task.id, task);
-		publish(task);
+		if (scene === "adoption-notify") {
+			tasks.set("newer", {
+				...task,
+				id: "newer",
+				created_at: "2026-12-02T00:00:00Z",
+			});
+			groups.set("newer", await targetIdentity(reference));
+		} else publish(task);
 	}
 	h.mock(async (request) => {
 		const url = new URL(request.url),
@@ -189,8 +212,39 @@ export async function videoTranslationRegression(
 		if (path.endsWith("/material-provenance/matches"))
 			return Response.json({ segments: [], truncated: false });
 		if (path === "/api/sources/src-1/segments" && request.method === "POST") {
-			const body: Schema["SegmentCreate"] = await request.json();
+			const raw = await request.text();
+			const body: Schema["SegmentCreate"] = JSON.parse(raw);
 			savedDraft = body;
+			if (adoption) {
+				saveBodies.push(raw);
+				if (scene === "adoption-rejected" && saveBodies.length === 1) {
+					return Response.json({ detail: "首次保存被拒绝" }, { status: 422 });
+				}
+				const ref = body.material_provenance;
+				check(
+					body.request_id && ref?.kind === "timed_text_v1",
+					"Frozen UUID and timed reference required",
+				);
+				if (!receipts.has(body.request_id)) {
+					receipts.set(body.request_id, {
+						...materialSegment,
+						...body,
+						text: ref.ranges.map((range) => range.exact).join("\n"),
+						source_id: "src-1",
+						id: "saved",
+						material_provenance: ref,
+					});
+					if (body.translation_result_id) {
+						const used = results.get(body.translation_result_id);
+						check(used, "Cannot adopt a deleted version");
+						retained = { ...used, adopted_segment_ids: ["saved"] };
+					}
+				}
+				await saveGate.promise;
+				if (scene === "adoption-lost" && saveBodies.length === 1)
+					return Response.error();
+				return Response.json(receipts.get(body.request_id));
+			}
 			await saveGate.promise;
 			return Response.json({ ...materialSegment, ...body, id: "saved" });
 		}
@@ -256,6 +310,53 @@ export async function videoTranslationRegression(
 				.reverse()
 				.filter((item) => !identity || item.identity_sha256 === identity);
 			const offset = Number(url.searchParams.get("offset"));
+			if (adoption && !identity) {
+				const seed = tasks.get("seed");
+				if (!seed)
+					return Response.json({ results: [], tasks: [], next_offset: null });
+				if (!offset) {
+					const head = Array.from({ length: 15 }, (_, index) => ({
+						...seed,
+						id: `head-${index}`,
+						result_id: null,
+						status: index % 2 ? "failed" : "cancelled",
+					}));
+					return Response.json({ tasks: head, results: [], next_offset: 15 });
+				}
+				if (scene === "adoption-late" && offset === 15)
+					return Response.json({
+						tasks: Array.from({ length: 15 }, (_, index) => ({
+							...seed,
+							id: `middle-${index}`,
+							status: "failed",
+							result_id: null,
+						})),
+						results: [],
+						next_offset: 30,
+					});
+				check(
+					offset === (scene === "adoption-late" ? 30 : 15),
+					"Scan reaches the page containing the unique match",
+				);
+				if (scene === "adoption-notify")
+					return Response.json({
+						tasks: [...tasks.values()],
+						results: list,
+						next_offset: null,
+					});
+				olderStarted = true;
+				await historyGate.promise;
+				olderReturned = true;
+				if (failOlderPage) {
+					failOlderPage = false;
+					return new Response(null, { status: 503 });
+				}
+				return Response.json({
+					tasks: [seed],
+					results: list,
+					next_offset: null,
+				});
+			}
 			const page = Response.json({
 				results: list.slice(offset, offset + 15),
 				tasks: [...tasks.values()]
@@ -286,6 +387,8 @@ export async function videoTranslationRegression(
 			stopped.push(...cancelled_task_ids);
 			for (const id of task_ids) tasks.delete(id);
 			for (const id of result_ids) results.delete(id);
+			if (retained && result_ids.includes(retained.id))
+				retained.reader_deleted = true;
 			deletes.push(identity);
 			if (deferDelete) await lateDelete.promise;
 			return Response.json({
@@ -299,6 +402,7 @@ export async function videoTranslationRegression(
 			const id = path.split("/")[3] ?? "";
 			const task = tasks.get(id);
 			if (!task) return Response.json({ detail: "已删除" }, { status: 404 });
+			if (id === "newer" && task.status === "succeeded") observedNewer = true;
 			if (path.endsWith("/stop")) {
 				task.status = "cancelled";
 				stopped.push(id);
@@ -317,6 +421,22 @@ export async function videoTranslationRegression(
 				title: "动画合集",
 				segment_count: 1,
 			});
+		if (adoption && path.startsWith("/api/segments/saved")) {
+			const saved = receipts.values().next().value;
+			check(
+				saved?.material_provenance?.kind === "timed_text_v1",
+				"Saved timed segment",
+			);
+			if (path.endsWith("/material-provenance"))
+				return Response.json(
+					resolvedVideoOrigin("saved", saved.material_provenance, cues),
+				);
+			if (path.endsWith("/translation-results")) {
+				snapshotsRead = true;
+				return Response.json(retained ? [retained] : []);
+			}
+			return Response.json(path === "/api/segments/saved" ? saved : []);
+		}
 		if (path === "/api/segments/saved")
 			return Response.json({
 				...materialSegment,
@@ -459,7 +579,7 @@ export async function videoTranslationRegression(
 		const fullscreen = scene === "fallback" || scene === "native";
 		const surface = fullscreen
 			? ".video-subtitle-overlay"
-			: scene === "settings" || scene === "document"
+			: scene === "settings" || scene === "document" || adoption
 				? ".video-subtitle-document"
 				: ".video-sidebar-list";
 		if (fullscreen) {
@@ -484,6 +604,27 @@ export async function videoTranslationRegression(
 				!!card()?.closest(".video-stage-column"),
 				"Panel in active fullscreen tree",
 			);
+			const slider = container.querySelector<HTMLElement>(
+				".video-progress-track",
+			);
+			const media = container.querySelector("video");
+			check(slider && media, "Fullscreen timeline and player");
+			const seekKey = (isComposing: boolean) =>
+				slider.dispatchEvent(
+					new KeyboardEvent("keydown", {
+						key: "ArrowRight",
+						isComposing,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+			document.getSelection()?.removeAllRanges();
+			slider.focus();
+			const position = media.currentTime;
+			check(
+				seekKey(false) && media.currentTime === position,
+				"Open translation blocks focused timeline seeking",
+			);
 			await click("更多翻译操作");
 			await click("删除该处翻译记录");
 			await browserKey("Escape");
@@ -499,11 +640,213 @@ export async function videoTranslationRegression(
 			);
 			await browserKey("Escape");
 			await until(() => !card(), "Escape closes translation");
+			slider.focus();
+			check(
+				seekKey(true) && media.currentTime === position,
+				"IME arrow does not seek on the focused timeline",
+			);
+			check(
+				!seekKey(false),
+				"Closing the translation restores timeline keyboard seeking",
+			);
 			check(
 				!!container.querySelector(
 					'.video-stage-column[data-fullscreen="true"]',
 				),
 				"Panel Escape preserves fullscreen",
+			);
+		} else if (adoption) {
+			const openDraft = () =>
+				select(surface, "cue-3", "cue-3", false, "保存为学习片段");
+			const clearGroup = async () => {
+				await select(surface, "cue-3");
+				await output("result-seed");
+				await confirm(true);
+				await until(
+					() => deletes.length === 1 && !card(),
+					"Deleted subtitle history",
+				);
+			};
+			await openDraft();
+			const field = container.querySelector<HTMLTextAreaElement>(
+				".study-translation-field textarea",
+			);
+			const secondary = "第3句参考译文",
+				ai = "译文 result-seed";
+			check(field, "Visible translation field");
+			await until(
+				() => field.value === secondary,
+				"Secondary subtitle immediately visible",
+			);
+			if (scene === "adoption-notify") {
+				await until(
+					() => !!container.textContent?.includes("没有匹配的已存译文"),
+					"Initial scan exhausted without result",
+				);
+				const seed = tasks.get("seed");
+				check(seed, "Pending background task");
+				publish(seed);
+			} else {
+				await until(
+					() =>
+						olderStarted && !!container.textContent?.includes("正在核对更早"),
+					"Second material page pending",
+				);
+			}
+			let expected = ai;
+			const saveFirst =
+				scene === "adoption-save-first" || scene === "adoption-rejected";
+			const independent =
+				scene === "adoption-edit-first" ||
+				saveFirst ||
+				scene === "adoption-remove-first";
+			if (scene === "adoption-edit-first") {
+				h.inputValue(field, "手动修改");
+				expected = innerWidth < 500 ? "" : secondary;
+				h.inputValue(field, expected);
+			} else if (saveFirst) {
+				expected = secondary;
+				await click("保存片段");
+				await until(
+					() => saveBodies.length === 1,
+					"Frozen request before history arrives",
+				);
+				if (scene === "adoption-rejected")
+					await until(
+						() =>
+							!field.disabled &&
+							!!container.textContent?.includes("首次保存被拒绝"),
+						"Definite failure unlocks the original text",
+					);
+			}
+			historyGate.release();
+			if (scene !== "adoption-notify")
+				await until(() => olderReturned, "Delivered older page");
+			if (scene === "adoption-retry-history") {
+				await until(
+					() => !!byLabel("重新核对译文"),
+					"Failed history offers retry",
+				);
+				check(
+					!container.textContent?.includes("没有匹配的已存译文") &&
+						field.value === secondary,
+					"Failure does not imply no match",
+				);
+				await click("重新核对译文");
+			}
+			await until(
+				() =>
+					field.value === expected &&
+					!container.textContent?.includes("正在核对"),
+				"Late history respects visible draft",
+			);
+			if (scene === "adoption-notify") {
+				const newer = tasks.get("newer");
+				check(newer, "Second background task");
+				publish(newer);
+				await until(
+					() => observedNewer,
+					"Newer success reaches material activity",
+				);
+				check(field.value === ai, "Already adopted version stays in place");
+			}
+			if (
+				scene === "adoption-edit-after" ||
+				scene === "adoption-remove-after"
+			) {
+				expected =
+					scene === "adoption-edit-after" && innerWidth < 500
+						? ""
+						: "我保存的译文";
+				h.inputValue(field, expected);
+			}
+			if (scene === "adoption-remove-first") {
+				await clearGroup();
+				await openDraft();
+				await until(
+					() =>
+						!!container.textContent?.includes("原译文已删除") &&
+						field.value === ai,
+					"Removed source detached, draft text kept",
+				);
+			}
+			if (scene !== "adoption-save-first") await click("保存片段");
+			await until(
+				() => saveBodies.length === (scene === "adoption-rejected" ? 2 : 1),
+				"Captured Segment POST",
+			);
+			const body = savedDraft;
+			check(
+				body &&
+					body.translation === expected &&
+					body.material_provenance?.ranges[0]?.exact === cues[2]?.text,
+				"POST keeps visible text and original untrimmed selection",
+			);
+			check(
+				independent
+					? !("translation_result_id" in body)
+					: body.translation_result_id === "result-seed",
+				"Adoption ID must match timing",
+			);
+			saveGate.release();
+			if (scene === "adoption-lost") {
+				await click("重试保存");
+				await until(() => saveBodies.length === 2, "Verify original request");
+				check(
+					saveBodies[0] === saveBodies[1],
+					"Same UUID and byte-identical retry body",
+				);
+			}
+			await until(() => !!byLabel("打开片段"), "Saved segment receipt");
+			if (scene === "adoption-remove-after") await clearGroup();
+			await click("打开片段");
+			await until(
+				() => !!container.querySelector(".segment-tools"),
+				"Segment detail",
+			);
+			await until(
+				() =>
+					(container.querySelector(".segment-current-translation")
+						?.textContent ?? "") === expected,
+				"Actual Segment current translation",
+			);
+			await click("查看完整原文与资料");
+			await until(() => snapshotsRead, "Read Segment translation snapshots");
+			if (independent) {
+				await until(
+					() => !container.querySelector('[aria-label="关联翻译记录"]'),
+					"No retained translation association",
+				);
+			} else {
+				await click("关联的翻译记录（1）");
+				const detail = container.querySelector<HTMLElement>(
+					".segment-translations details summary",
+				);
+				check(detail, "Retained version details");
+				detail.click();
+				await until(
+					() =>
+						[...container.querySelectorAll(".segment-translations p")].some(
+							(item) => item.checkVisibility() && item.textContent === ai,
+						),
+					"Read-only snapshot keeps AI text",
+				);
+				if (scene === "adoption-remove-after")
+					check(
+						container.textContent?.includes(
+							"该处字幕翻译已删除，此条译文记录已保留",
+						),
+						"Retained after reader deletion",
+					);
+			}
+			check(
+				receipts.size === 1 &&
+					saveBodies.length ===
+						(scene === "adoption-lost" || scene === "adoption-rejected"
+							? 2
+							: 1) &&
+					posts.length === 0,
+				"One Segment, no translation POST or follow-up adoption",
 			);
 		} else if (scene === "settings") {
 			await select(surface, "cue-2");
@@ -808,6 +1151,7 @@ export async function videoTranslationRegression(
 		}
 		return `Video translation ${scene}: real workspace, exact cue requests, ${posts.length} POST, ${deletes.length} clears`;
 	} finally {
+		historyGate.release();
 		latePost.release();
 		lateDelete.release();
 		staleRead.release();

@@ -39,7 +39,7 @@ export interface TranslationQueryAdapter {
 		acceptedTaskId: string | null,
 	): boolean;
 	submit(materialId: string, input: TranslationInput): Promise<TranslationTask>;
-	accept(task: TranslationTask): void;
+	accept(task: TranslationTask): boolean;
 	stop(taskId: string): Promise<TranslationTask>;
 	remove(reference: ExactProvenance): Promise<TranslationRemoval>;
 	uuid(): string;
@@ -52,6 +52,7 @@ export type TranslationOutcome =
 				| "busy"
 				| "uncertain"
 				| "inactive"
+				| "removed"
 				| "history"
 				| "model"
 				| "draft"
@@ -502,8 +503,11 @@ export function createTranslationSessions(
 						return { kind: unknown ? "uncertain" : "failed", error: value };
 					}
 					this.frozen = null;
+					if (!adapter.accept(task)) {
+						this.update({ phase: "idle", error: null, acceptedTaskId: null });
+						return skipped("removed");
+					}
 					this.update({ phase: "idle", error: null, acceptedTaskId: task.id });
-					adapter.accept(task);
 					return {
 						kind: "accepted",
 						key: this.key,

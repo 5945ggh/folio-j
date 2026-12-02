@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient } from "@tanstack/react-query";
 import type { MaterialProvenance } from "../materials/study-api.ts";
+import {
+	chapterTranslationsKey,
+	refreshStudyTranslations,
+	videoStudyTranslationsKey,
+} from "../materials/study-translation-cache.ts";
 import type {
 	TranslationRemoval,
 	TranslationResult,
@@ -61,6 +66,32 @@ function result(offset = 0): TranslationResult {
 		max_output_tokens: null,
 	};
 }
+
+test("后台成功通知重置本素材的所有视频候选分页，不清除会话版本选择", () => {
+	const client = new QueryClient();
+	const preferences = new TranslationPreferences();
+	const chosen = result();
+	preferences.remember(chosen);
+	const chapter = chapterTranslationsKey("book", "version", "chapter");
+	const video = [
+		...videoStudyTranslationsKey("book"),
+		"source",
+		"target",
+		chosen.id,
+	];
+	const other = videoStudyTranslationsKey("other");
+	try {
+		for (const key of [chapter, video, other])
+			client.setQueryData(key, { pages: [], pageParams: [] });
+		refreshStudyTranslations(client, "book");
+		assert.equal(client.getQueryData(video), undefined);
+		assert.equal(client.getQueryState(chapter)?.isInvalidated, true);
+		assert.equal(client.getQueryState(other)?.status, "success");
+		assert.equal(preferences.matching(chosen.material_provenance), chosen.id);
+	} finally {
+		client.clear();
+	}
+});
 
 test("removal clears every reader view while retaining adopted snapshots and other targets", async () => {
 	const client = new QueryClient({
@@ -334,6 +365,10 @@ test("late reads cannot restore removed history, chapter, detail or Segment fact
 	const otherKey = ["translations", "book", other.identity_sha256, 0];
 	const seeds: [readonly unknown[], unknown][] = [
 		[
+			["video-study-translations", "book", "source", "target"],
+			{ pages: [{ result: deleted, nextOffset: 15 }] },
+		],
+		[
 			chapterKey,
 			{
 				pages: [
@@ -384,6 +419,15 @@ test("late reads cannot restore removed history, chapter, detail or Segment fact
 		});
 		for (const release of releases) release();
 		await Promise.all(requests);
+		assert.equal(
+			client.getQueryData([
+				"video-study-translations",
+				"book",
+				"source",
+				"target",
+			]),
+			undefined,
+		);
 		assert.equal(client.getQueryData(historyKey), undefined);
 		assert.equal(
 			client.getQueryData<TranslationResult>(detailKey)?.reader_deleted,

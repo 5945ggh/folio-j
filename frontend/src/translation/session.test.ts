@@ -183,6 +183,7 @@ function fixture() {
 		},
 		accept(value) {
 			accepted.push(value);
+			return true;
 		},
 		async stop(id) {
 			return { ...task(), id, status: "cancelled" };

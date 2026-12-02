@@ -8,7 +8,7 @@ import {
 	segmentContextKey,
 } from "../settings/segment-context-api";
 import {
-	getEpubTranslationResult,
+	getTranslationResult,
 	type TranslationResult,
 } from "../translation/api";
 import type { ChapterTranslation } from "./chapter-translations-query";
@@ -43,7 +43,9 @@ import {
 import {
 	matchingStudyTranslation,
 	translationReferenceKey,
+	validStudyTranslation,
 } from "./study-translation";
+import { useVideoStudyTranslation } from "./video-study-translations-query";
 import "./study.css";
 
 export function StudySegmentPanel({
@@ -55,7 +57,7 @@ export function StudySegmentPanel({
 	reopenToken,
 	suspended = false,
 	translations = [],
-	translationsReady = true,
+	translationsReady,
 	preferredTranslations = [],
 	preferredResultId,
 }: {
@@ -88,35 +90,52 @@ export function StudySegmentPanel({
 	}, []);
 	const [preferred] = useState(() => structuredClone(preferredTranslations));
 	const [preferredId] = useState(preferredResultId);
-	const [translationResultId, setTranslationResultId] = useState<
-		string | null
-	>();
+	const [submittedOnce, setSubmittedOnce] = useState(false);
+	const video = snapshot.reference.kind === "timed_text_v1";
+	const [referenceKey] = useState(() =>
+		translationReferenceKey(snapshot.reference),
+	);
+	const videoHistory = useVideoStudyTranslation(
+		sourceId,
+		snapshot.reference,
+		referenceKey,
+		preferredId,
+		video &&
+			!submittedOnce &&
+			!draft.translation.edited &&
+			!draft.translation.resultId,
+	);
+	const [chapterResultId, setChapterResultId] = useState<string | null>();
 	useEffect(() => {
-		if (
-			translationResultId !== undefined ||
-			snapshot.reference.kind !== "epub_ranges_v1"
-		)
-			return;
+		if (chapterResultId !== undefined || video) return;
 		const chosen =
 			preferredId ??
 			matchingStudyTranslation(
 				snapshot.reference,
-				translationsReady ? translations : [],
+				translationsReady !== false ? translations : [],
 				preferred,
 			);
-		if (chosen || translationsReady) setTranslationResultId(chosen);
+		if (chosen || translationsReady !== false) setChapterResultId(chosen);
 	}, [
-		translationResultId,
+		chapterResultId,
+		video,
 		translationsReady,
 		snapshot.reference,
 		translations,
 		preferred,
 		preferredId,
 	]);
+	const translationResultId = video
+		? (draft.translation.resultId ?? videoHistory.result?.id)
+		: chapterResultId;
 	const savedTranslation = useQuery({
 		queryKey: ["translation-result", translationResultId],
 		queryFn: ({ signal }) =>
-			getEpubTranslationResult(translationResultId ?? "", signal),
+			getTranslationResult(translationResultId ?? "", signal),
+		initialData:
+			videoHistory.result?.id === translationResultId
+				? (videoHistory.result ?? undefined)
+				: undefined,
 		enabled: !!translationResultId,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
@@ -257,33 +276,40 @@ export function StudySegmentPanel({
 	);
 	useEffect(() => {
 		const result = savedTranslation.data;
-		if (result && result.id === translationResultId && result.reader_deleted)
+		if (
+			result &&
+			result.id === translationResultId &&
+			(result.reader_deleted || result.material_deleted)
+		)
 			detachTranslation(result.id, "deleted");
 	}, [savedTranslation.data, translationResultId, detachTranslation]);
 	useEffect(() => {
 		const result = savedTranslation.data;
 		if (
+			submittedOnce ||
 			!result ||
 			result.id !== translationResultId ||
-			result.material_deleted ||
-			result.reader_deleted ||
-			result.source_id !== sourceId ||
+			!validStudyTranslation(
+				result,
+				sourceId,
+				snapshot.reference,
+				referenceKey,
+			) ||
 			!alive.current ||
 			completed.current ||
 			locked ||
 			submitting.current ||
-			pendingRequest.current ||
-			snapshot.reference.kind !== "epub_ranges_v1" ||
-			translationReferenceKey(snapshot.reference) !==
-				translationReferenceKey(result.material_provenance)
+			pendingRequest.current
 		)
 			return;
 		updateDraft(applyStudyTranslation(draftRef.current, targetKey, result));
 	}, [
 		savedTranslation.data,
 		translationResultId,
+		submittedOnce,
 		snapshot.reference,
 		sourceId,
+		referenceKey,
 		targetKey,
 		locked,
 		updateDraft,
@@ -481,6 +507,26 @@ export function StudySegmentPanel({
 						}}
 					/>
 				</label>
+				{videoHistory.checking && (
+					<p role="status">
+						{videoHistory.older ? "正在核对更早的译文…" : "正在核对已有译文…"}
+					</p>
+				)}
+				{videoHistory.error && (
+					<div>
+						<p role="alert">已有译文核对失败，仍可保存当前内容。</p>
+						<button
+							type="button"
+							disabled={locked}
+							onClick={() => void videoHistory.retry()}
+						>
+							重新核对译文
+						</button>
+					</div>
+				)}
+				{videoHistory.noMatch && !locked && (
+					<p role="status">没有匹配的已存译文。</p>
+				)}
 				{detachedTranslation && (
 					<p role="status">
 						{detachedTranslation === "deleted"
@@ -707,6 +753,7 @@ export function StudySegmentPanel({
 								() => crypto.randomUUID(),
 							);
 							pendingRequest.current = body;
+							setSubmittedOnce(true);
 							submitting.current = true;
 							setLocalError(null);
 							save.mutate(body);

@@ -1221,6 +1221,7 @@ export function VideoPlayerSession({
 	// 12. High-frequency keyboard shortcuts & layered Escape
 	const isPlaybackShortcutBlocked = useCallback(
 		() =>
+			translation !== null ||
 			Boolean(
 				studyHost.querySelector(
 					".study-collapse[aria-expanded=true], dialog[open]",
@@ -1229,7 +1230,7 @@ export function VideoPlayerSession({
 			openMenu !== null ||
 			Boolean(dictionaryRef.current?.isOpen()) ||
 			!document.getSelection()?.isCollapsed,
-		[openMenu, studyHost],
+		[openMenu, studyHost, translation],
 	);
 
 	useEffect(() => {
@@ -1288,7 +1289,6 @@ export function VideoPlayerSession({
 
 			if (
 				!canPlayMedia ||
-				translation ||
 				(event.target instanceof Node && studyHost.contains(event.target)) ||
 				isEditableElement(event.target) ||
 				isPlaybackShortcutBlocked()
@@ -1648,6 +1648,7 @@ export function VideoPlayerSession({
 						<StudySegmentPanel
 							suspended={!!translation}
 							target={studyTarget}
+							preferredResultId={preferences.matching(studyTarget.reference)}
 							sourceId={studyTarget.source_id}
 							sourceTitle={studyTarget.source_title}
 							reopenToken={reopenToken}

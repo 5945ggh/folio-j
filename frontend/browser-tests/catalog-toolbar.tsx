@@ -138,6 +138,8 @@ export async function catalogToolbarRegression(
 				revision: 1,
 				last_opened_at: book.created_at,
 			});
+		if (url.pathname === "/api/materials/toolbar-video/translations")
+			return Response.json({ tasks: [], results: [], next_offset: null });
 		if (url.pathname === "/api/dictionary")
 			return Response.json({
 				title: null,

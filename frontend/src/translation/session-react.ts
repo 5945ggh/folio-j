@@ -1,10 +1,8 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
-import {
-	chapterTranslationsKey,
-	translationActivityKey,
-} from "../materials/chapter-translations-query";
+import { translationActivityKey } from "../materials/chapter-translations-query";
 import type { ExactProvenance } from "../materials/study-api";
+import { refreshStudyTranslations } from "../materials/study-translation-cache";
 import { useViewActivity } from "../navigation/view-activity";
 import {
 	createTranslation,
@@ -18,6 +16,7 @@ import {
 import {
 	applyTranslationRemoval,
 	cancelTranslationReads,
+	wasTranslationTaskRemoved,
 } from "./removal-cache";
 import {
 	createTranslationSessions,
@@ -111,13 +110,15 @@ export function translationQueryAdapter(
 		async submit(materialId, input) {
 			try {
 				return await createTranslation(materialId, input);
-			} finally {
+			} catch (error) {
 				void client.invalidateQueries({
 					queryKey: translationActivityKey(materialId),
 				});
+				throw error;
 			}
 		},
 		accept(task) {
+			if (wasTranslationTaskRemoved(client, task.id)) return false;
 			client.setQueryData(["translation-task", task.id], task);
 			const key = translationActivityKey(task.material_id);
 			client.setQueryData<{ tasks: TranslationTask[]; resultIds: string[] }>(
@@ -139,10 +140,8 @@ export function translationQueryAdapter(
 				queryKey: ["translations", task.material_id],
 			});
 			void client.invalidateQueries({ queryKey: key });
-			if (task.result_id)
-				void client.invalidateQueries({
-					queryKey: chapterTranslationsKey(task.material_id),
-				});
+			if (task.result_id) refreshStudyTranslations(client, task.material_id);
+			return true;
 		},
 		async stop(taskId) {
 			// Mutations are commands; their returned server facts are written by accept().
@@ -150,13 +149,23 @@ export function translationQueryAdapter(
 		},
 		async remove(reference) {
 			const identity = await targetIdentity(reference);
-			await cancelTranslationReads(client, reference.material_id, {
-				identity_sha256: identity,
-				result_ids: [],
-				task_ids: [],
-				cancelled_task_ids: [],
+			const resumeReads = await cancelTranslationReads(
+				client,
+				reference.material_id,
+				{
+					identity_sha256: identity,
+					result_ids: [],
+					task_ids: [],
+					cancelled_task_ids: [],
+				},
+			);
+			const removed = await removeTranslation(
+				reference.material_id,
+				identity,
+			).catch((error) => {
+				resumeReads();
+				throw error;
 			});
-			const removed = await removeTranslation(reference.material_id, identity);
 			await applyTranslationRemoval(client, reference.material_id, removed);
 			return removed;
 		},
