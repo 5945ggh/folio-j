@@ -6,6 +6,8 @@ const revision = "ae44fc8925ab5733e0f8162e6b3981cff1088975";
 const modules = [
 	"MaterialReader.tsx",
 	"reader-frames.ts",
+	// The historical reader calls its original chapterProgress function.
+	"position.ts",
 	"study-marks-query.ts",
 	"chapter-translations-query.ts",
 ];
@@ -31,7 +33,7 @@ export function historicalReaderBaseline(frontend) {
 		}
 	}
 	console.log(
-		`Historical reader baseline: ${revision}; four reader modules only; production files remain untouched`,
+		`Historical reader baseline: ${revision}; ${modules.length} reader modules only; production files remain untouched`,
 	);
 	return {
 		name: "historical-reader-baseline",

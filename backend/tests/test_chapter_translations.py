@@ -19,6 +19,7 @@ from support_translations import seed_result
 from app.epub_schemas import CompiledBook
 from app.provenance_schemas import MaterialProvenance
 from app.services import chapter_translations, translations
+from app.services.material_content import EpubContent
 from app.translation_models import TranslationResult, TranslationTask
 
 
@@ -220,12 +221,12 @@ async def test_validation_only_receives_current_chapter_attribution(
         original = chapter_translations.validate_candidates
 
         def observe(
-            identity: chapter_translations.EpubSnapshot,
+            content: EpubContent,
             chapter: str,
             rows: list[chapter_translations.Candidate],
         ) -> dict[str, tuple[chapter_translations.Validated | None, bool]]:
             validated.append(sorted(row.result_id for row in rows))
-            return original(identity, chapter, rows)
+            return original(content, chapter, rows)
 
         monkeypatch.setattr(chapter_translations, "validate_candidates", observe)
         current = await client.get(
@@ -429,11 +430,11 @@ async def test_final_gate_rechecks_visibility_and_immutable_values(
         original = chapter_translations.validate_candidates
 
         def delayed(
-            identity: chapter_translations.EpubSnapshot,
+            content: EpubContent,
             chapter: str,
             rows: list[chapter_translations.Candidate],
         ) -> dict[str, tuple[chapter_translations.Validated | None, bool]]:
-            result = original(identity, chapter, rows)
+            result = original(content, chapter, rows)
             entered.set()
             assert release.wait(5)
             return result

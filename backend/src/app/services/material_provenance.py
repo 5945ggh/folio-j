@@ -268,28 +268,44 @@ class PreparedReference:
     product_sha256: str
     contract_version: str
     compiled_bundle: bytes
+    chapter_title: str | None
+    chapter_percent: int | None
 
 
 def _validate_bundle(
     material: EpubContent,
     reference: MaterialProvenance,
-) -> tuple[MaterialProvenance, str, str, list[ProvenancePart]]:
+    *,
+    include_location: bool,
+) -> PreparedReference:
     try:
-        book = decode_epub(material.compiled_bundle)
+        book = material.book()
     except ValueError as exc:
         raise ProvenanceError("书籍内容无法读取，请重新打开本书", snapshot=True) from exc
-    if (
-        book.product_sha256 != material.identity.product_sha256
-        or book.contract != material.identity.contract_version
-    ):
-        raise ProvenanceError("书籍内容与当前版本不符，请重新打开本书", snapshot=True)
-    return validate_reference(book, reference)
+    except HTTPException as exc:
+        raise ProvenanceError(str(exc.detail), snapshot=True) from exc
+    normalized, target, chapter, parts = validate_reference(book, reference)
+    title, percent = chapter_location(book, chapter, parts) if include_location else (None, None)
+    return PreparedReference(
+        reference=normalized,
+        text=target,
+        chapter_id=chapter,
+        parts=parts,
+        source_id=material.identity.source_id,
+        product_sha256=material.identity.product_sha256,
+        contract_version=material.identity.contract_version,
+        compiled_bundle=material.compiled_bundle,
+        chapter_title=title,
+        chapter_percent=percent,
+    )
 
 
 async def prepare_reference(
     session: AsyncSession,
     source_id: str,
     reference: MaterialProvenance,
+    *,
+    include_location: bool = False,
 ) -> PreparedReference:
     """Read immutable bytes, release the snapshot, then perform bounded validation."""
     await require_source(session, source_id)
@@ -310,26 +326,17 @@ async def prepare_reference(
         if exc.status_code == 404:
             raise failure("not_found", "书籍不存在", 404) from exc
         raise failure("invalid_provenance", "书籍内容无法读取，请重新打开本书") from exc
-    # Capture values before rollback expires ORM state.
-    source, product, contract, compiled = (
-        material.source_id,
-        material.product_sha256,
-        material.contract_version,
-        content.compiled_bundle,
-    )
     # Validation runs in a thread on an independent value, never a live ORM object.
     await session.rollback()
     try:
-        normalized, target, chapter, parts = await asyncio.to_thread(
+        return await asyncio.to_thread(
             _validate_bundle,
             content,
             reference,
+            include_location=include_location,
         )
     except ProvenanceError as exc:
         raise failure("invalid_provenance", str(exc)) from exc
-    return PreparedReference(
-        normalized, target, chapter, parts, source, product, contract, compiled
-    )
 
 
 async def recheck_reference(session: AsyncSession, prepared: PreparedReference) -> Material:
@@ -641,12 +648,6 @@ def _origin_display(title: str | None, chapter: str | None, percent: int | None)
     return " · ".join(item for item in (title, chapter, position) if item) or None
 
 
-def _prepared_location(prepared: PreparedReference) -> tuple[str | None, int | None]:
-    return chapter_location(
-        decode_epub(prepared.compiled_bundle), prepared.chapter_id, prepared.parts
-    )
-
-
 def _display_title(
     segment: Segment, reference: MaterialProvenance, material: Material | None
 ) -> str | None:
@@ -699,8 +700,7 @@ async def resolve(session: AsyncSession, segment_id: str) -> SegmentProvenanceRe
     original_text = segment.text
     source_id = segment.source_id
     try:
-        prepared = await prepare_reference(session, source_id, reference)
-        chapter_title, percent = await asyncio.to_thread(_prepared_location, prepared)
+        prepared = await prepare_reference(session, source_id, reference, include_location=True)
         # Re-read after off-thread work so ancestor/material deletion cannot expose stale success.
         await require_segment(session, segment_id)
         material = await recheck_reference(session, prepared)
@@ -729,9 +729,9 @@ async def resolve(session: AsyncSession, segment_id: str) -> SegmentProvenanceRe
         update={
             "status": "resolved",
             "chapter_id": prepared.chapter_id,
-            "chapter_title": chapter_title,
+            "chapter_title": prepared.chapter_title,
             "parts": prepared.parts,
-            "display": _origin_display(title, chapter_title, percent),
+            "display": _origin_display(title, prepared.chapter_title, prepared.chapter_percent),
         }
     )
 

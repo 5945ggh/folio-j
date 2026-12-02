@@ -67,9 +67,9 @@ from app.nlp.contracts import (
 )
 from app.nlp.tokenization import GeneratedReadings, generate
 from app.readings_schemas import MaterialReadingsResponse
-from app.services import materials, reader_queries, readings
+from app.services import materials, reader_queries
 from app.services.epub import compile_epub_bytes
-from app.services.epub_readings import chapter_resources, text_resources
+from app.services.epub_readings import text_resources
 from app.services.sources import utc_now
 
 baseline = importlib.import_module("reader_measurement_baseline")
@@ -349,7 +349,7 @@ async def publish_fixture(
         await session.commit()
     chapter = select_chapter(book, chapter_selection)
     part = next(p for p in chapter.parts if p.end > p.start)
-    response_resources = chapter_resources(generated.payload, book, chapter.id)
+    response_resources = baseline.chapter_resources(generated.payload, book, chapter.id)
     image_count = sum(p.html.count("data-epub-image=") for c in book.chapters for p in c.parts)
     metadata.update(
         {
@@ -641,12 +641,10 @@ async def run_fixture(
                             fixture.version_id,
                             fixture.chapter_id,
                         )
-                    return await readings.get_readings(
-                        session,
+                    return await runtime.chapter_readings(
                         fixture.material_id,
                         fixture.version_id,
                         fixture.chapter_id,
-                        reader_views=runtime,
                     )
                 ordinal = int(operation.split(":")[1])
                 if runtime is None:

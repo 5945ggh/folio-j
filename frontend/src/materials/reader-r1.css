@@ -1,115 +1,5 @@
-.reader-r1 {
-	/* Reader owns its color scheme independently of the application. */
-	--reader-bg: light-dark(#fff, #191919);
-	--reader-fg: light-dark(#282828, #e5e5e5);
-	--reader-muted: light-dark(#6d6d6d, #999);
-	--reader-line: light-dark(#e9e9e9, #393939);
-	--reader-soft: light-dark(#f6f6f6, #252525);
-	--reader-tool-hover-bg: #8882;
-	--reader-action-solid-hover: color-mix(
-		in srgb,
-		var(--reader-fg) 85%,
-		var(--reader-bg)
-	);
-	--reader-shadow: #0002;
-	--reader-error: light-dark(#a3443e, #ef9a9a);
-	--reader-accent-soft: light-dark(#eaf0fc, #293951);
-	--reader-on-accent-soft: light-dark(#365b9f, #c5d8ff);
-	--reader-accent-soft-hover: color-mix(
-		in srgb,
-		var(--reader-accent-soft) 78%,
-		var(--reader-on-accent-soft)
-	);
-	--reader-selected-bg: var(--reader-accent-soft);
-	--reader-selected-fg: var(--reader-on-accent-soft);
-	--reader-selection-bg: light-dark(
-		rgba(93, 132, 206, 0.32),
-		rgba(122, 158, 224, 0.4)
-	);
-	--reader-study: light-dark(#c73535, #ff9993);
-	--reader-translation: light-dark(#c73535b3, #ff9993b3);
-	--reader-error-border: light-dark(#ba6464, #ef9a9a);
-	--reader-tool-focus: light-dark(#5682b8, #9ec1ff);
-	--reader-mark-focus: light-dark(#ae4a51, #ff9993);
-	--reader-search-match: light-dark(#d4ac4a, #e2bd64);
-	--reader-location-highlight: #ffed99;
-	--reader-focus: light-dark(#6d8dd0, #9ec1ff);
-	--reader-accent: light-dark(#5c7bb8, #9ec1ff);
-	--reader-toolbar-opacity: 80%;
-	--reader-top-space: 82px;
-	--reader-bottom-space: calc(80px + env(safe-area-inset-bottom, 0px));
-	--reader-toolbar-bg: color-mix(
-		in srgb,
-		var(--reader-bg) var(--reader-toolbar-opacity),
-		transparent
-	);
-	position: fixed;
-	inset: 0;
-	isolation: isolate;
-	background: var(--reader-bg);
-	color: var(--reader-fg);
-	color-scheme: light;
-	overflow: hidden;
-	font-family: system-ui, sans-serif;
-}
-.reader-r1[data-theme="black"] {
-	color-scheme: dark;
-}
-.reader-r1 button,
-.reader-r1 select,
-.reader-r1 input {
-	font: inherit;
-	color: inherit;
-}
-.reader-r1 button {
-	transition:
-		background-color 120ms ease-out,
-		color 120ms ease-out;
-	border: 1px solid transparent;
-	border-radius: 6px;
-	background: transparent;
-	cursor: pointer;
-	padding: 7px 10px;
-}
-.reader-r1 button:hover {
-	background: var(--reader-soft);
-}
-.reader-r1 button:disabled {
-	opacity: 0.4;
-	cursor: default;
-}
-.reader-r1 button[aria-pressed="true"],
-.reader-r1 [aria-current="location"] {
-	background: var(--reader-selected-bg);
-	color: var(--reader-selected-fg);
-}
-.reader-r1 .inline-error {
-	color: var(--reader-error);
-}
-.reader-r1 .confirm-card {
-	background: var(--reader-bg);
-	color: var(--reader-fg);
-	color-scheme: inherit;
-	border: 1px solid var(--reader-line);
-}
-.reader-r1
-	.confirm-card
-	p:not(.eyebrow):not(.inline-error):not(:where(.anki-preview-card-body *)) {
-	color: var(--reader-muted);
-}
-.reader-r1 .confirm-card blockquote {
-	background: var(--reader-soft);
-	border-left-color: var(--reader-line);
-	color: inherit;
-}
-.reader-r1 a {
-	color: inherit;
-	text-decoration: none;
-}
-.reader-r1 :focus-visible {
-	outline: 1px solid var(--reader-focus);
-	outline-offset: 2px;
-}
+@import "./reader-opening.css";
+
 /* Keep frame content (presentation.ts) and reader chrome tints in step. */
 .reader-r1 ::selection {
 	background: var(--reader-selection-bg);
@@ -317,21 +207,6 @@
 }
 .reader-alerts .inline-error {
 	margin: 0;
-}
-.reader-loading {
-	position: absolute;
-	inset: 90px 20px;
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	flex-direction: column;
-	gap: 16px;
-}
-.reader-opening > a {
-	position: relative;
-	z-index: 1;
-	display: inline-block;
-	padding: 24px;
 }
 .reader-local-panel {
 	position: absolute;
@@ -683,18 +558,6 @@
 .reader-r1 [data-tooltip]:hover::after,
 .reader-r1 [data-tooltip]:focus-visible::after {
 	transition-delay: 0ms;
-}
-/* Delay only the hint; ready content, errors and navigation never wait. */
-.reader-pending-message {
-	animation: reader-loading-reveal 0s linear 150ms both;
-}
-@keyframes reader-loading-reveal {
-	from {
-		visibility: hidden;
-	}
-	to {
-		visibility: visible;
-	}
 }
 @media (prefers-reduced-motion: no-preference) {
 	/* Animate the live, restored Reader rather than a loading-page snapshot. */

@@ -11,7 +11,6 @@ from sqlalchemy import case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.epub_schemas import CompiledBook
-from app.epub_storage import decode as decode_epub
 from app.material_models import MaterialBookmark
 from app.material_schemas import PositionAnchor
 from app.models import Segment, SegmentMaterialProvenance
@@ -23,12 +22,12 @@ from app.record_search_schemas import (
 )
 from app.services.bookmark_positions import project_bookmark
 from app.services.chapter_translations import Payload
+from app.services.material_content import EpubContent, MaterialIdentity, load_epub_snapshot
 from app.services.material_provenance import (
     ProvenanceError,
     identity_sha256,
     validate_reference,
 )
-from app.services.material_segments import EpubSnapshot, load_snapshot
 from app.services.reader_queries import selected_chapters
 from app.translation_models import TranslationResult, TranslationTask
 
@@ -46,7 +45,7 @@ class Candidate:
 
 
 async def candidates(
-    session: AsyncSession, identity: EpubSnapshot, kind: RecordSearchKind
+    session: AsyncSession, identity: MaterialIdentity, kind: RecordSearchKind
 ) -> list[Candidate]:
     if kind == "segment":
         rows = (
@@ -167,15 +166,14 @@ def _bookmark_position(book: CompiledBook, payload: str, version_id: str) -> Pos
 
 
 def scan_records(
-    identity: EpubSnapshot,
+    content: EpubContent,
     kind: RecordSearchKind,
     rows: list[Candidate],
     query: str,
     chapter_ids: list[str] | None,
 ) -> list[MaterialRecordSearchItem]:
-    book = decode_epub(identity.compiled_bundle)
-    if book.product_sha256 != identity.product_sha256 or book.contract != identity.contract_version:
-        raise HTTPException(409, "书籍内容与当前版本不符，请重新打开本书")
+    book = content.book()
+    identity = content.identity
     selected = selected_chapters(book, chapter_ids)
     chapters = {chapter.id: (index, chapter) for index, chapter in enumerate(book.chapters)}
     ordered: list[tuple[tuple[int, int, int, int, float, str], MaterialRecordSearchItem]] = []
@@ -276,21 +274,22 @@ async def search(
     chapter_ids: list[str] | None = None,
 ) -> MaterialRecordSearchResponse:
     try:
-        identity = await load_snapshot(session, material_id)
+        content = await load_epub_snapshot(session, material_id)
+        identity = content.identity
         if identity.version_id != version_id:
             raise HTTPException(409, "原书版本已变化，请重新打开本书")
         rows = await candidates(session, identity, kind)
         query = unicodedata.normalize("NFC", q.strip())
         await session.rollback()
-        items = await asyncio.to_thread(scan_records, identity, kind, rows, query, chapter_ids)
+        items = await asyncio.to_thread(scan_records, content, kind, rows, query, chapter_ids)
         # Re-open a coherent read snapshot after CPU work. Deletion or edits that
         # raced with the scan must not leak stale text or resurrect an older result.
         await session.execute(text("BEGIN"))
-        session.expire_all()
-        current = await load_snapshot(session, material_id)
-        if current != identity:
+        current = await load_epub_snapshot(session, material_id)
+        if not content.matches_snapshot(current):
             raise HTTPException(409, "原书版本已变化，请重新打开本书")
         fresh = await candidates(session, identity, kind)
+        await session.rollback()
         visible = {row.id: row for row in (_latest(fresh) if kind == "translation" else fresh)}
         originals = {row.id: row for row in rows}
         items = [item for item in items if visible.get(item.id) == originals[item.id]]

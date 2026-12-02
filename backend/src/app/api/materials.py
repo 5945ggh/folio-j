@@ -332,17 +332,11 @@ async def get_readings(
     material_id: str,
     version_id: str,
     chapter_id: str,
-    session: Session,
     request: Request,
     generation_id: str | None = None,
 ) -> MaterialReadingsResponse:
-    return await readings.get_readings(
-        session,
-        material_id,
-        version_id,
-        chapter_id,
-        generation_id,
-        reader_views=request.app.state.reader_views,
+    return await request.app.state.reader_views.chapter_readings(
+        material_id, version_id, chapter_id, generation_id
     )
 
 

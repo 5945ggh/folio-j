@@ -7,10 +7,15 @@ import {
 	emptyRetainedSession,
 } from "../navigation/retained-session";
 import { ViewActivityProvider } from "../navigation/view-activity";
-import {
-	MaterialReaderSession,
-	type ReaderSessionEntry,
-} from "./MaterialReader";
+import { MaterialOpening, type MaterialSessionEntry } from "./MaterialOpening";
+
+const loadEpub = () =>
+	import("./MaterialReader").then(
+		({ prepareEpubReaderSession, EpubReaderSession }) => ({
+			prepareEpubReaderSession,
+			EpubReaderSession,
+		}),
+	);
 
 /** Keeps one reading session across Segment visits without replacing router context. */
 export function ReaderSessionHost() {
@@ -22,7 +27,9 @@ export function ReaderSessionHost() {
 			materialId ? { key: materialId, value: { materialId, location } } : null,
 		[materialId, location],
 	);
-	const [state, setState] = useState(emptyRetainedSession<ReaderSessionEntry>);
+	const [state, setState] = useState(
+		emptyRetainedSession<MaterialSessionEntry>,
+	);
 	const next = advanceRetainedSession(
 		state,
 		current,
@@ -70,7 +77,7 @@ export function ReaderSessionHost() {
 			aria-hidden={!state.active || undefined}
 		>
 			<ViewActivityProvider value={activity}>
-				<MaterialReaderSession entry={state.entry.value} />
+				<MaterialOpening entry={state.entry.value} loadEpub={loadEpub} />
 			</ViewActivityProvider>
 		</div>
 	);

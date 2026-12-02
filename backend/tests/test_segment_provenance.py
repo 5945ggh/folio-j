@@ -24,6 +24,7 @@ from support_segment_provenance import (
 from app.epub_schemas import CompiledBook
 from app.epub_storage import encode
 from app.provenance_schemas import MaterialProvenance, ProvenancePart
+from app.services import material_content
 from app.services import material_provenance as provenance_service
 
 
@@ -57,7 +58,18 @@ async def test_create_canonical_match_lock_and_restart(
         assert saved["context_before"] == "編集した前文" and saved["context_after"] == ""
         assert saved["text_sha256"] == hashlib.sha256("が𠮷".encode()).hexdigest()
         url = f"/api/segments/{saved['id']}"
-        resolved = await client.get(url + "/material-provenance")
+        decode_threads: list[int] = []
+        decode = material_content.decode_epub
+
+        def observed_decode(payload: bytes) -> CompiledBook:
+            decode_threads.append(threading.get_ident())
+            return decode(payload)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(material_content, "decode_epub", observed_decode)
+            patch.setattr(provenance_service, "decode_epub", observed_decode)
+            resolved = await client.get(url + "/material-provenance")
+        assert len(decode_threads) == 1 and decode_threads[0] != threading.get_ident()
         assert resolved.status_code == 200, resolved.text
         assert resolved.json()["status"] == "resolved"
         assert resolved.json()["display"] == "引用検証 · 同じ章 · 章内约 16%"

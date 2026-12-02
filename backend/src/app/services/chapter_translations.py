@@ -6,19 +6,19 @@ import binascii
 from dataclasses import dataclass
 from datetime import datetime
 
+from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import Select, case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.epub_storage import decode as decode_epub
 from app.provenance_schemas import MaterialProvenance, ProvenancePart
+from app.services.material_content import EpubContent, MaterialIdentity, load_epub_snapshot
 from app.services.material_provenance import (
     ProvenanceError,
     failure,
     identity_sha256,
     validate_reference,
 )
-from app.services.material_segments import EpubSnapshot, load_snapshot
 from app.services.sources import as_utc
 from app.translation_models import TranslationResult, TranslationTask
 from app.translation_schemas import MaterialChapterTranslation, MaterialChapterTranslations
@@ -89,7 +89,7 @@ def _visible_results(material_id: str) -> Select[str, str, str, str, str, dateti
 
 
 async def _chapter_candidates(
-    session: AsyncSession, identity: EpubSnapshot, chapter_id: str
+    session: AsyncSession, identity: MaterialIdentity, chapter_id: str
 ) -> list[Candidate]:
     # CASE protects each extraction independently of SQLite's WHERE evaluation order.
     payload = case((func.json_valid(TranslationTask.payload), TranslationTask.payload), else_="{}")
@@ -116,7 +116,9 @@ async def _recheck_candidates(
     return rows
 
 
-def decode_cursor(after: str | None, identity: EpubSnapshot, chapter_id: str) -> Position | None:
+def decode_cursor(
+    after: str | None, identity: MaterialIdentity, chapter_id: str
+) -> Position | None:
     if after is None:
         return None
     try:
@@ -140,17 +142,18 @@ def decode_cursor(after: str | None, identity: EpubSnapshot, chapter_id: str) ->
 
 
 def validate_candidates(
-    identity: EpubSnapshot, chapter_id: str, rows: list[Candidate]
+    content: EpubContent, chapter_id: str, rows: list[Candidate]
 ) -> dict[str, tuple[Validated | None, bool]]:
     try:
-        book = decode_epub(identity.compiled_bundle)
+        book = content.book()
     except ValueError as exc:
         raise failure("material_unavailable", "书籍内容无法读取，请重新打开本书", 409) from exc
-    if book.product_sha256 != identity.product_sha256 or book.contract != identity.contract_version:
-        raise failure("material_unavailable", "书籍内容与当前版本不符，请重新打开本书", 409)
+    except HTTPException as exc:
+        raise failure("material_unavailable", str(exc.detail), exc.status_code) from exc
     if not any(chapter.id == chapter_id for chapter in book.chapters):
         raise failure("not_found", "章节不存在", 404)
     validated: dict[str, tuple[Validated | None, bool]] = {}
+    identity = content.identity
     for row in rows:
         belongs = False
         try:
@@ -211,19 +214,20 @@ async def list_chapter_translations(
     limit: int,
 ) -> MaterialChapterTranslations:
     try:
-        identity = await load_snapshot(session, material_id)
+        content = await load_epub_snapshot(session, material_id)
+        identity = content.identity
         if identity.version_id != version_id:
             raise failure("stale_provenance", "原书版本不可用，请重新打开本书", 409)
         position = decode_cursor(after, identity, chapter_id)
         rows = await _chapter_candidates(session, identity, chapter_id)
         await session.rollback()
-        validated = await asyncio.to_thread(validate_candidates, identity, chapter_id, rows)
+        validated = await asyncio.to_thread(validate_candidates, content, chapter_id, rows)
 
         # SQLite's legacy SELECT mode does not begin a real transaction on its own.
         # Keep material identity and every visibility batch in one fresh read snapshot.
         await session.execute(text("BEGIN"))
-        current = await load_snapshot(session, material_id)
-        if current != identity:
+        current = await load_epub_snapshot(session, material_id)
+        if not content.matches_snapshot(current):
             raise failure("stale_provenance", "原书内容已变化，请重新打开本书", 409)
         visible = {
             row.result_id: row

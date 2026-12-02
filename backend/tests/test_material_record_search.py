@@ -23,7 +23,8 @@ from support_translations import seed_result
 from app.epub_schemas import CompiledBook
 from app.provenance_schemas import MaterialProvenance
 from app.record_search_schemas import MaterialRecordSearchItem, RecordSearchKind
-from app.services import record_search
+from app.services import material_content, record_search
+from app.services.material_content import EpubContent
 from app.services.material_provenance import identity_sha256
 
 
@@ -398,7 +399,7 @@ async def test_search_rechecks_records_after_cpu_scan_and_decodes_once_off_event
             await seed_result(app, source, reference, 1)
         entered, release = threading.Event(), threading.Event()
         scan = record_search.scan_records
-        decode = record_search.decode_epub
+        decode = material_content.decode_epub
         decode_threads: list[int] = []
         main_thread = threading.get_ident()
 
@@ -407,18 +408,18 @@ async def test_search_rechecks_records_after_cpu_scan_and_decodes_once_off_event
             return decode(bundle)
 
         def delayed_scan(
-            identity: record_search.EpubSnapshot,
+            content: EpubContent,
             kind: RecordSearchKind,
             rows: list[record_search.Candidate],
             query: str,
             chapter_ids: list[str] | None,
         ) -> list[MaterialRecordSearchItem]:
-            items = scan(identity, kind, rows, query, chapter_ids)
+            items = scan(content, kind, rows, query, chapter_ids)
             entered.set()
             assert release.wait(5)
             return items
 
-        monkeypatch.setattr(record_search, "decode_epub", observed_decode)
+        monkeypatch.setattr(material_content, "decode_epub", observed_decode)
         monkeypatch.setattr(record_search, "scan_records", delayed_scan)
         pending = asyncio.create_task(
             client.get(

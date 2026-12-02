@@ -1,4 +1,4 @@
-/** Palette values live in reader-r1.css; CSS color-scheme resolves light-dark(). */
+/** Palette values live in reader-opening.css; CSS color-scheme resolves light-dark(). */
 export const READER_PALETTE_PROPERTIES = [
 	"--reader-bg",
 	"--reader-fg",

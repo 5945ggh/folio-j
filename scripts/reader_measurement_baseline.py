@@ -2,8 +2,8 @@
 
 This benchmark-only module preserves the three pre-ReaderViews service flows,
 including both compiled-BLOB SELECTs in position PUT and full-book NLP decoding.
-It never runs in production. Models, EPUB/NLP decoders, chapter_resources,
-chapter_progress and transaction/time helpers are shared with the application;
+It never runs in production. Models, EPUB/NLP decoders, chapter_progress and
+transaction/time helpers are shared with the application;
 the measured query/control/scan flows below remain frozen at the named revision.
 The local import in the original get_readings is removed to bind these frozen
 bundle/require_material functions instead of production implementations.
@@ -39,9 +39,11 @@ from app.material_schemas import (
     ReadingPositionUpdate,
 )
 from app.models import Source
+from app.nlp.assets import decode
+from app.nlp.contracts import MaterialResourceReadings
 from app.readings_schemas import MaterialReadingsResponse
 from app.services.epub import MAX_PRODUCT_BYTES
-from app.services.epub_readings import chapter_resources
+from app.services.epub_readings import text_resources
 from app.services.position_progress import chapter_progress
 from app.services.sources import begin_write, utc_now
 
@@ -161,6 +163,34 @@ async def current(
         )
     )
     return asset
+
+
+def chapter_resources(
+    payload: bytes,
+    book: CompiledBook,
+    chapter_id: str,
+) -> list[MaterialResourceReadings]:
+    chapter = next((c for c in book.chapters if c.id == chapter_id), None)
+    if chapter is None:
+        raise HTTPException(404, "章节不存在")
+    readings = decode(payload, text_resources(book))
+    result: list[MaterialResourceReadings] = []
+    for resource in readings.resources:
+        parts = [p for p in chapter.parts if p.resource_id == resource.resource_id]
+        if not parts:
+            continue
+        result.append(
+            resource.model_copy(
+                update={
+                    "tokens": [
+                        token
+                        for token in resource.tokens
+                        if any(token.start < p.end and token.end > p.start for p in parts)
+                    ]
+                }
+            )
+        )
+    return result
 
 
 async def get_readings(

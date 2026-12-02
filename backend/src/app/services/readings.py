@@ -2,7 +2,6 @@
 
 import asyncio
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -12,16 +11,9 @@ from app.ids import new_ulid
 from app.material_models import Material, MaterialReadingsCurrent, MaterialReadingsGeneration
 from app.nlp.contracts import TextResource
 from app.nlp.tokenization import GeneratedReadings, generate
-from app.readings_schemas import (
-    MaterialReadingsPrepare,
-    MaterialReadingsResponse,
-    MaterialReadingsSummary,
-)
+from app.readings_schemas import MaterialReadingsPrepare, MaterialReadingsSummary
 from app.services.material_content import MaterialIdentity, load_material_text, require_material
 from app.services.sources import begin_write, utc_now
-
-if TYPE_CHECKING:
-    from app.services.reader_views import ReaderViews
 
 
 def summary(asset: MaterialReadingsGeneration) -> MaterialReadingsSummary:
@@ -121,15 +113,3 @@ async def prepare(
     except BaseException:
         await session.rollback()
         raise
-
-
-async def get_readings(
-    session: AsyncSession,
-    material_id: str,
-    version_id: str,
-    chapter_id: str,
-    generation_id: str | None = None,
-    *,
-    reader_views: "ReaderViews",
-) -> MaterialReadingsResponse:
-    return await reader_views.chapter_readings(material_id, version_id, chapter_id, generation_id)

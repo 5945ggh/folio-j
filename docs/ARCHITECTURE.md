@@ -352,11 +352,13 @@ TanStack Query key 包含材料／版本／查询／分页，输入法组合期�
 
 `services/material_content.py` 集中公共 `MaterialIdentity` 与内容装载。轻量 `require_material` 只查公共身份和来源可见性；`load_material_content` 按完整身份核验后显式装载模态内容，按模态返回 EPUB 或时间轴字幕快照。目录、usage、翻译可见性与删除门禁不读取 EPUB BLOB；旧列表的 warnings 通过批量小字段查询保留 HTTP 兼容。出处核验仍显式读取内容快照并在发布时复核，不因拆表削弱保护。
 
+章节片段、章节译文和记录检索共用 `EpubContent`，解码前结束读事务，随后在线程中解码和校验；返回前用同一新读事务核对来源、材料完整身份、编译包字节和候选可见性。警告字段不参与内容快照等价。
+
 `services/material_text.py` 的 `MaterialText` seam 提供 `text_resources()` 和 `navigation_targets(TextSpan)`。EPUB adapter 保留资源顺序、重复 spine 和同章连续 part 的范围核验；导航目标按 kind 区分，旧词汇 HTTP 响应在序列化处收窄为 EPUB 投影。注音、统计与词汇计算只依赖文本资源接口，字幕 adapter 以主轨 Cue ID 标识每条文本资源，校验摘要与码点范围后返回 `timed_text_v1` 导航目标及起止毫秒；副轨保留在字幕包中。注音发布前复核完整材料身份，统计与词汇在短会话外解包和计算，返回前继续核验可见性及确切代次。
 
 B1 已建立 `nlp/contracts.py` 的词法契约、`nlp/assets.py` 的完整资产解码与 `services/epub_readings.py` 的格式适配。解码预算按输入正文规模集中计算，检查压缩流完整性、资源顺序／身份／摘要、原文范围和六项词性，保留合法零跨度。旧阅读 DTO 以原类名重导出，API wire format 未变；完整资产解码无需 chapter。B2 的纯计算位于 `nlp/statistics.py`，资源读取位于 `services/statistics.py`，API 包装在 `statistics_schemas.py`。
 
-2026-10-20 在 S0 确认，按 B1／B2 实施；交付状态见[实施基线](handovers/MVP_IMPLEMENTATION_BASELINE.md)。词法分析接收有序文本资源，每项仅含 `resource_id`、NFC `text` 与 `text_sha256`，不依赖 EPUB 呈现类型。EPUB adapter 负责转换；原始资源顺序与重复 spine 条目、token 字段、配置和资产摘要语义保持兼容。内部词法契约与阅读 API DTO 分开，完整资产解码独立于 chapter；章节投影留在 EPUB 适配。现有构建／发布与代次门禁继续生效。
+2026-10-20 在 S0 确认，按 B1／B2 实施；交付状态见[实施基线](handovers/MVP_IMPLEMENTATION_BASELINE.md)。词法分析接收有序文本资源，每项仅含 `resource_id`、NFC `text` 与 `text_sha256`，不依赖 EPUB 呈现类型。EPUB adapter 负责转换；原始资源顺序与重复 spine 条目、token 字段、配置和资产摘要语义保持兼容。内部词法契约与阅读 API DTO 分开，完整资产解码独立于 chapter；生产章节投影由 `ReaderViews.chapter_readings` 提供；旧投影仅随冻结测量基线维护。现有构建／发布与代次门禁继续生效。
 
 统计纯函数消费正文资源和确切代次的完整词法结果。规则 v1 按 resource_id 去重，同 ID 要求正文摘要和分析结果一致；不同 ID 即使文本相同也分别计入。过滤零跨度、空白表层及词性首项为 `空白`／`記号`／`補助記号` 的记录，保留助词、助动词、数字和 OOV；词典形缺失、空白或 `*` 时回退 surface，不用表层读音作归并键，不修改原资产。令有效词次为 N、词种为 V、频次为 1 的词种为 H，单次词种比例为 H/V；空分母返回 null。
 
@@ -675,7 +677,7 @@ Reader 通过 TanStack Query 预读已保存配置，读取失败不阻止正文
 
 C1 出处契约版本为 `1`，组装规则为 `concat-nfc-v1`；最多 64 段、100000 码点快照，识别用 prefix／suffix 各 64 码点，候选最多 20 条。POST 创建带 UUID request_id，响应丢失以完整原请求核实；同键异文 409。GET 出处返回 resolved、none、material_deleted、version_unavailable、snapshot_mismatch 或 invalid_reference；历史目标仍由可见 Segment 保留。校验在写锁外进行，短事务内复查祖先、材料及完整不可变产物身份后提交。
 
-`SegmentProvenanceResponse.title` 与 `chapter_title` 分别提供可靠的当前材料名和校验后的章名，供片段出处栏独立呈现；名称不参与定位身份。只有全部出处验证成功才返回章名，失效时保留可核实的材料名。兼容字段 `SegmentProvenanceResponse.display` 由出处解析服务集中派生，不持久化；全部出处验证成功后使用当前材料名、章名及“章内约 N%”。逻辑章按 part 顺序连接资源正文片段，重复 spine 每次计入，整体 NFC 后以 Unicode 码点为分母；分子为第一段起点前正文的整体 NFC 码点数，取 `floor(100 * prefix / total)`，有效非空目标为 0–99%。跨 part 目标仅取第一段起点；空章或起点切开跨 part NFC 组合边界时省略百分比。布局和当前阅读位置不参与。材料已删、版本不可用或快照失配时只保留可靠材料名与原状态；无可靠名称则 display 为 null。source_ref 独立保留。
+`SegmentProvenanceResponse.title` 与 `chapter_title` 分别提供可靠的当前材料名和校验后的章名，供片段出处栏独立呈现；名称不参与定位身份。出处验证与章位置计算共用一次线程内解码，完成后继续复核来源、片段和材料内容。只有全部出处验证成功才返回章名，失效时保留可核实的材料名。兼容字段 `SegmentProvenanceResponse.display` 由出处解析服务集中派生，不持久化；全部出处验证成功后使用当前材料名、章名及“章内约 N%”。逻辑章按 part 顺序连接资源正文片段，重复 spine 每次计入，整体 NFC 后以 Unicode 码点为分母；分子为第一段起点前正文的整体 NFC 码点数，取 `floor(100 * prefix / total)`，有效非空目标为 0–99%。跨 part 目标仅取第一段起点；空章或起点切开跨 part NFC 组合边界时省略百分比。布局和当前阅读位置不参与。材料已删、版本不可用或快照失配时只保留可靠材料名与原状态；无可靠名称则 display 为 null。source_ref 独立保留。
 
 #### 片段标记与选区命中
 
@@ -779,7 +781,7 @@ C2 将“保存为学习片段”的目标快照、语境预装和草稿编辑�
 
 公共 `Shell` 的导航、背景与操作色消耗 `theme/tokens.css` 的语义变量，`styles.css` 保留公共外壳及兼容别名，页面 CSS 负责内容组合。颜色通过 `light-dark()` 与当前作用域的 `color-scheme` 解析；浅色细节沿用原值，重复颜色按区域语义收拢。Reader 的独立主题变量与局部 `color-scheme` 保持隔离，具体使用规则见[设计系统](DESIGN_SYSTEM.md)。
 
-公共原生控件继承应用颜色模式；Reader 的确认框、错误提示、选中状态和讲解预览继承阅读纸面。Reader 配色值集中在 `materials/reader-r1.css`，`reader-palette.ts` 从阅读外壳读取配色变量并显式桥接到独立 iframe 文档。EPUB iframe 在作者样式前声明主题级联层，以高优先级颜色规则控制纸面、正文、文字填充和阴影，图片与 SVG 保留原始配色。
+公共原生控件继承应用颜色模式；Reader 的确认框、错误提示、选中状态和讲解预览继承阅读纸面。Reader 配色值集中在 `materials/reader-opening.css`，由 `reader-r1.css` 复用，`reader-palette.ts` 从阅读外壳读取配色变量并显式桥接到独立 iframe 文档。EPUB iframe 在作者样式前声明主题级联层，以高优先级颜色规则控制纸面、正文、文字填充和阴影，图片与 SVG 保留原始配色。
 
 `ReaderFrames.presentation()` 原地更新 iframe 配色及搜索高亮前景色，纯配色不重新绑定 ruby 事件；注音模式变化才清理并重建对应呈现监听。字体、注音范围等几何设置继续经过 `ReaderLayout` 的重测与锚点恢复，不将配色更新混入位置写入。
 
@@ -801,7 +803,11 @@ C2 将“保存为学习片段”的目标快照、语境预装和草稿编辑�
 
 当前前端按页面及 `catalog`／`materials`／`chat`／`analysis`／`settings` 模块组织。API 类型在 `api/schema.d.ts` 生成，各模块 `api.ts` 封装调用，TanStack Query 维护查询与 mutation；讨论推进见 `chat/discussion.ts`，阅读位置队列见 `materials/persistence.ts`。后台状态由轮询读取。
 
-默认素材库同步加载，阅读与片段会话宿主、来源、书籍详情与设置页面通过模块顶层 `React.lazy` 按路由加载，公共依赖和样式由 Vite 自动拆分。`ReaderSessionHost` 在阅读、片段及带关联原书返回链的设置路径保持稳定；`SegmentSessionHost` 在片段及以该片段为直接来处的设置路径保持稳定，各自使用独立的 `PageBoundary`。挂载判定沿用 Router 的 `matchRoutes`，设置只保留身份相符的实例；真实 DataRouter 注册页面路由，宿主显式传递冻结的身份与入口 URL。其他页面的错误边界按 pathname 重置，查询参数变化保留组件身份。等待时显示加载状态，代码加载失败提供重新加载入口；现有导航、位置与草稿规则由各页面继续维护。构建和冷加载比较见[路由加载验收](handovers/archived/READER_PERFORMANCE_HISTORY.md#路由按需加载)。
+默认素材库同步加载，阅读与片段会话宿主、来源、书籍详情与设置页面通过模块顶层 `React.lazy` 按路由加载，公共依赖和样式由 Vite 自动拆分。
+
+材料会话宿主通过轻量 `MaterialOpening` 等待位置写入并重新读取材料，按类型加载视频工作区或 EPUB 模块。EPUB 模块负责出处、词汇定位、注音和会话复用；通用入口在核验失败或类型改变时先废弃旧 EPUB 会话，再卸载正文。开启态与纸面变量使用轻量样式，视频入口不加载 EPUB 呈现实现。独立 `MaterialReader` 路由适配供组件回归和历史测量使用。
+
+`ReaderSessionHost` 在阅读、片段及带关联原书返回链的设置路径保持稳定；`SegmentSessionHost` 在片段及以该片段为直接来处的设置路径保持稳定，各自使用独立的 `PageBoundary`。挂载判定沿用 Router 的 `matchRoutes`，设置只保留身份相符的实例；真实 DataRouter 注册页面路由，宿主显式传递冻结的身份与入口 URL。其他页面的错误边界按 pathname 重置，查询参数变化保留组件身份。等待时显示加载状态，代码加载失败提供重新加载入口；现有导航、位置与草稿规则由各页面继续维护。构建和冷加载比较见[路由加载验收](handovers/archived/READER_PERFORMANCE_HISTORY.md#路由按需加载)。
 
 ## 7. 当前仓库目录
 

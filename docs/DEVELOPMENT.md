@@ -28,7 +28,7 @@ just dev     # 初始化／升级数据库，启动 FastAPI + Vite 热重载
 ## 常用命令
 
 ```sh
-just lint         # Ruff、pyright strict、Biome、TypeScript 与原型语法检查
+just lint         # Ruff、pyright strict、Biome 与 TypeScript
 just test         # 后端与前端纯逻辑测试，禁止真实网络和模型调用
 just gen-api      # 本地导出 OpenAPI 并生成前端类型，不需启动服务
 just migrate      # 停服后持排他锁建立当前 schema，或执行已有库的后续迁移
@@ -39,7 +39,7 @@ just check-docs   # 检查公共文档本地路径，明确报告未核验的私
 just check-private-evidence # 同时核验本机私有证据，缺失时报错
 just test-browser # 隔离 Chrome 中的真实组件与布局回归（可设置 CHROME_BIN）
 just check        # lint + test + build + 文档链接 + 浏览器回归
-just check-assets # 验证保留的实验和静态原型
+just check-assets # 原型语法检查，以及保留的实验和静态资产验证
 ```
 
 `just` 或 `just --list` 列出可用命令，命令定义见 [justfile](../justfile)。
@@ -167,7 +167,7 @@ test -s "${loop_dir:?}/learning.db" &&
 
 ## 阅读会话性能测量
 
-`node frontend/scripts/measure-reader.mjs` 测量当前实现。加 `--baseline` 时，隔离 Vite 从固定提交 `ae44fc8` 读取 `MaterialReader.tsx`、`reader-frames.ts`、`study-marks-query.ts` 和 `chapter-translations-query.ts`，在内存中替换这四个模块；其余代码、依赖与离线夹具沿用当前版本，不切换工作树或修改生产文件。这是 2026-10-24 阅读会话保留优化的局部历史对照，不代表完整旧版应用；本地 Git 必须包含该提交及四个文件，浅克隆或源码 ZIP 可能不具备。日常测量使用当前模式即可。
+`node frontend/scripts/measure-reader.mjs` 测量当前实现。加 `--baseline` 时，隔离 Vite 从固定提交 `ae44fc8` 读取 `MaterialReader.tsx`、`reader-frames.ts`、`position.ts`、`study-marks-query.ts` 和 `chapter-translations-query.ts`，在内存中替换这五个模块；其余代码、依赖与离线夹具沿用当前版本，不切换工作树或修改生产文件。这是 2026-10-24 阅读会话保留优化的局部历史对照，不代表完整旧版应用；本地 Git 必须包含该提交及五个文件，浅克隆或源码 ZIP 可能不具备。日常测量使用当前模式即可。
 
 设置 `READER_MEASUREMENT_RUNS=3` 重复三次，默认覆盖 1280 和 390 宽度；通过 `BROWSER_TEST_QUERY='?suite=reader-session&direction=vertical-rl'` 可选择竖排。
 
@@ -175,7 +175,7 @@ test -s "${loop_dir:?}/learning.db" &&
 
 ## 后端细粒度读取测量
 
-`scripts/measure_reader_backend.py` 在临时 SQLite 中测量位置保存、单章注音及首／中／末图片读取。默认采用 `scripts/reader_measurement_baseline.py` 中冻结自 `7747434` 的三条服务流程；加 `--reader-views` 测量当前生产读取视图。冻结对照与当前实现共用模型、解码器和纯投影／进度规则，仅用于测量，不被生产代码调用。
+`scripts/measure_reader_backend.py` 在临时 SQLite 中测量位置保存、单章注音及首／中／末图片读取。默认采用 `scripts/reader_measurement_baseline.py` 中冻结自 `7747434` 的三条服务流程；加 `--reader-views` 测量当前生产读取视图。冻结对照复用当前模型、解码器与位置进度计算，旧逐章注音投影随测量基线维护。测量基线只用于开发测量。
 
 ```sh
 uv run --project backend python scripts/measure_reader_backend.py --output /tmp/reader-baseline.json --repeats 3

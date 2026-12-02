@@ -11,9 +11,10 @@ from support_epub import compiled
 from support_material_assets import asset_snapshot, material_snapshot, seed_assets
 from support_statistics import seed
 
+from app.epub_schemas import CompiledBook
 from app.nlp.contracts import TextResource
 from app.nlp.tokenization import GeneratedReadings
-from app.services.epub_readings import chapter_resources, text_resources
+from app.services.epub_readings import text_resources
 
 
 @pytest.mark.asyncio
@@ -169,40 +170,48 @@ async def test_old_generation_reads_and_late_force_cannot_replace_newer(
             ).fetchone() == (2,)
 
 
-def test_chapter_response_filters_resource_ranges_without_changing_token_offsets() -> None:
-    from app.nlp.tokenization import generate
+@pytest.mark.asyncio
+async def test_chapter_readings_respect_ranges_offsets_and_repeated_spine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def compile_repeated_book(data: bytes) -> CompiledBook:
+        book = compiled(data)
+        chapter = book.chapters[0]
+        part = chapter.parts[0]
+        return book.model_copy(
+            update={
+                "resources": [book.resources[0], book.resources[0]],
+                "chapters": [
+                    chapter.model_copy(update={"parts": [part.model_copy(update={"start": 2})]}),
+                    chapter.model_copy(
+                        update={
+                            "id": "c2",
+                            "parts": [part.model_copy(update={"spine_index": 1})],
+                        }
+                    ),
+                ],
+            }
+        )
 
-    book = compiled(b"")
-    asset = generate(text_resources(book))
-    part = book.chapters[0].parts[0].model_copy(update={"start": 2, "end": 3})
-    chapter = book.chapters[0].model_copy(update={"parts": [part]})
-    resource = chapter_resources(
-        asset.payload, book.model_copy(update={"chapters": [chapter]}), "c1"
-    )
-    assert [token.surface for token in resource[0].tokens] == ["語"]
-    assert resource[0].tokens[0].start == 2
-
-
-def test_repeated_spine_keeps_legacy_duplicate_chapter_readings() -> None:
-    from app.nlp.tokenization import generate
-
-    book = compiled(b"")
-    repeated_part = book.chapters[0].parts[0].model_copy(update={"spine_index": 1})
-    chapter = book.chapters[0].model_copy(update={"id": "c2", "parts": [repeated_part]})
-    book = book.model_copy(
-        update={
-            "resources": [book.resources[0], book.resources[0]],
-            "chapters": [*book.chapters, chapter],
-        }
-    )
-    asset = generate(text_resources(book))
-    assert asset.token_count == 4
-    for chapter_id in ("c1", "c2"):
-        projected = chapter_resources(asset.payload, book, chapter_id)
-        # B1 records this existing duplication; a later fix must be explicit.
-        assert len(projected) == 2
-        assert projected[0] == projected[1]
-        assert [token.surface for token in projected[0].tokens] == ["日本", "語"]
+    monkeypatch.setattr("app.services.materials.compile_epub_bytes", compile_repeated_book)
+    async with api_client(tmp_path / "chapter-readings.db") as client:
+        source = (await client.post("/api/sources", json={"title": "棚"})).json()["id"]
+        imported = await client.post(
+            f"/api/sources/{source}/materials",
+            content=b"book",
+            headers={"content-type": "application/epub+zip"},
+        )
+        assert imported.status_code == 200, imported.text
+        material = imported.json()["material"]
+        url = f"/api/materials/{material['id']}/readings"
+        for chapter_id, tokens in [("c1", [("語", 2)]), ("c2", [("日本", 0), ("語", 2)])]:
+            response = await client.get(
+                url, params={"version_id": material["version_id"], "chapter_id": chapter_id}
+            )
+            assert response.status_code == 200, response.text
+            first, repeated = response.json()["resources"]
+            assert first == repeated
+            assert [(token["surface"], token["start"]) for token in first["tokens"]] == tokens
 
 
 @pytest.mark.asyncio

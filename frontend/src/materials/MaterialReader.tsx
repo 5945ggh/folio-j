@@ -2,11 +2,13 @@ import { useDictionaryPreferences } from "../dictionary/use-dictionary-preferenc
 import { NativeSelect } from "../NativeSelect";
 import { ReadingNavigationIcon } from "../navigation/ReadingNavigationIcon";
 import "./reader-r1.css";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	type QueryClient,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import {
 	type CSSProperties,
-	lazy,
-	Suspense,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -15,13 +17,7 @@ import {
 	useState,
 } from "react";
 import { flushSync } from "react-dom";
-import {
-	Link,
-	type Location,
-	useLocation,
-	useNavigate,
-	useParams,
-} from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { AnkiComposer } from "../anki/AnkiComposer";
 import { AnkiHeaderStatus } from "../anki/AnkiHeaderStatus";
 import type { AnkiCollectionInfo } from "../anki/api";
@@ -44,7 +40,6 @@ import {
 } from "../content";
 import {
 	type ReturnDestination,
-	returnDestination,
 	returnState,
 	updateSegmentLocation,
 } from "../navigation";
@@ -70,7 +65,6 @@ import type { TranslationRemoved } from "../translation/TranslationRemoval";
 import {
 	type Chapter,
 	getChapter,
-	getMaterial,
 	getReadings,
 	getUsage,
 	type Material,
@@ -103,13 +97,10 @@ import {
 	textSamplingTarget,
 } from "./dom";
 import { createFocusController, isReaderFrameTarget } from "./focus";
+import { type MaterialImportNotice, MaterialOpening } from "./MaterialOpening";
 import { READER_EXIT_MS, useReaderPresence } from "./motion";
 import { NavigationHighlightLifetime } from "./navigation-highlight";
-import {
-	cacheSavedPosition,
-	registerPositionWriter,
-	waitForPositionWrites,
-} from "./persistence";
+import { cacheSavedPosition, registerPositionWriter } from "./persistence";
 import {
 	imageAtReadingEdge,
 	imageCoordinate,
@@ -180,11 +171,7 @@ import { readerResourceCache } from "./reader-resource-cache";
 import { initialReaderSearch } from "./reader-search";
 import type { ReaderSearchHit } from "./reader-search-api";
 import type { ReaderHighlightRange } from "./reader-selection";
-import {
-	cancelReaderSessionReads,
-	canResumeReader,
-	readerSessionIdentity,
-} from "./reader-session";
+import { canResumeReader, readerSessionIdentity } from "./reader-session";
 import {
 	DEFAULT_READER_SETTINGS_EXPANDED,
 	DEFAULT_READING_SETTINGS,
@@ -3477,13 +3464,139 @@ function Reader({
 	);
 }
 
-const VideoPlayerSession = lazy(() =>
-	import("../video/VideoPlayerSession").then((page) => ({
-		default: page.VideoPlayerSession,
-	})),
-);
+export type PreparedEpubSession = {
+	book: Material;
+	summary: ReadingsSummary;
+	origin: SegmentProvenance | null;
+	vocabulary: VocabularyReaderTarget | null;
+	serial: number;
+	activation: number;
+	discard: { current: boolean };
+	markForDiscard: () => void;
+	positionWriter: ReaderPositionWriter;
+};
 
-function MaterialOpening({ id, location }: { id: string; location: Location }) {
+/** The material entry has already drained position writes and re-read the material. */
+export async function prepareEpubReaderSession({
+	id,
+	book,
+	segmentId,
+	search,
+	client,
+	previous,
+	current,
+}: {
+	id: string;
+	book: Material;
+	segmentId: string | null;
+	search: string;
+	client: QueryClient;
+	previous: PreparedEpubSession | null;
+	current: () => boolean;
+}): Promise<PreparedEpubSession | null> {
+	const vocabulary = readVocabularyReaderTarget(search);
+	const drainedRevision = previous?.positionWriter.current?.revision ?? 0;
+	const origin = segmentId
+		? await client.fetchQuery({
+				queryKey: ["segments", segmentId, "material-provenance"],
+				queryFn: ({ signal }) => getSegmentProvenance(segmentId, signal),
+				staleTime: 0,
+			})
+		: null;
+	if (!current()) return null;
+	if (origin) {
+		const message = originFailure(origin);
+		if (message) throw new Error(message);
+		if (origin.material_provenance?.material_id !== id)
+			throw new Error("片段出处不属于本书，无法定位。");
+		if (origin.material_provenance?.version_id !== book.version_id)
+			throw new Error("出处对应的原书版本已失效，无法定位。");
+		originPosition(origin, defaults);
+	}
+	if (vocabulary) {
+		if (
+			vocabulary.material_id !== id ||
+			vocabulary.version_id !== book.version_id
+		)
+			throw new Error(
+				"本书文件已更新，原词汇位置已失效，请返回词汇页重新选择。",
+			);
+		const targetChapter = await client.fetchQuery({
+			queryKey: materialKeys.chapter(id, vocabulary.chapter_id),
+			queryFn: () => getChapter(id, vocabulary.chapter_id),
+			staleTime: 0,
+		});
+		if (!current()) return null;
+		validateVocabularyReaderTarget(vocabulary, book, targetChapter);
+	}
+	const summary = await prepareReadings(id, book.version_id);
+	if (summary.version_id !== book.version_id)
+		throw new Error("本书注音数据已更新，请重新打开。");
+	if (!current()) return null;
+	void refreshMaterialAnalysis(
+		client,
+		id,
+		book.version_id,
+		summary.generation_id,
+	);
+	const identity = {
+		materialId: id,
+		versionId: book.version_id,
+		generationId: summary.generation_id,
+	};
+	const reuse =
+		previous &&
+		canResumeReader(
+			{
+				materialId: id,
+				versionId: previous.book.version_id,
+				generationId: previous.summary.generation_id,
+			},
+			identity,
+			drainedRevision,
+			book.reading_position?.revision ?? 0,
+			previous.positionWriter.healthy,
+		);
+	if (previous && !reuse) {
+		previous.markForDiscard();
+		if (previous.book.version_id !== book.version_id)
+			await client.invalidateQueries({
+				queryKey: ["materials", id, "chapter"],
+				refetchType: "none",
+			});
+	}
+	if (!current()) return null;
+	const discard = reuse ? previous.discard : { current: false };
+	return {
+		book,
+		summary,
+		origin,
+		vocabulary,
+		activation: previous ? previous.activation + 1 : 0,
+		serial: reuse ? previous.serial : (previous?.serial ?? 0) + 1,
+		discard,
+		markForDiscard() {
+			discard.current = true;
+		},
+		positionWriter: reuse
+			? previous.positionWriter
+			: { current: null, healthy: true },
+	};
+}
+
+export function EpubReaderSession({
+	session,
+	token,
+	ready,
+	returnTo,
+	notice,
+}: {
+	session: PreparedEpubSession | null;
+	token: string;
+	ready: boolean;
+	returnTo: ReturnDestination;
+	notice: MaterialImportNotice;
+}) {
 	const host = useViewActivity();
 	const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null);
 	const [dialogTheme, setDialogTheme] = useState(() =>
@@ -3492,230 +3605,14 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 			matchMedia("(prefers-color-scheme: dark)").matches,
 		),
 	);
-	const client = useQueryClient();
-	const navigate = useNavigate();
-	const segmentId = new URLSearchParams(location.search).get("segment");
-	const [retry, setRetry] = useState(0);
-	const [videoMaterial, setVideoMaterial] = useState<Material | null>(null);
-	const token = `${host.activation}:${location.search}:${retry}`;
-	const [session, setSession] = useState<{
-		book: Material;
-		summary: ReadingsSummary;
-		origin: SegmentProvenance | null;
-		vocabulary: VocabularyReaderTarget | null;
-		token: string;
-		serial: number;
-		activation: number;
-		discard: { current: boolean };
-		positionWriter: ReaderPositionWriter;
-	} | null>(null);
 	const copyEditor = useReaderCopyEditor(host.active && session !== null);
-	const currentSession = useRef(session);
-	currentSession.current = session;
-	const [failure, setFailure] = useState<Error | null>(null);
-	const [validated, setValidated] = useState<string | null>(null);
-	const [notice] = useState<"imported" | "reused" | null>(() => {
-		if (location.state?.materialReused === true) return "reused";
-		return location.state?.materialImported === true ||
-			location.state?.materialReused === false
-			? "imported"
-			: null;
-	});
-	useEffect(() => {
-		if (
-			!notice ||
-			!host.active ||
-			!location.state ||
-			!(
-				"materialReused" in location.state ||
-				"materialImported" in location.state
-			)
-		)
-			return;
-		const state = { ...location.state };
-		delete state.materialReused;
-		delete state.materialImported;
-		navigate(`${location.pathname}${location.search}`, {
-			replace: true,
-			state,
+	const identity =
+		session &&
+		readerSessionIdentity({
+			materialId: session.book.id,
+			versionId: session.book.version_id,
+			generationId: session.summary.generation_id,
 		});
-	}, [
-		host.active,
-		notice,
-		location.pathname,
-		location.search,
-		location.state,
-		navigate,
-	]);
-	useEffect(() => {
-		if (!host.active) return;
-		let current = true;
-		setFailure(null);
-		setValidated(null);
-		void (async () => {
-			const vocabulary = readVocabularyReaderTarget(location.search);
-			await waitForPositionWrites(id);
-			if (!current) return;
-			const bookKey = materialKeys.book(id);
-			const originKey = ["segments", segmentId, "material-provenance"] as const;
-			if (
-				!(await cancelReaderSessionReads(
-					client,
-					[bookKey, ...(segmentId ? [originKey] : [])],
-					() => current,
-				))
-			)
-				return;
-			const previous = currentSession.current;
-			const drainedRevision = previous?.positionWriter.current?.revision ?? 0;
-			const book = await client.fetchQuery({
-				queryKey: bookKey,
-				queryFn: () => getMaterial(id),
-				staleTime: 0,
-			});
-			if (!current) return;
-			if (book.material_type === "video") {
-				setVideoMaterial(book);
-				setValidated(token);
-				return;
-			}
-			setVideoMaterial(null);
-			const origin = segmentId
-				? await client.fetchQuery({
-						queryKey: originKey,
-						queryFn: ({ signal }) => getSegmentProvenance(segmentId, signal),
-						staleTime: 0,
-					})
-				: null;
-			if (!current) return;
-			if (origin) {
-				const message = originFailure(origin);
-				if (message) throw new Error(message);
-				if (origin.material_provenance?.material_id !== id)
-					throw new Error("片段出处不属于本书，无法定位。");
-				if (origin.material_provenance?.version_id !== book.version_id)
-					throw new Error("出处对应的原书版本已失效，无法定位。");
-				originPosition(origin, defaults);
-			}
-			if (vocabulary) {
-				if (
-					vocabulary.material_id !== id ||
-					vocabulary.version_id !== book.version_id
-				)
-					throw new Error(
-						"本书文件已更新，原词汇位置已失效，请返回词汇页重新选择。",
-					);
-				const targetChapter = await client.fetchQuery({
-					queryKey: materialKeys.chapter(id, vocabulary.chapter_id),
-					queryFn: () => getChapter(id, vocabulary.chapter_id),
-					staleTime: 0,
-				});
-				validateVocabularyReaderTarget(vocabulary, book, targetChapter);
-			}
-			const summary = await prepareReadings(id, book.version_id);
-			if (summary.version_id !== book.version_id)
-				throw new Error("本书注音数据已更新，请重新打开。");
-			if (!current) return;
-			void refreshMaterialAnalysis(
-				client,
-				id,
-				book.version_id,
-				summary.generation_id,
-			);
-			const identity = {
-				materialId: id,
-				versionId: book.version_id,
-				generationId: summary.generation_id,
-			};
-			const reuse =
-				previous &&
-				canResumeReader(
-					{
-						materialId: id,
-						versionId: previous.book.version_id,
-						generationId: previous.summary.generation_id,
-					},
-					identity,
-					drainedRevision,
-					book.reading_position?.revision ?? 0,
-					previous.positionWriter.healthy,
-				);
-			if (previous && !reuse) {
-				previous.discard.current = true;
-				if (previous.book.version_id !== book.version_id)
-					await client.invalidateQueries({
-						queryKey: ["materials", id, "chapter"],
-						refetchType: "none",
-					});
-			}
-			if (!current) return;
-			setSession({
-				book,
-				summary,
-				origin,
-				vocabulary,
-				token,
-				activation: previous ? previous.activation + 1 : 0,
-				serial: reuse ? previous.serial : (previous?.serial ?? 0) + 1,
-				discard: reuse ? previous.discard : { current: false },
-				positionWriter: reuse
-					? previous.positionWriter
-					: { current: null, healthy: true },
-			});
-			setValidated(token);
-		})().catch((error: unknown) => {
-			if (!current) return;
-			if (currentSession.current) currentSession.current.discard.current = true;
-			setSession(null);
-			setVideoMaterial(null);
-			setFailure(error instanceof Error ? error : new Error(String(error)));
-		});
-		return () => {
-			current = false;
-		};
-	}, [host.active, id, segmentId, token, client, location.search]);
-	const ready = host.active && validated === token && !failure;
-	const back = returnDestination(location.state, {
-		to: videoMaterial ? "/materials?type=video" : "/materials",
-		label: "素材库",
-	});
-	if (videoMaterial)
-		return (
-			<ViewActivityProvider
-				value={{ active: ready, activation: host.activation }}
-			>
-				<div
-					hidden={!ready}
-					inert={!ready}
-					style={!ready ? { display: "none" } : undefined}
-				>
-					<Suspense
-						fallback={
-							<main className="reader-opening">
-								<p className="reader-pending-message" role="status">
-									正在打开视频…
-								</p>
-							</main>
-						}
-					>
-						<VideoPlayerSession
-							key={`${id}:${videoMaterial.version_id}`}
-							id={id}
-							initialMaterial={videoMaterial}
-							returnTo={back}
-							location={location}
-						/>
-					</Suspense>
-				</div>
-				{host.active && !ready && (
-					<main className="reader-opening">
-						<p className="reader-pending-message" role="status">
-							正在核验视频…
-						</p>
-					</main>
-				)}
-			</ViewActivityProvider>
-		);
 	return (
 		<ReaderLeaveProvider active={host.active} dialogHost={dialogHost}>
 			<div
@@ -3733,15 +3630,15 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 						style={!ready ? { display: "none" } : undefined}
 					>
 						<Reader
-							key={`${readerSessionIdentity({ materialId: id, versionId: session.book.version_id, generationId: session.summary.generation_id })}:${session.serial}`}
+							key={`${identity}:${session.serial}`}
 							copyEditor={copyEditor}
 							onThemeChange={setDialogTheme}
 							book={session.book}
-							returnTo={back}
+							returnTo={returnTo}
 							readingsSummary={session.summary}
 							initialOrigin={session.origin}
 							initialVocabulary={session.vocabulary}
-							sessionToken={session.token}
+							sessionToken={token}
 							discard={session.discard}
 							positionWriter={session.positionWriter}
 							notice={notice}
@@ -3749,58 +3646,24 @@ function MaterialOpening({ id, location }: { id: string; location: Location }) {
 					</div>
 				</ViewActivityProvider>
 			)}
-			{!ready && host.active && (
-				<main
-					className="reader-r1 reader-opening"
-					data-theme={resolveReaderTheme(
-						readReaderUiPreferences().theme,
-						matchMedia("(prefers-color-scheme: dark)").matches,
-					)}
-				>
-					<Link to={back.to} state={back.state}>
-						← {back.label}
-					</Link>
-					<div className="reader-loading">
-						{failure ? (
-							<>
-								<InlineError error={failure} />
-								<button
-									type="button"
-									onClick={() => setRetry((value) => value + 1)}
-								>
-									重试打开
-								</button>
-							</>
-						) : (
-							<p className="reader-pending-message" role="status">
-								正在打开书籍…
-							</p>
-						)}
-					</div>
-				</main>
-			)}
 		</ReaderLeaveProvider>
 	);
 }
-export type ReaderSessionEntry = { materialId: string; location: Location };
 
-export function MaterialReaderSession({
-	entry,
-}: {
-	entry: ReaderSessionEntry;
-}) {
-	return (
-		<MaterialOpening
-			key={entry.materialId}
-			id={entry.materialId}
-			location={entry.location}
-		/>
-	);
-}
+const loadMountedEpub = async () => ({
+	prepareEpubReaderSession,
+	EpubReaderSession,
+});
 
-/** Route adapter for independently mounted readers; the app uses ReaderSessionHost. */
+/** Direct route adapter used by isolated browser tests and the historical measurement. */
 export function MaterialReader() {
 	const { id = "" } = useParams();
 	const location = useLocation();
-	return <MaterialReaderSession entry={{ materialId: id, location }} />;
+	return (
+		<MaterialOpening
+			key={id}
+			entry={{ materialId: id, location }}
+			loadEpub={loadMountedEpub}
+		/>
+	);
 }

@@ -10,6 +10,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 from support_api import api_client
 from support_segment_provenance import (
     compiled_provenance,
@@ -22,7 +23,8 @@ from support_segment_provenance import (
 from app.epub_schemas import CompiledBook
 from app.epub_storage import encode
 from app.material_segment_schemas import MaterialChapterSegment
-from app.services import material_segments
+from app.services import material_content, material_segments
+from app.services.material_content import EpubContent, MaterialIdentity
 
 
 def endpoint(material: dict[str, Any], chapter: str = "c1") -> str:
@@ -101,14 +103,14 @@ async def test_pages_scan_all_segments_without_twenty_item_truncation(
         assert next_empty.json()["next_cursor"] == other_chapter[1]
 
         calls = 0
-        decode = material_segments.decode_epub
+        decode = material_content.decode_epub
 
         def count_decode(data: bytes) -> CompiledBook:
             nonlocal calls
             calls += 1
             return decode(data)
 
-        monkeypatch.setattr(material_segments, "decode_epub", count_decode)
+        monkeypatch.setattr(material_content, "decode_epub", count_decode)
         page = await client.get(endpoint(material), params=params)
         assert page.status_code == 200, page.text
         assert calls == 1
@@ -240,7 +242,8 @@ async def test_version_chapter_limits_and_ancestor_gates(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "mutation", ["material", "source", "segment", "version", "bundle", "payload", "context"]
+    "mutation",
+    ["material", "source", "segment", "version", "bundle", "warnings", "payload", "context"],
 )
 async def test_final_read_rechecks_visibility_and_immutable_content(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mutation: str
@@ -256,11 +259,11 @@ async def test_final_read_rechecks_visibility_and_immutable_content(
         validate = material_segments.validate_page
 
         def delayed(
-            identity: material_segments.EpubSnapshot,
+            content: EpubContent,
             chapter: str,
             rows: list[material_segments.Candidate],
         ) -> dict[str, tuple[MaterialChapterSegment | None, bool]]:
-            result = validate(identity, chapter, rows)
+            result = validate(content, chapter, rows)
             entered.set()
             assert release.wait(5), "chapter validation was not released"
             return result
@@ -300,6 +303,11 @@ async def test_final_read_rechecks_visibility_and_immutable_content(
                             "UPDATE epub_materials SET compiled_bundle=? WHERE material_id=?",
                             (b"changed", material["id"]),
                         )
+                    elif mutation == "warnings":
+                        connection.execute(
+                            "UPDATE epub_materials SET warnings=? WHERE material_id=?",
+                            (json.dumps(["新的警告"]), material["id"]),
+                        )
                     else:
                         connection.execute(
                             "UPDATE segment_material_provenance SET payload='invalid' "
@@ -320,9 +328,55 @@ async def test_final_read_rechecks_visibility_and_immutable_content(
         assert result.status_code == expected_status, result.text
         if result.status_code == 200:
             assert [item["segment_id"] for item in result.json()["items"]] == (
-                [saved["id"]] if mutation == "context" else []
+                [saved["id"]] if mutation in {"context", "warnings"} else []
             )
             assert result.json()["unavailable_count"] == int(mutation == "payload")
+
+
+@pytest.mark.asyncio
+async def test_final_identity_and_candidates_share_a_sqlite_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.services.materials.compile_epub_bytes", compiled_provenance)
+    database = tmp_path / "coherent-snapshot.db"
+    async with api_client(database) as client:
+        source, material = await setup_material(client)
+        created = await create_segment(client, source, provenance(material))
+        assert created.status_code == 201, created.text
+        segment_id = created.json()["id"]
+        candidates = material_segments.candidates
+        changed = False
+
+        async def change_before_final_candidates(
+            session: AsyncSession,
+            identity: MaterialIdentity,
+            *,
+            after: str | None = None,
+            limit: int | None = None,
+            ids: list[str] | None = None,
+        ) -> list[material_segments.Candidate]:
+            nonlocal changed
+            if ids is not None and not changed:
+                changed = True
+                with sqlite3.connect(database, timeout=2) as connection:
+                    connection.execute(
+                        "UPDATE materials SET version_id='changed' WHERE id=?", (material["id"],)
+                    )
+                    connection.execute(
+                        "UPDATE segment_material_provenance SET payload='invalid' "
+                        "WHERE segment_id=?",
+                        (segment_id,),
+                    )
+            return await candidates(session, identity, after=after, limit=limit, ids=ids)
+
+        monkeypatch.setattr(material_segments, "candidates", change_before_final_candidates)
+        params = {"version_id": material["version_id"]}
+        result = await client.get(endpoint(material), params=params)
+        assert result.status_code == 200, result.text
+        assert changed
+        assert [item["segment_id"] for item in result.json()["items"]] == [segment_id]
+        assert result.json()["unavailable_count"] == 0
+        assert (await client.get(endpoint(material), params=params)).status_code == 409
 
 
 @pytest.mark.asyncio

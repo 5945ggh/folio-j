@@ -62,6 +62,9 @@ class EpubContent:
     compiled_bundle: bytes
     warnings: tuple[str, ...]
 
+    def matches_snapshot(self, other: "EpubContent") -> bool:
+        return self.identity == other.identity and self.compiled_bundle == other.compiled_bundle
+
     def book(self) -> CompiledBook:
         book = decode_epub(self.compiled_bundle)
         if (
@@ -142,6 +145,11 @@ async def load_epub_content(session: AsyncSession, identity: MaterialIdentity) -
     content = await load_material_content(session, identity)
     assert isinstance(content, EpubContent)
     return content
+
+
+async def load_epub_snapshot(session: AsyncSession, material_id: str) -> EpubContent:
+    material = await require_material(session, material_id)
+    return await load_epub_content(session, MaterialIdentity.from_material(material))
 
 
 async def load_material_text(session: AsyncSession, identity: MaterialIdentity) -> MaterialText:

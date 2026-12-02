@@ -4,40 +4,17 @@ import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 
+from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.epub_storage import decode as decode_epub
 from app.material_segment_schemas import MaterialChapterSegment, MaterialChapterSegmentsResponse
 from app.models import Segment, SegmentMaterialProvenance
 from app.provenance_schemas import ASSEMBLY_RULE, MaterialProvenance
-from app.services.material_content import MaterialIdentity, load_epub_content, require_material
+from app.services.material_content import EpubContent, MaterialIdentity, load_epub_snapshot
 from app.services.material_provenance import ProvenanceError, failure, validate_reference
 from app.services.sources import as_utc
-
-
-@dataclass(frozen=True)
-class EpubSnapshot(MaterialIdentity):
-    """EPUB validation input retaining the complete shared material identity."""
-
-    compiled_bundle: bytes
-
-
-async def load_snapshot(session: AsyncSession, material_id: str) -> EpubSnapshot:
-    material = await require_material(session, material_id)
-    content = await load_epub_content(session, MaterialIdentity.from_material(material))
-    identity = content.identity
-    return EpubSnapshot(
-        identity.id,
-        identity.source_id,
-        identity.source_sha256,
-        identity.version_id,
-        identity.product_sha256,
-        identity.contract_version,
-        identity.material_type,
-        content.compiled_bundle,
-    )
 
 
 @dataclass(frozen=True)
@@ -55,7 +32,7 @@ class Candidate:
 
 async def candidates(
     session: AsyncSession,
-    identity: EpubSnapshot,
+    identity: MaterialIdentity,
     *,
     after: str | None = None,
     limit: int | None = None,
@@ -92,18 +69,19 @@ async def candidates(
 
 
 def validate_page(
-    identity: EpubSnapshot, chapter_id: str, rows: list[Candidate]
+    content: EpubContent, chapter_id: str, rows: list[Candidate]
 ) -> dict[str, tuple[MaterialChapterSegment | None, bool]]:
     """Decode once outside any database transaction, then validate each fixed candidate."""
     try:
-        book = decode_epub(identity.compiled_bundle)
+        book = content.book()
     except ValueError as exc:
         raise failure("material_unavailable", "书籍内容无法读取，请重新打开本书", 409) from exc
-    if book.product_sha256 != identity.product_sha256 or book.contract != identity.contract_version:
-        raise failure("material_unavailable", "书籍内容与当前版本不符，请重新打开本书", 409)
+    except HTTPException as exc:
+        raise failure("material_unavailable", str(exc.detail), exc.status_code) from exc
     if not any(chapter.id == chapter_id for chapter in book.chapters):
         raise failure("not_found", "章节不存在", 404)
     result: dict[str, tuple[MaterialChapterSegment | None, bool]] = {}
+    identity = content.identity
     for row in rows:
         try:
             reference = MaterialProvenance.model_validate_json(row.payload)
@@ -144,23 +122,26 @@ async def list_chapter_segments(
     limit: int,
 ) -> MaterialChapterSegmentsResponse:
     try:
-        identity = await load_snapshot(session, material_id)
+        content = await load_epub_snapshot(session, material_id)
+        identity = content.identity
         if identity.version_id != version_id:
             raise failure("stale_provenance", "原书版本不可用，请重新打开本书", 409)
         selected = await candidates(session, identity, after=after, limit=limit + 1)
         scanned = selected[:limit]
         next_cursor = scanned[-1].segment_id if len(selected) > limit else None
         await session.rollback()
-        validated = await asyncio.to_thread(validate_page, identity, chapter_id, scanned)
+        validated = await asyncio.to_thread(validate_page, content, chapter_id, scanned)
 
-        # A new read snapshot gates ancestors and immutable identity after CPU work.
-        current = await load_snapshot(session, material_id)
-        if current != identity:
+        # Material identity and candidate visibility must use the same fresh SQLite snapshot.
+        await session.execute(text("BEGIN"))
+        current = await load_epub_snapshot(session, material_id)
+        if not content.matches_snapshot(current):
             raise failure("stale_provenance", "原书内容已变化，请重新打开本书", 409)
         visible = {
             row.segment_id: row
             for row in await candidates(session, identity, ids=[row.segment_id for row in scanned])
         }
+        await session.rollback()
         items: list[MaterialChapterSegment] = []
         unavailable = 0
         for original in scanned:
