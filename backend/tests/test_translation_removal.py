@@ -2,16 +2,22 @@
 
 import asyncio
 import sqlite3
+from collections.abc import Generator, Mapping
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import event
+from sqlalchemy.engine import Engine
+from sqlalchemy.engine.interfaces import DBAPICursor
 from support_analyses import create_payload
 from support_api import chat_client
 from support_api import offline_chat_discovery as offline_chat_discovery
 from support_segment_provenance import compiled_provenance, provenance, span
+from support_sqlite_reads import observe_sqlite_values
 from support_translations import request, segment_request, setup
 
 from app.llm.adapters import GenerateResult
@@ -42,20 +48,54 @@ def counts(database: Path) -> dict[str, int]:
         }
 
 
+@dataclass
+class ObservedReads:
+    loaded: set[str]
+    queries: int = 0
+
+
+@contextmanager
+def observe_reads(
+    engine: Engine, markers: Mapping[str | bytes, str]
+) -> Generator[ObservedReads, None, None]:
+    with observe_sqlite_values(engine, markers) as loaded:
+        reads = ObservedReads(loaded)
+
+        def observe_query(
+            _connection: object,
+            cursor: DBAPICursor,
+            _statement: str,
+            _parameters: object,
+            _context: object,
+            _many: bool,
+        ) -> None:
+            if cursor.description:
+                reads.queries += 1
+
+        event.listen(engine, "after_cursor_execute", observe_query)
+        try:
+            yield reads
+        finally:
+            event.remove(engine, "after_cursor_execute", observe_query)
+
+
 @pytest.mark.asyncio
 async def test_removal_hides_all_versions_only_at_exact_target_and_allows_explicit_new_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("app.services.materials.compile_epub_bytes", compiled_provenance)
+    oldest_translation = "页外译文"
+    replies = iter((oldest_translation, "第二版译文", "同文异址译文", "新译文"))
 
     async def fake(*_args: Any) -> GenerateResult:
-        return GenerateResult("译文", True, None, None)
+        return GenerateResult(next(replies), True, None, None)
 
     monkeypatch.setattr(translations, "generate_text", fake)
     database = tmp_path / "all-versions.db"
     async with chat_client(database) as (client, app):
         source, material, _ = await setup(client)
         path = f"/api/materials/{material['id']}/translations"
+        impact_path = f"/api/materials/{material['id']}/delete-impact"
         first = request(source, material) | {
             "text": "前",
             "material_provenance": provenance(material, span("r1", 0, 0, 1)),
@@ -65,36 +105,43 @@ async def test_removal_hides_all_versions_only_at_exact_target_and_allows_explic
             "request_id": str(uuid4()),
             "material_provenance": provenance(material, span("r1", 2, 0, 1)),
         }
-        tasks: list[dict[str, Any]] = []
-        for body in (first, second, other):
+
+        async def complete(body: dict[str, Any]) -> dict[str, Any]:
             accepted = await client.post(path, json=body)
             assert accepted.status_code == 200, accepted.text
             await translations.execute(app, accepted.json()["id"])
             task = (await client.get(f"/api/translation-tasks/{accepted.json()['id']}")).json()
             assert task["status"] == "succeeded", task
-            tasks.append(task)
-        queries: list[str] = []
-
-        def capture(_conn: Any, _cursor: Any, sql: str, *_args: Any) -> None:
-            if sql.startswith("SELECT") and "translation_" in sql:
-                queries.append(sql)
+            return task
 
         engine = app.state.session_factory.kw["bind"].sync_engine
-        event.listen(engine, "before_cursor_execute", capture)
-        try:
-            for limit in (1, 3):
-                queries.clear()
-                page = (await client.get(path, params={"limit": limit})).json()
-                assert [row["id"] for row in page["results"]] == [
-                    row["result_id"] for row in reversed(tasks)
-                ][:limit]
-                assert len(queries) == 3
-            queries.clear()
-            impact = (await client.get(f"/api/materials/{material['id']}/delete-impact")).json()
+        first_task = await complete(first)
+        with observe_reads(engine, {}) as one_result_impact:
+            impact = (await client.get(impact_path)).json()
+            assert impact["hidden_result_count"] == 1 and impact["retained_result_count"] == 0
+        tasks = [first_task, await complete(second), await complete(other)]
+
+        with observe_reads(engine, {oldest_translation: "oldest translation"}) as small_page:
+            page = (await client.get(path, params={"limit": 1})).json()
+            assert [row["id"] for row in page["results"]] == [tasks[2]["result_id"]]
+            assert page["next_offset"] == 1
+            assert not small_page.loaded, "history read a translation outside the requested page"
+        with observe_reads(engine, {oldest_translation: "oldest translation"}) as large_page:
+            page = (await client.get(path, params={"limit": 3})).json()
+            assert [row["id"] for row in page["results"]] == [
+                row["result_id"] for row in reversed(tasks)
+            ]
+            assert page["next_offset"] is None
+            assert large_page.loaded == {"oldest translation"}
+        with observe_reads(engine, {}) as three_result_impact:
+            impact = (await client.get(impact_path)).json()
             assert impact["hidden_result_count"] == 3 and impact["retained_result_count"] == 0
-            assert len(queries) == 1
-        finally:
-            event.remove(engine, "before_cursor_execute", capture)
+
+        # An extra batch is fine; issuing a query per result would add at least two reads.
+        assert 0 < small_page.queries and large_page.queries <= small_page.queries + 1
+        assert 0 < one_result_impact.queries
+        assert three_result_impact.queries <= one_result_impact.queries + 1
+
         before = counts(database)
         removed = await client.delete(removal_path(material, first))
         assert removed.status_code == 200, removed.text
@@ -114,7 +161,7 @@ async def test_removal_hides_all_versions_only_at_exact_target_and_allows_explic
         ).json()
         assert [item["result_id"] for item in chapter["items"]] == [tasks[2]["result_id"]]
         assert chapter["unavailable_count"] == 0
-        impact = (await client.get(f"/api/materials/{material['id']}/delete-impact")).json()
+        impact = (await client.get(impact_path)).json()
         assert impact["hidden_result_count"] == 1
         assert impact["retained_result_count"] == 0
         for task in tasks[:2]:
@@ -181,26 +228,20 @@ async def test_removed_adopted_snapshot_and_run_survive_but_new_adoptions_are_re
         assert counts(database) == before
         assert (await client.get(f"/api/segments/{segment['id']}")).json() == segment
         assert (await client.get(f"/api/analyses/{analysis['id']}")).json() == analysis
-        statements: list[str] = []
-
-        def capture(
-            _connection: Any,
-            _cursor: Any,
-            statement: str,
-            _parameters: Any,
-            _context: Any,
-            _many: Any,
-        ) -> None:
-            statements.append(statement)
-
+        with closing(sqlite3.connect(database)) as connection:
+            (compiled_bundle,) = connection.execute(
+                "SELECT compiled_bundle FROM epub_materials WHERE material_id = ?",
+                (material["id"],),
+            ).fetchone()
+        assert isinstance(compiled_bundle, bytes)
         engine = app.state.session_factory.kw["bind"].sync_engine
-        event.listen(engine, "before_cursor_execute", capture)
-        try:
+        with observe_sqlite_values(engine, {compiled_bundle: "compiled EPUB"}) as loaded:
             retained = await client.get(f"/api/segments/{segment['id']}/translation-results")
             assert retained.status_code == 200, retained.text
             assert len(retained.json()) == 1
             assert retained.json()[0]["reader_deleted"] is True
             assert retained.json()[0]["translation"] == "原译文"
+            assert not loaded, "segment translation snapshots read the compiled EPUB"
             for endpoint in (
                 f"translation-results/{result_id}",
                 f"translation-tasks/{task['id']}",
@@ -208,11 +249,10 @@ async def test_removed_adopted_snapshot_and_run_survive_but_new_adoptions_are_re
                 f"materials/{material['id']}/translations",
             ):
                 assert (await client.get(f"/api/{endpoint}")).status_code == 200
-        finally:
-            event.remove(engine, "before_cursor_execute", capture)
-        assert statements and not any(
-            "materials.compiled_bundle" in statement for statement in statements
-        )
+                assert not loaded, f"GET {endpoint} read the compiled EPUB"
+            chapter = await client.get(f"/api/materials/{material['id']}/chapters/c1")
+            assert chapter.status_code == 200, chapter.text
+            assert loaded == {"compiled EPUB"}
         assert (await client.post(segment_path, json=save)).json()["id"] == segment["id"]
         assert (
             await client.post(segment_path, json=save | {"request_id": str(uuid4())})

@@ -6,21 +6,19 @@ import hashlib
 import sqlite3
 import threading
 import zlib
-from collections.abc import AsyncGenerator, Callable, Generator, Sequence
-from contextlib import asynccontextmanager, closing, contextmanager
+from collections.abc import AsyncGenerator, Callable, Sequence
+from contextlib import asynccontextmanager, closing
 from dataclasses import FrozenInstanceError, dataclass
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from aiosqlite import Connection
 from fastapi import HTTPException
 from httpx import AsyncClient
-from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
-from sqlalchemy.pool import ConnectionPoolEntry
 from support_api import chat_client
 from support_epub import compiled
+from support_sqlite_reads import observe_sqlite_values
 
 from app import epub_storage
 from app.epub_schemas import CompiledBook
@@ -224,47 +222,23 @@ def paused_decode(monkeypatch: pytest.MonkeyPatch) -> tuple[threading.Event, thr
     return entered, release
 
 
-@contextmanager
-def observe_asset_reads(seed: Seed) -> Generator[set[str], None, None]:
-    with closing(sqlite3.connect(seed.database)) as connection:
-        bundle, readings = connection.execute(
-            "SELECT e.compiled_bundle, g.payload FROM materials m "
-            "JOIN epub_materials e ON e.material_id=m.id "
-            "JOIN material_readings_generations g ON g.material_id = m.id WHERE m.id = ?",
-            (seed.material_id,),
-        ).fetchone()
-    fields = {bundle: "compiled_bundle", readings: "readings payload"}
-    loaded: set[str] = set()
-
-    def observe_row(_cursor: sqlite3.Cursor, row: tuple[object, ...]) -> tuple[object, ...]:
-        for value in row:
-            if isinstance(value, bytes) and value in fields:
-                loaded.add(fields[value])
-        return row
-
-    with pytest.MonkeyPatch.context() as probe:
-
-        def observe_connection(
-            _connection: object, entry: ConnectionPoolEntry, _proxy: object
-        ) -> None:
-            driver = entry.driver_connection
-            assert isinstance(driver, Connection)
-            probe.setattr(driver, "row_factory", observe_row)
-
-        event.listen(seed.engine.sync_engine, "checkout", observe_connection)
-        try:
-            yield loaded
-        finally:
-            event.remove(seed.engine.sync_engine, "checkout", observe_connection)
-
-
 @pytest.mark.asyncio
 async def test_warm_views_and_position_cas_select_no_large_values_or_decode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with seeded(tmp_path, monkeypatch) as seed:
         counts = count_decodes(monkeypatch)
-        with observe_asset_reads(seed) as loaded:
+        with closing(sqlite3.connect(seed.database)) as connection:
+            bundle, readings = connection.execute(
+                "SELECT e.compiled_bundle, g.payload FROM materials m "
+                "JOIN epub_materials e ON e.material_id=m.id "
+                "JOIN material_readings_generations g ON g.material_id = m.id WHERE m.id = ?",
+                (seed.material_id,),
+            ).fetchone()
+        assert isinstance(bundle, bytes) and isinstance(readings, bytes)
+        with observe_sqlite_values(
+            seed.engine.sync_engine, {bundle: "compiled_bundle", readings: "readings payload"}
+        ) as loaded:
             initial = await seed.readings()
             assert len(initial.resources) == 2  # Repeated spine resource ordering is preserved.
             assert await seed.image() == (PNG, "image/png")
