@@ -445,7 +445,8 @@
 	color: var(--speech-muted);
 	font-size: 12px;
 }
-.reader-r1 > .device-speech-bar {
+.reader-r1 > .device-speech-bar,
+.video-player-root .device-speech-bar {
 	position: fixed;
 	z-index: 35;
 	left: 50%;

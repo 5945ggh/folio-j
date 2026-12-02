@@ -131,15 +131,7 @@ export async function videoStudyRegression(
 			() => !!container.querySelector(".video-selection-toolbar"),
 			`Toolbar after pointer drag: ${document.getSelection()}`,
 		);
-		check(
-			!container.querySelector(
-				'.video-selection-toolbar [aria-label="翻译"]',
-			) &&
-				!container
-					.querySelector(".video-selection-toolbar")
-					?.textContent?.includes("翻译"),
-			"No unavailable translation action",
-		);
+		check(button("翻译"), "Translations and study share the selection toolbar");
 		button("保存为学习片段").click();
 		await until(() => !!panel(), "Open frozen study target");
 	};

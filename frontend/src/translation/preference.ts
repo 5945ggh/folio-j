@@ -1,4 +1,4 @@
-import type { MaterialProvenance } from "../materials/study-api.ts";
+import type { ExactProvenance } from "../materials/study-api.ts";
 import { translationReferenceKey } from "../materials/study-translation.ts";
 import type { TranslationResult } from "./api.ts";
 
@@ -25,7 +25,7 @@ export class TranslationPreferences {
 	forget(identity: string): void {
 		this.choices.delete(identity);
 	}
-	matching(reference: MaterialProvenance): string | null {
+	matching(reference: ExactProvenance): string | null {
 		const key = translationReferenceKey(reference);
 		return (
 			[...this.choices.values()]

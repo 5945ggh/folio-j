@@ -1,46 +1,47 @@
 import type {
 	EpubStudyTarget,
-	MaterialProvenance,
+	ExactProvenance,
+	VideoStudyTarget,
 } from "../materials/study-api.ts";
-import { prefillContext } from "../materials/study-context.ts";
+import {
+	prefillContext,
+	prefillVideoContext,
+} from "../materials/study-context.ts";
 import type {
-	getEpubTranslationHistory,
+	getTranslationHistory,
 	TranslationInput,
 	TranslationRemoval,
 	TranslationSettings,
 	TranslationTask,
 } from "./api.ts";
 import {
-	activeTranslation,
 	type TranslationBudget,
 	targetText,
+	translationLimitError,
 	translationTargetKey,
 } from "./state.ts";
 
-type EpubTranslationInput = TranslationInput & {
-	material_provenance: MaterialProvenance;
-};
+export type TranslationTarget =
+	| EpubStudyTarget
+	| Pick<VideoStudyTarget, "reference" | "primaryCues">;
 
 export type TranslationHistory = Awaited<
-	ReturnType<typeof getEpubTranslationHistory>
+	ReturnType<typeof getTranslationHistory>
 >;
 
 /** Query owns server facts. The session owns eligibility, input and response identity. */
 export interface TranslationQueryAdapter {
 	settings(): Promise<TranslationSettings>;
-	history(reference: MaterialProvenance): Promise<TranslationHistory>;
-	peekHistory(reference: MaterialProvenance): TranslationHistory | undefined;
+	history(reference: ExactProvenance): Promise<TranslationHistory>;
+	peekHistory(reference: ExactProvenance): TranslationHistory | undefined;
 	hasActiveTask(
-		reference: MaterialProvenance,
+		reference: ExactProvenance,
 		acceptedTaskId: string | null,
 	): boolean;
-	submit(
-		materialId: string,
-		input: EpubTranslationInput,
-	): Promise<TranslationTask>;
+	submit(materialId: string, input: TranslationInput): Promise<TranslationTask>;
 	accept(task: TranslationTask): void;
 	stop(taskId: string): Promise<TranslationTask>;
-	remove(reference: MaterialProvenance): Promise<TranslationRemoval>;
+	remove(reference: ExactProvenance): Promise<TranslationRemoval>;
 	uuid(): string;
 }
 export type TranslationOutcome =
@@ -81,7 +82,7 @@ export type TranslationEdit =
 	| { kind: "refill" };
 export interface TranslationSession {
 	readonly key: string;
-	readonly reference: MaterialProvenance;
+	readonly reference: ExactProvenance;
 	getSnapshot(): TranslationSnapshot;
 	subscribe(listener: () => void): () => void;
 	open(intent: {
@@ -99,7 +100,7 @@ export interface TranslationSession {
 }
 export interface TranslationSessions {
 	bindOwner(): () => void;
-	forTarget(sourceId: string, target: EpubStudyTarget): TranslationSession;
+	forTarget(sourceId: string, target: TranslationTarget): TranslationSession;
 }
 
 const failure = (error: unknown) =>
@@ -107,13 +108,13 @@ const failure = (error: unknown) =>
 const skipped = (
 	reason: Extract<TranslationOutcome, { kind: "not-executed" }>["reason"],
 ): TranslationOutcome => ({ kind: "not-executed", reason });
-function copyReference(reference: MaterialProvenance): MaterialProvenance {
+function copyReference(reference: ExactProvenance): ExactProvenance {
 	return Object.freeze({
 		...reference,
 		ranges: Object.freeze(
 			reference.ranges.map((range) => Object.freeze({ ...range })),
 		),
-	}) as MaterialProvenance;
+	}) as ExactProvenance;
 }
 function snapshot(value: TranslationSnapshot): TranslationSnapshot {
 	if (value.removal) {
@@ -157,7 +158,7 @@ export function createTranslationSessions(
 	const sessions = new Map<string, TargetSession>();
 	class TargetSession implements TranslationSession {
 		readonly key: string;
-		readonly reference: MaterialProvenance;
+		readonly reference: ExactProvenance;
 		private state = emptyTranslationSnapshot;
 		private listeners = new Set<() => void>();
 		private automatic: "none" | "waiting" | "consumed" = "none";
@@ -171,16 +172,20 @@ export function createTranslationSessions(
 			posted: boolean;
 			epoch: number;
 		} | null = null;
-		private frozen: EpubTranslationInput | null = null;
+		private frozen: TranslationInput | null = null;
+		private cues: WeakRef<VideoStudyTarget["primaryCues"]> | undefined;
 		private chapter: WeakRef<EpubStudyTarget["chapter"]> | undefined;
 		private sourceId: string;
-		constructor(sourceId: string, reference: MaterialProvenance) {
+		constructor(sourceId: string, reference: ExactProvenance) {
 			this.sourceId = sourceId;
 			this.reference = copyReference(reference);
 			this.key = translationTargetKey(reference);
 		}
-		attach(target: EpubStudyTarget) {
-			if (this.chapter?.deref() !== target.chapter)
+		attach(target: TranslationTarget) {
+			if ("primaryCues" in target) {
+				if (this.cues?.deref() !== target.primaryCues)
+					this.cues = new WeakRef(target.primaryCues);
+			} else if (this.chapter?.deref() !== target.chapter)
 				this.chapter = new WeakRef(target.chapter);
 		}
 		getSnapshot = () => this.state;
@@ -194,9 +199,23 @@ export function createTranslationSessions(
 			this.state = snapshot({ ...this.state, ...value });
 			for (const listener of this.listeners) listener();
 		}
+		private fill(budget: TranslationBudget) {
+			const options = { ...budget, enabled: true };
+			if (this.reference.kind === "timed_text_v1") {
+				const primaryCues = this.cues?.deref();
+				if (primaryCues)
+					return prefillVideoContext(
+						{ primaryCues, reference: this.reference },
+						options,
+					);
+			} else {
+				const chapter = this.chapter?.deref();
+				if (chapter) return prefillContext(chapter, this.reference, options);
+			}
+			throw new Error("无法取得原文，请重新选择。");
+		}
 		private initialize(): Promise<void> {
-			const chapter = this.chapter?.deref();
-			if (this.state.draft.initialized || !chapter) return Promise.resolve();
+			if (this.state.draft.initialized) return Promise.resolve();
 			if (this.initialization) return this.initialization;
 			this.initialization = adapter
 				.settings()
@@ -212,10 +231,7 @@ export function createTranslationSessions(
 								after_characters: settings.after_characters,
 							};
 					try {
-						const fill = prefillContext(chapter, this.reference, {
-							...budget,
-							enabled: true,
-						});
+						const fill = this.fill(budget);
 						this.update({
 							draft: {
 								...draft,
@@ -248,12 +264,18 @@ export function createTranslationSessions(
 			refresh = false,
 		): Promise<void> {
 			const generation = this.generation;
-			if (!refresh && this.freshEpoch === currentEpoch)
-				return Promise.resolve();
 			if (this.preparation?.epoch === currentEpoch)
 				return this.preparation.promise;
+			if (!refresh && this.freshEpoch === currentEpoch)
+				return Promise.resolve();
+			this.freshEpoch = -1;
 			const promise = adapter
 				.history(this.reference)
+				.catch((error) => {
+					if (bound && epoch === currentEpoch && this.generation === generation)
+						this.automatic = "consumed";
+					throw error;
+				})
 				.then(() => {
 					if (bound && epoch === currentEpoch && this.generation === generation)
 						this.freshEpoch = currentEpoch;
@@ -271,6 +293,7 @@ export function createTranslationSessions(
 			kind: "selection" | "history";
 			newSelection?: boolean;
 		}): Promise<TranslationOutcome> => {
+			if (!bound) return skipped("inactive");
 			if (this.state.phase === "removing") return skipped("busy");
 			if (kind === "selection" && newSelection) this.automatic = "none";
 			if (kind === "selection" && this.automatic === "none")
@@ -280,7 +303,7 @@ export function createTranslationSessions(
 			try {
 				await Promise.all([
 					this.initialize(),
-					this.prepareHistory(currentEpoch),
+					this.prepareHistory(currentEpoch, newSelection),
 				]);
 			} catch {
 				return skipped("history");
@@ -294,7 +317,7 @@ export function createTranslationSessions(
 				return skipped("history");
 			if (
 				history.results.length ||
-				history.tasks.some(activeTranslation) ||
+				history.tasks.length ||
 				history.next_offset !== null
 			) {
 				this.automatic = "consumed";
@@ -343,13 +366,8 @@ export function createTranslationSessions(
 				});
 				return true;
 			}
-			const chapter = this.chapter?.deref();
-			if (!chapter) return false;
 			try {
-				const fill = prefillContext(chapter, this.reference, {
-					...draft.budget,
-					enabled: true,
-				});
+				const fill = this.fill(draft.budget);
 				this.update({
 					draft: {
 						...draft,
@@ -392,8 +410,8 @@ export function createTranslationSessions(
 							source_id: this.sourceId,
 							material_provenance: this.reference,
 							text: targetText(this.reference),
-							context_before: draft.before,
-							context_after: draft.after,
+							context_before: draft.before.normalize("NFC"),
+							context_after: draft.after.normalize("NFC"),
 						};
 			const reservation = {
 				posted: false,
@@ -429,14 +447,23 @@ export function createTranslationSessions(
 								automatic &&
 								(this.automatic !== "waiting" ||
 									history.results.length ||
-									history.tasks.some(activeTranslation) ||
+									history.tasks.length ||
 									history.next_offset !== null ||
 									draft.localError)
 							) {
 								this.automatic = "consumed";
 								return skipped("automatic");
 							}
-							if (!values) return skipped("draft");
+							if (
+								!values ||
+								translationLimitError(
+									values.text,
+									values.context_before,
+									values.context_after,
+									settings,
+								)
+							)
+								return skipped("draft");
 							this.frozen = Object.freeze({
 								...values,
 								material_provenance: copyReference(values.material_provenance),
@@ -499,13 +526,14 @@ export function createTranslationSessions(
 			}
 		}
 		stop = async (taskId: string) => {
+			const generation = this.generation;
 			const task = await adapter.stop(taskId);
-			adapter.accept(task);
+			if (this.generation === generation) adapter.accept(task);
 			return task;
 		};
 		remove = (): Promise<TranslationRemoval> => {
 			if (this.removal) return this.removal;
-			if (!bound) return Promise.reject(new Error("请返回阅读器后重试删除。"));
+			if (!bound) return Promise.reject(new Error("请返回原文后重试删除。"));
 			if (this.operation?.posted || this.state.phase === "uncertain")
 				return Promise.reject(
 					new Error("请先确认当前翻译请求状态，再执行删除。"),
@@ -550,7 +578,7 @@ export function createTranslationSessions(
 			return operation;
 		};
 	}
-	function get(sourceId: string, reference: MaterialProvenance) {
+	function get(sourceId: string, reference: ExactProvenance) {
 		const key = translationTargetKey(reference);
 		let session = sessions.get(key);
 		if (!session) {

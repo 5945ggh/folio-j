@@ -9,6 +9,7 @@ import type {
 } from "./api.ts";
 import { TranslationPreferences } from "./preference.ts";
 import { applyTranslationRemoval } from "./removal-cache.ts";
+import { targetIdentity } from "./state.ts";
 
 function result(offset = 0): TranslationResult {
 	return {
@@ -175,6 +176,91 @@ test("recent translation choices keep IDs across query eviction and respect exac
 	);
 	preferences.forget(saved.identity_sha256);
 	assert.equal(preferences.matching(saved.material_provenance), null);
+});
+
+test("clearing timed history resets every affected offset and retains the identical text in a different cue", async () => {
+	const client = new QueryClient();
+	const preferences = new TranslationPreferences();
+	async function cueResult(cue_id: string): Promise<TranslationResult> {
+		const base = result();
+		const span = { cue_id, start: 0, end: 3, start_ms: 10, end_ms: 30 };
+		const reference = {
+			kind: "timed_text_v1" as const,
+			contract_version: "1" as const,
+			material_id: "video",
+			version_id: "v",
+			ranges: [
+				{
+					cue_id,
+					start: 0,
+					end: 3,
+					exact: base.text,
+					text_sha256: "snapshot",
+					prefix: "",
+					suffix: "",
+				},
+			],
+		};
+		return {
+			...base,
+			kind: "timed_text_v1",
+			material_id: "video",
+			id: `result-${cue_id}`,
+			task_id: `task-${cue_id}`,
+			location: {
+				start_ms: 10,
+				end_ms: 30,
+				position_label: "主字幕",
+				cue_ranges: [span],
+			},
+			material_provenance: reference,
+			identity_sha256: await targetIdentity(reference),
+		};
+	}
+	const [first, other] = await Promise.all([cueResult("a"), cueResult("b")]);
+	const historyKey = (identity: string | undefined, offset: number) => [
+		"translations",
+		"video",
+		identity,
+		offset,
+	];
+	const otherPage = { results: [other], tasks: [], next_offset: null };
+	try {
+		for (const item of [first, other]) preferences.remember(item);
+		for (const offset of [0, 15]) {
+			for (const id of [undefined, first.identity_sha256])
+				client.setQueryData(historyKey(id, offset), {
+					results: [first],
+					tasks: [],
+					next_offset: null,
+				});
+			client.setQueryData(historyKey(other.identity_sha256, offset), otherPage);
+		}
+		client.setQueryData(["segment-translations", "saved"], [first, other]);
+		await applyTranslationRemoval(client, "video", {
+			identity_sha256: first.identity_sha256,
+			result_ids: [first.id],
+			task_ids: [first.task_id],
+			cancelled_task_ids: [],
+		});
+		preferences.forget(first.identity_sha256);
+		for (const offset of [0, 15]) {
+			for (const id of [undefined, first.identity_sha256])
+				assert.equal(client.getQueryData(historyKey(id, offset)), undefined);
+			assert.equal(
+				client.getQueryData(historyKey(other.identity_sha256, offset)),
+				otherPage,
+			);
+		}
+		assert.equal(preferences.matching(first.material_provenance), null);
+		assert.equal(preferences.matching(other.material_provenance), other.id);
+		assert.deepEqual(client.getQueryData(["segment-translations", "saved"]), [
+			{ ...first, reader_deleted: true },
+			other,
+		]);
+	} finally {
+		client.clear();
+	}
 });
 
 test("translation choices have one bounded recency order and normalize only outer whitespace", () => {

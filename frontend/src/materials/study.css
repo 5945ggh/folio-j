@@ -24,6 +24,7 @@
 	gap: 12px;
 	padding: 16px 20px;
 }
+.study-segment-panel[hidden],
 .study-segment-panel > footer[hidden] {
 	display: none;
 }

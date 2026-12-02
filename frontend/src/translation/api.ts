@@ -2,7 +2,7 @@ import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { requireData } from "../content";
 export type TranslationResult =
-	components["schemas"]["TranslationResultResponse"];
+	components["schemas"]["TranslationHistoryResponse"]["results"][number];
 export type TranslationTask = components["schemas"]["TranslationTaskResponse"];
 export type TranslationRemoval =
 	components["schemas"]["TranslationRemovalResponse"];

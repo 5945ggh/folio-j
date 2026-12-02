@@ -7,8 +7,8 @@ export type CueSpan = Pick<
 	components["schemas"]["CuePosition"],
 	"start" | "end"
 >;
-export type VideoOrigin = {
-	segmentId: string;
+export type VideoOrigin = VideoTextOrigin & { segmentId: string };
+export type VideoTextOrigin = {
 	materialId: string;
 	versionId: string;
 	start_ms: number;
@@ -41,14 +41,41 @@ export function projectVideoOrigin(
 	if (failure) throw new Error(failure);
 	if (
 		origin.kind !== "timed_text_v1" ||
-		origin.material_provenance?.material_id !== materialId ||
+		!origin.material_provenance ||
+		!origin.location
+	)
+		throw new Error("出处不属于当前视频，无法定位字幕。");
+	return {
+		segmentId,
+		...projectVideoTextOrigin(
+			materialId,
+			versionId,
+			origin.material_provenance,
+			origin.location,
+			player,
+		),
+	};
+}
+
+export function projectVideoTextOrigin(
+	materialId: string,
+	versionId: string,
+	reference: components["schemas"]["TimedTextProvenance"],
+	location: components["schemas"]["TimedTextLocation"],
+	player: Pick<
+		VideoPlayerResponse,
+		"material_id" | "version_id" | "primary_cues"
+	>,
+): VideoTextOrigin {
+	if (
+		reference.kind !== "timed_text_v1" ||
+		reference.contract_version !== "1" ||
+		reference.material_id !== materialId ||
 		player.material_id !== materialId
 	)
 		throw new Error("出处不属于当前视频，无法定位字幕。");
-	const reference = origin.material_provenance;
 	if (reference.version_id !== versionId || player.version_id !== versionId)
 		throw new Error("字幕版本已变更，无法定位。");
-	const location = origin.location;
 	const first = location?.cue_ranges[0];
 	const incomplete = "字幕出处不完整或与原文不符，无法精确定位。";
 	if (
@@ -105,7 +132,6 @@ export function projectVideoOrigin(
 	)
 		throw new Error(incomplete);
 	return {
-		segmentId,
 		materialId,
 		versionId,
 		firstCue: first.cue_id,

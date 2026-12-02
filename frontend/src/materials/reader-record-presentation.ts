@@ -362,7 +362,7 @@ export class ReaderRecordPresentation {
 	}
 	presentInline(
 		request: ReaderInlineRequest | null,
-		result: TranslationResult | undefined,
+		result: Extract<TranslationResult, { kind: "epub_ranges_v1" }> | undefined,
 		failed: boolean,
 		mutate: (update: () => void) => void,
 	): void {

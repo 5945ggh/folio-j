@@ -2118,7 +2118,11 @@ function Reader({
 		boundChapter?: Chapter,
 	) => {
 		const targetChapterId = boundChapter?.id ?? chapterId;
-		if (result.material_deleted || result.chapter_id !== targetChapterId) {
+		if (
+			result.kind !== "epub_ranges_v1" ||
+			result.material_deleted ||
+			result.chapter_id !== targetChapterId
+		) {
 			setSelectionError(new Error("原文版本或位置不可用"));
 			return;
 		}
@@ -2823,6 +2827,7 @@ function Reader({
 						autoStart
 						onOpenSegment={openStudySegment}
 						onAnki={(result) => {
+							if (result.kind !== "epub_ranges_v1") return;
 							const ref = result.material_provenance;
 							const selectionText = targetText(ref);
 
@@ -3099,7 +3104,7 @@ function Reader({
 							);
 						}}
 						onAnkiTranslation={(result) => {
-							if (!chapter.data) return;
+							if (result.kind !== "epub_ranges_v1" || !chapter.data) return;
 							const ref = result.material_provenance;
 							const selectionText = targetText(ref);
 

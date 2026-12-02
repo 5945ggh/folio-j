@@ -53,11 +53,13 @@ export function VideoSelectionToolbar({
 	selection,
 	boundsRoot,
 	onLookup,
+	onTranslate,
 	onSave,
 }: {
 	selection: VideoSelection;
 	boundsRoot: HTMLElement | null;
 	onLookup?: () => void;
+	onTranslate: () => void;
 	onSave: () => void;
 }) {
 	const toolbar = useRef<HTMLDivElement>(null);
@@ -87,6 +89,7 @@ export function VideoSelectionToolbar({
 			className="video-selection-toolbar"
 			lookupLabel="查选中文字"
 			onLookup={onLookup}
+			onTranslate={onTranslate}
 			onSave={onSave}
 		/>
 	);

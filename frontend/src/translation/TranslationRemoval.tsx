@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import type { MaterialProvenance } from "../materials/study-api";
+import type { ExactProvenance } from "../materials/study-api";
 import { ConfirmDialog, InlineError } from "../Shared";
 import type { TranslationRemoval as Removal } from "./api";
 import type { TranslationSession } from "./session";
@@ -9,7 +9,7 @@ import { targetText } from "./state";
 
 export type TranslationRemoved = (
 	removed: Removal,
-	reference: MaterialProvenance,
+	reference: ExactProvenance,
 ) => void;
 
 /** Keep confirmation state at the host when the action moves between loading and result views. */
@@ -36,6 +36,7 @@ export function useTranslationRemoval({
 	const state = useTranslationSession(session);
 	const removal = useMutation({
 		mutationFn: () => session.remove(),
+		onError: () => setConfirmation(true),
 		onSuccess: (removed) => {
 			setConfirmation(false);
 			onRemoved?.(removed, session.reference);
@@ -92,7 +93,9 @@ export function useTranslationRemoval({
 				{targetText(session.reference)}
 			</blockquote>
 			<p>
-				将删除此处全部译文记录和正文翻译划线，并停止进行中的翻译任务。
+				{session.reference.kind === "timed_text_v1"
+					? "将删除这处字幕的全部译文记录，并停止该处进行中的翻译任务。"
+					: "将删除此处全部译文记录和正文翻译划线，并停止进行中的翻译任务。"}
 				已保存的学习片段及关联译文记录会保留。
 			</p>
 			<InlineError error={removal.error} />
@@ -109,7 +112,11 @@ export function useTranslationRemoval({
 					type="button"
 					className="danger"
 					disabled={pending}
-					onClick={() => removal.mutate()}
+					onClick={() => {
+						if (session.reference.kind === "timed_text_v1")
+							setConfirmation(false);
+						removal.mutate();
+					}}
 				>
 					{pending ? "正在删除…" : "确认删除"}
 				</button>

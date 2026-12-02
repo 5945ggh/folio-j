@@ -53,6 +53,7 @@ export function StudySegmentPanel({
 	onCancel,
 	onSaved,
 	reopenToken,
+	suspended = false,
 	translations = [],
 	translationsReady = true,
 	preferredTranslations = [],
@@ -64,6 +65,7 @@ export function StudySegmentPanel({
 	onCancel: () => void;
 	onSaved: (segment: Segment, kind: "created" | "existing") => void;
 	reopenToken?: number;
+	suspended?: boolean;
 	translations?: readonly ChapterTranslation[];
 	translationsReady?: boolean;
 	preferredTranslations?: readonly TranslationResult[];
@@ -121,6 +123,9 @@ export function StudySegmentPanel({
 	});
 	const [budget, setBudget] = useState<ContextBudget | null>(null);
 	const [collapsed, setCollapsed] = useState(false);
+	useEffect(() => {
+		if (suspended) setCollapsed(true);
+	}, [suspended]);
 	useEffect(() => {
 		if (reopenToken !== undefined) setCollapsed(false);
 	}, [reopenToken]);
@@ -394,6 +399,7 @@ export function StudySegmentPanel({
 	] as const;
 	return (
 		<aside
+			hidden={suspended}
 			className={`study-segment-panel${collapsed ? " collapsed" : ""}`}
 			role="dialog"
 			aria-modal="false"

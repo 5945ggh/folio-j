@@ -1,5 +1,6 @@
 import { Profiler } from "react";
 import type { components } from "../src/api/schema";
+import { returnState } from "../src/navigation";
 import { VIDEO_LOCAL_PREFERENCES_KEY } from "../src/video/preferences";
 import type { BrowserHarness } from "./harness";
 import { nativePickerStub } from "./native-picker-stub";
@@ -159,6 +160,11 @@ export async function videoPlayerRegression(
 	const respond = async (request: Request) => {
 		const url = new URL(request.url);
 		const { pathname } = url;
+		if (
+			request.method === "GET" &&
+			/^\/api\/materials\/[^/]+\/translations$/.test(pathname)
+		)
+			return Response.json({ results: [], tasks: [], next_offset: null });
 		if (request.method === "POST" && pathname === "/api/local-fs/pick") {
 			return picker.request(request);
 		}
@@ -537,6 +543,36 @@ export async function videoPlayerRegression(
 		}
 		const { videoOriginRegression } = await import("./video-origin");
 		return videoOriginRegression(h, scene ?? "", respond, primaryCues);
+	}
+	if (params.get("suite") === "video-translation") {
+		if (scene === "document" || scene === "settings") planMode = "unbound";
+		syncOffsetMs = 200;
+		if (currentBinding) currentBinding.sync_offset_ms = syncOffsetMs;
+		const first = primaryCues[0];
+		if (!first) throw new Error("Missing fixture cue");
+		primaryCues[1] = { ...first, cue_id: "cue-2" };
+		savedPositionMs = 500;
+		const { videoTranslationRegression } = await import("./video-translation");
+		return videoTranslationRegression(
+			h,
+			scene ?? "",
+			primaryCues,
+			respond,
+			() =>
+				h.mount(
+					<App />,
+					"/",
+					{
+						pathname: "/materials/video-1",
+						search: "?shelf=one",
+						state: returnState({
+							to: "/materials?type=video&q=summer",
+							label: "视频目录",
+						}),
+					},
+					appRoutes,
+				),
+		);
 	}
 	if (params.get("suite") === "video-study") {
 		if (scene === "document") {

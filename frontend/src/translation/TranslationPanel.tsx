@@ -18,10 +18,7 @@ import {
 } from "../materials/reader-card-drag";
 import { useReaderSessionRefresh } from "../materials/reader-session-query";
 import type { ScreenAnchor } from "../materials/reader-study";
-import type {
-	EpubStudyTarget,
-	MaterialProvenance,
-} from "../materials/study-api";
+import type { ExactProvenance } from "../materials/study-api";
 import { studySidebarPosition } from "../materials/study-overlays";
 import { useReaderCardDrag } from "../materials/use-reader-card-drag";
 import { useViewActivity } from "../navigation/view-activity";
@@ -30,8 +27,8 @@ import { SettingsLink } from "../settings/SettingsNavigation";
 import { SpeechControls } from "../speech";
 import { getSpeechController } from "../speech/browser";
 import {
-	getEpubTranslationHistory,
-	getEpubTranslationResult,
+	getTranslationHistory,
+	getTranslationResult,
 	getTranslationSettings,
 	getTranslationTask,
 	type TranslationResult,
@@ -39,12 +36,17 @@ import {
 } from "./api";
 import { translationCardPosition } from "./placement";
 import { SavedTranslationDestinations } from "./SavedTranslationDestinations";
-import type { TranslationSession, TranslationSessions } from "./session";
+import type {
+	TranslationSession,
+	TranslationSessions,
+	TranslationTarget,
+} from "./session";
 import { useTranslationSession, useTranslationSessions } from "./session-react";
 import {
 	activeTranslation,
 	targetIdentity,
 	targetText,
+	translationLimitError,
 	translationTargetKey,
 	translationVersionShortcut,
 } from "./state";
@@ -116,7 +118,7 @@ function TranslationOriginal({
 	onLocate,
 }: {
 	text: string;
-	reference: MaterialProvenance;
+	reference: ExactProvenance;
 	showSpeech?: boolean;
 	onLocate?: () => void;
 }) {
@@ -271,7 +273,7 @@ export function TranslationPanel({
 }: {
 	materialId: string;
 	sourceId: string;
-	target: EpubStudyTarget;
+	target: TranslationTarget;
 	autoStart?: boolean;
 	visible?: boolean;
 	anchor?: ScreenAnchor | null;
@@ -335,7 +337,7 @@ export function TranslationPanel({
 		if (!node || !visible || embedded) return;
 		const playback = speechState.target
 			? node
-					.closest(".reader-r1")
+					.closest(".reader-r1, .video-player-root")
 					?.querySelector<HTMLElement>(".device-speech-bar")
 			: null;
 		const measure = () => {
@@ -454,12 +456,7 @@ export function TranslationPanel({
 		queryKey: ["translations", materialId, identity.data, offset],
 		queryFn: ({ signal }) => {
 			if (!identity.data) throw new Error("无法识别要翻译的内容");
-			return getEpubTranslationHistory(
-				materialId,
-				offset,
-				identity.data,
-				signal,
-			);
+			return getTranslationHistory(materialId, offset, identity.data, signal);
 		},
 		enabled: active && !!identity.data,
 		retry: false,
@@ -559,10 +556,14 @@ export function TranslationPanel({
 			});
 	}, [active, client, materialId, publishedResult]);
 	const resolvedId =
-		resultId ?? (taskId ? task.data?.result_id : history.data?.results[0]?.id);
+		resultId ??
+		(taskId ? task.data?.result_id : undefined) ??
+		(!taskId || selectedTaskId === undefined
+			? history.data?.results[0]?.id
+			: undefined);
 	const result = useQuery({
 		queryKey: ["translation-result", resolvedId],
-		queryFn: ({ signal }) => getEpubTranslationResult(resolvedId ?? "", signal),
+		queryFn: ({ signal }) => getTranslationResult(resolvedId ?? "", signal),
 		enabled: active && !!resolvedId,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
@@ -576,6 +577,7 @@ export function TranslationPanel({
 	const readableResult =
 		resultRefreshed &&
 		result.isSuccess &&
+		result.data.identity_sha256 === identity.data &&
 		!result.data.reader_deleted &&
 		!state.removal?.resultIds.includes(result.data.id) &&
 		result.data.id === resolvedId
@@ -768,10 +770,19 @@ export function TranslationPanel({
 	const closeLabel = activeTranslation(currentTask)
 		? "关闭翻译（后台继续）"
 		: "关闭翻译";
+	const limitError = settings.data
+		? translationLimitError(
+				targetText(target.reference),
+				before,
+				after,
+				settings.data,
+			)
+		: null;
 	const actionDisabled =
 		pending ||
 		(!uncertain &&
-			(!historyReady ||
+			(!!limitError ||
+				!historyReady ||
 				!initialized ||
 				!settings.data?.model_id ||
 				busy ||
@@ -921,7 +932,11 @@ export function TranslationPanel({
 				) {
 					event.stopPropagation();
 					event.preventDefault();
-					onClose();
+					if (event.repeat) return;
+					if (more.current?.open) {
+						more.current.open = false;
+						more.current.querySelector("summary")?.focus();
+					} else onClose();
 				}
 			}}
 		>
@@ -952,6 +967,7 @@ export function TranslationPanel({
 				<div className="translation-embedded-toolbar">{toolbar}</div>
 			)}
 			<div ref={content} className="translation-content">
+				{limitError && <p role="status">{limitError}</p>}
 				<InlineError error={history.error ?? identity.error} />
 				<InlineError error={localError ?? settings.error ?? state.error} />
 				{uncertain && (
@@ -1006,6 +1022,11 @@ export function TranslationPanel({
 							<p>
 								请先在
 								<SettingsLink
+									materialType={
+										target.reference.kind === "timed_text_v1"
+											? "video"
+											: undefined
+									}
 									to="/settings?section=translation"
 									onClick={() => session.leaveForSettings()}
 								>
@@ -1040,6 +1061,9 @@ export function TranslationPanel({
 						<InlineError error={settings.error} />
 					)}
 					<SettingsLink
+						materialType={
+							target.reference.kind === "timed_text_v1" ? "video" : undefined
+						}
 						to="/settings?section=translation"
 						onClick={() => session.leaveForSettings()}
 					>
@@ -1122,6 +1146,11 @@ export function TranslationPanel({
 						<p>
 							请先在
 							<SettingsLink
+								materialType={
+									target.reference.kind === "timed_text_v1"
+										? "video"
+										: undefined
+								}
 								to="/settings?section=translation"
 								onClick={() => session.leaveForSettings()}
 							>

@@ -1,5 +1,6 @@
 import type { components } from "../api/schema";
 import type { Chapter } from "./api";
+import { canonicalRanges } from "./provenance-ranges.ts";
 import type { VideoStudyTarget } from "./study-api";
 
 type MaterialProvenance = components["schemas"]["MaterialProvenance"];
@@ -346,7 +347,10 @@ function contextAroundTarget(
 }
 
 export function prefillVideoContext(
-	{ primaryCues, reference }: VideoStudyTarget,
+	{
+		primaryCues,
+		reference,
+	}: Pick<VideoStudyTarget, "primaryCues" | "reference">,
 	budget: ContextBudget,
 ) {
 	validateBudget(budget);
@@ -357,13 +361,14 @@ export function prefillVideoContext(
 			beforeTruncated: false,
 			afterTruncated: false,
 		};
-	const first = reference.ranges[0];
-	const last = reference.ranges.at(-1);
-	const start = primaryCues.findIndex((cue) => cue.cue_id === first?.cue_id);
-	const end = start + reference.ranges.length - 1;
+	const ranges = canonicalRanges(reference.ranges);
+	const first = ranges[0];
+	const last = ranges.at(-1);
+	const start = primaryCues.findIndex((cue) => cue.cue_id === first?.id);
+	const end = start + ranges.length - 1;
 	const firstCue = primaryCues[start];
 	const lastCue = primaryCues[end];
-	if (!first || !last || !firstCue || lastCue?.cue_id !== last.cue_id)
+	if (!first || !last || !firstCue || lastCue?.cue_id !== last.id)
 		throw new ContextPrefillError("invalid_reference", "选区与主字幕不匹配");
 	let offset = 0;
 	let targetStart = 0;

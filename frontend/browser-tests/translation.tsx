@@ -91,7 +91,23 @@ export async function translationRegression(h: BrowserHarness) {
 	};
 	let generationCalls = 0;
 	let releaseOld: ((response: Response) => void) | undefined;
-	let selectedB = false;
+	const secondTarget: EpubStudyTarget = {
+		chapter: {
+			...target.chapter,
+			parts: target.chapter.parts.map((part) => ({ ...part, spine_index: 1 })),
+		},
+		reference: {
+			...reference,
+			ranges: reference.ranges.map((range) => ({ ...range, spine_index: 1 })),
+		},
+	};
+	const secondResult = {
+		...result,
+		id: "b",
+		material_provenance: secondTarget.reference,
+		identity_sha256: await targetIdentity(secondTarget.reference),
+		translation: "B 的现有译文。",
+	};
 	mock(async (request) => {
 		const url = new URL(request.url);
 		if (url.pathname === "/api/settings/translation")
@@ -119,8 +135,9 @@ export async function translationRegression(h: BrowserHarness) {
 		if (url.pathname === "/api/materials/book/translations")
 			return Response.json({
 				results: [
-					selectedB
-						? { ...result, id: "b", translation: "B 的现有译文。" }
+					url.searchParams.get("identity_sha256") ===
+					secondResult.identity_sha256
+						? secondResult
 						: result,
 				],
 				tasks: [],
@@ -131,11 +148,7 @@ export async function translationRegression(h: BrowserHarness) {
 				releaseOld = resolve;
 			});
 		if (url.pathname === "/api/translation-results/b")
-			return Response.json({
-				...result,
-				id: "b",
-				translation: "B 的现有译文。",
-			});
+			return Response.json(secondResult);
 		throw new Error(
 			`Unexpected translation request ${request.method} ${url.pathname}`,
 		);
@@ -147,13 +160,7 @@ export async function translationRegression(h: BrowserHarness) {
 		);
 		return (
 			<>
-				<button
-					type="button"
-					onClick={() => {
-						selectedB = true;
-						setKey("b");
-					}}
-				>
+				<button type="button" onClick={() => setKey("b")}>
 					选择 B
 				</button>
 				<button type="button" onClick={() => setDirection("vertical-rl")}>
@@ -164,20 +171,7 @@ export async function translationRegression(h: BrowserHarness) {
 					key={key}
 					sourceId="source"
 					materialId="book"
-					target={
-						key === "a"
-							? target
-							: {
-									...target,
-									reference: {
-										...reference,
-										ranges: reference.ranges.map((r) => ({
-											...r,
-											spine_index: 1,
-										})),
-									},
-								}
-					}
+					target={key === "a" ? target : secondTarget}
 					onClose={() => {}}
 					onBackToOrigin={() => {}}
 				/>
@@ -372,20 +366,6 @@ export async function translationRegression(h: BrowserHarness) {
 	// One QueryClient survives target remounts, matching Reader's keyed card.
 	for (const outcome of ["accepted", "lost"] as const) {
 		const requests: components["schemas"]["TranslationCreate"][] = [];
-		const secondTarget: EpubStudyTarget = {
-			...target,
-			chapter: {
-				...target.chapter,
-				parts: target.chapter.parts.map((part) => ({
-					...part,
-					spine_index: 1,
-				})),
-			},
-			reference: {
-				...reference,
-				ranges: reference.ranges.map((range) => ({ ...range, spine_index: 1 })),
-			},
-		};
 		const identityA = await targetIdentity(reference);
 		let aReads = 0;
 		let releaseRefresh: ((response: Response) => void) | undefined;

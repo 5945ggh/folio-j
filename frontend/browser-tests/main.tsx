@@ -2,7 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { createMemoryRouter, type RouteObject } from "react-router";
+import {
+	createMemoryRouter,
+	type Location,
+	type RouteObject,
+} from "react-router";
 import { RouterProvider } from "react-router/dom";
 import type { components } from "../src/api/schema";
 import type { EpubStudyTarget } from "../src/materials/study-api";
@@ -137,7 +141,7 @@ function inputValue(
 async function mount(
 	content: ReactNode,
 	path = "*",
-	initialEntry = "/",
+	initialEntry: string | Partial<Location> = "/",
 	children?: RouteObject[],
 ) {
 	const client = new QueryClient({
@@ -464,6 +468,7 @@ try {
 		["video-native-picker", () => videoNativePicker(harness)],
 		["video-player", () => videoPlayerRegression(harness)],
 		["video-origin", () => videoPlayerRegression(harness)],
+		["video-translation", () => videoPlayerRegression(harness)],
 		["video-study", () => videoPlayerRegression(harness)],
 		["startup-page", () => startupPageRegression(harness)],
 		["app-theme", () => appTheme(harness, preview)],

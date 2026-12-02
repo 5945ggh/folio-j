@@ -4,11 +4,11 @@ import {
 	chapterTranslationsKey,
 	translationActivityKey,
 } from "../materials/chapter-translations-query";
-import type { MaterialProvenance } from "../materials/study-api";
+import type { ExactProvenance } from "../materials/study-api";
 import { useViewActivity } from "../navigation/view-activity";
 import {
 	createTranslation,
-	getEpubTranslationHistory,
+	getTranslationHistory,
 	getTranslationSettings,
 	removeTranslation,
 	stopTranslation,
@@ -37,9 +37,9 @@ import {
 export function translationQueryAdapter(
 	client: QueryClient,
 ): TranslationQueryAdapter {
-	const identityKey = (reference: MaterialProvenance) =>
+	const identityKey = (reference: ExactProvenance) =>
 		["translation-identity", reference] as const;
-	const historyKey = (reference: MaterialProvenance) => {
+	const historyKey = (reference: ExactProvenance) => {
 		const identity = client.getQueryData<string>(identityKey(reference));
 		return identity
 			? (["translations", reference.material_id, identity, 0] as const)
@@ -62,7 +62,7 @@ export function translationQueryAdapter(
 			return client.fetchQuery({
 				queryKey: ["translations", reference.material_id, identity, 0],
 				queryFn: ({ signal }) =>
-					getEpubTranslationHistory(reference.material_id, 0, identity, signal),
+					getTranslationHistory(reference.material_id, 0, identity, signal),
 				staleTime: 0,
 				retry: false,
 			});
@@ -95,9 +95,8 @@ export function translationQueryAdapter(
 				...(activity?.tasks ?? []),
 			].filter(
 				(task) =>
-					task.material_provenance.kind !== "timed_text_v1" &&
 					translationTargetKey(task.material_provenance) ===
-						translationTargetKey(reference),
+					translationTargetKey(reference),
 			);
 			// A task never becomes active again after a terminal server fact. Polling
 			// another cache can leave an older queued copy behind after a card closes.
@@ -171,11 +170,11 @@ export function useTranslationSessions(
 ): TranslationSessions {
 	const { active } = useViewActivity();
 	const client = useQueryClient();
-	const local = useMemo(
-		() => createTranslationSessions(translationQueryAdapter(client)),
-		[client],
+	const sessions = useMemo(
+		() =>
+			existing ?? createTranslationSessions(translationQueryAdapter(client)),
+		[client, existing],
 	);
-	const sessions = existing ?? local;
 	useLayoutEffect(
 		() => (existing || !active ? undefined : sessions.bindOwner()),
 		[active, existing, sessions],

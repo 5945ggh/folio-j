@@ -1,18 +1,18 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { NavigationHighlightLifetime } from "../materials/navigation-highlight";
-import { cueTextParts, type VideoOrigin } from "./segment-origin";
+import { cueTextParts, type VideoTextOrigin } from "./segment-origin";
 
 const highlightName = "folio-video-origin";
 
 export function useVideoOriginHighlight(
 	root: RefObject<HTMLElement | null>,
-	origin: VideoOrigin | null,
+	origin: VideoTextOrigin | null,
 	active: boolean,
 	subtitleOnly: boolean,
 	hasPlayer: boolean,
 ) {
-	const [dismissed, setDismissed] = useState<VideoOrigin | null>(null);
-	const presented = useRef<VideoOrigin | null>(null);
+	const [dismissed, setDismissed] = useState<VideoTextOrigin | null>(null);
+	const presented = useRef<VideoTextOrigin | null>(null);
 	const lifetime = useRef<NavigationHighlightLifetime | null>(null);
 	const following = useRef(false);
 	const visible = active && hasPlayer && origin !== dismissed ? origin : null;

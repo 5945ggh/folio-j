@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { EpubStudyTarget } from "../materials/study-api.ts";
+import { timedTextReference } from "../video/study-selection.ts";
 import type {
 	TranslationInput,
 	TranslationResult,
@@ -191,9 +192,8 @@ function fixture() {
 			const taskIds = accepted
 				.filter(
 					(value) =>
-						value.material_provenance.kind !== "timed_text_v1" &&
 						translationTargetKey(value.material_provenance) ===
-							translationTargetKey(reference),
+						translationTargetKey(reference),
 				)
 				.map((value) => value.id);
 			for (let index = accepted.length - 1; index >= 0; index--)
@@ -223,6 +223,58 @@ function fixture() {
 		reads: () => ({ history: historyReads, settings: settingsReads }),
 	};
 }
+
+test("video selection and refill use the independent translation budget; failed history never becomes a new POST", async () => {
+	const f = fixture();
+	const primaryCues = ["遠。", "前。", "中。", "近。", "語", "𠮷", "後。"].map(
+		(text, index) => ({
+			text,
+			cue_id: String(index),
+			text_sha256: "hash",
+			start_ms: index,
+			end_ms: index + 1,
+		}),
+	);
+	const reference = timedTextReference(
+		"video",
+		"v",
+		primaryCues,
+		{ index: 4, offset: 0 },
+		{ index: 5, offset: 1 },
+	);
+	const session = f.sessions.forTarget("source", { reference, primaryCues });
+	const history = f.adapter.history;
+	f.adapter.history = async () => {
+		throw new Error("历史未核实");
+	};
+	await session.open({ kind: "selection", newSelection: true });
+	f.adapter.history = history;
+	await session.open({ kind: "selection" });
+	assert.equal(f.requests.length, 0);
+	assert.equal(session.getSnapshot().draft.before, "前。\n中。\n近。");
+	assert.equal(session.getSnapshot().draft.after, "");
+	session.edit({
+		kind: "budget",
+		value: {
+			before_sentences: 1,
+			before_characters: 2,
+			after_sentences: 1,
+			after_characters: 3,
+		},
+	});
+	session.edit({ kind: "refill" });
+	assert.equal(session.getSnapshot().draft.before, "近。");
+	assert.equal(session.getSnapshot().draft.after, "後。");
+	f.adapter.settings = async () => ({ ...settings, max_target_characters: 2 });
+	assert.equal(
+		(await session.execute({ kind: "translate" })).kind,
+		"not-executed",
+	);
+	f.adapter.settings = async () => settings;
+	await session.execute({ kind: "translate" });
+	assert.equal(f.requests[0]?.text, "語\n𠮷");
+	assert.equal(f.requests[0]?.context_after, "後。");
+});
 
 test("same target has one stable immutable snapshot shared by subscribers", async () => {
 	const f = fixture();
@@ -360,7 +412,8 @@ test("same-target commands reserve synchronously while another target proceeds",
 	const post = deferred<TranslationTask>();
 	f.adapter.submit = async (_id, body) => {
 		f.requests.push(body);
-		return body.material_provenance.ranges[0]?.spine_index === 0
+		return body.material_provenance.kind === "epub_ranges_v1" &&
+			body.material_provenance.ranges[0]?.spine_index === 0
 			? post.promise
 			: task(body.material_provenance, "other");
 	};

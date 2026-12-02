@@ -1,7 +1,8 @@
+import { canonicalRanges } from "./provenance-ranges.ts";
 import type { ExactProvenance, MaterialSegmentInput } from "./study-api";
 
 export function studyTargetText(reference: ExactProvenance): string {
-	return reference.ranges
+	return canonicalRanges(reference.ranges)
 		.map((range) => range.exact)
 		.join(reference.kind === "timed_text_v1" ? "\n" : "")
 		.normalize("NFC");

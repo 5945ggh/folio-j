@@ -10,7 +10,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Link, type Location } from "react-router";
+import { Link, type Location, useNavigate } from "react-router";
 import { bookDetailsKey, catalogKeys } from "../catalog/api";
 import { RequestError } from "../content";
 import { Dictionary, type DictionaryControl } from "../dictionary/Dictionary";
@@ -18,6 +18,7 @@ import type { DictionaryPassage } from "../dictionary/dictionary-passage";
 import { useDictionaryPreferences } from "../dictionary/use-dictionary-preferences";
 import { useNativePicker } from "../local-fs/native-picker";
 import { type Material, recordOpened, usageKey } from "../materials/api";
+import { useMaterialTranslationActivity } from "../materials/chapter-translations-query";
 import { registerPositionWriter } from "../materials/persistence";
 import { StudySegmentPanel } from "../materials/StudySegmentPanel";
 import type { VideoStudyTarget } from "../materials/study-api";
@@ -31,6 +32,12 @@ import { ReadingNavigationIcon } from "../navigation/ReadingNavigationIcon";
 import { useViewActivity } from "../navigation/view-activity";
 import { InlineError } from "../Shared";
 import { SettingsLink } from "../settings/SettingsNavigation";
+import { SpeechPlaybackBar, useStopSpeechOnLeave } from "../speech";
+import type { TranslationResult } from "../translation/api";
+import { TranslationPreferences } from "../translation/preference";
+import { useTranslationSessions } from "../translation/session-react";
+import { translationTargetKey } from "../translation/state";
+import { TranslationPanel } from "../translation/TranslationPanel";
 import {
 	getVideoPlayer,
 	getVideoPlayerForResync,
@@ -58,7 +65,12 @@ import {
 } from "./preferences";
 import { SubtitleOnlyWorkspace } from "./SubtitleOnlyWorkspace";
 import { SubtitleSidebar } from "./SubtitleSidebar";
-import type { VideoOrigin, VideoOriginSeek } from "./segment-origin";
+import {
+	projectVideoTextOrigin,
+	type VideoOrigin,
+	type VideoOriginSeek,
+	type VideoTextOrigin,
+} from "./segment-origin";
 import { playbackShortcut } from "./shortcuts";
 import { secondaryTranslation } from "./study-selection";
 import {
@@ -122,6 +134,14 @@ export function VideoPlayerSession({
 	checkingOrigin?: boolean;
 }) {
 	const host = useViewActivity();
+	const navigate = useNavigate();
+	const sessions = useTranslationSessions();
+	const [preferences] = useState(() => new TranslationPreferences());
+	const rememberTranslation = useCallback(
+		(result: TranslationResult) => preferences.remember(result),
+		[preferences],
+	);
+	useStopSpeechOnLeave(id, host.active);
 	const client = useQueryClient();
 	const activeRef = useRef(host.active);
 	const mountedRef = useRef(false);
@@ -265,6 +285,14 @@ export function VideoPlayerSession({
 				Pick<VideoPlayerResponse, "source_id" | "source_title">)
 		| null
 	>(null);
+	const [translation, setTranslation] = useState<{
+		reference: VideoStudyTarget["reference"];
+		anchor: DOMRect;
+	} | null>(null);
+	const [located, setLocated] = useState<VideoTextOrigin | null>(null);
+	const [locateError, setLocateError] = useState<Error | null>(null);
+	const visibleOrigin = located ?? origin;
+	useMaterialTranslationActivity(id, host.active && !!player, host.activation);
 	const [studyHost] = useState(() => document.createElement("div"));
 	const [reopenToken, setReopenToken] = useState(0);
 	const [saved, setSaved] = useState<{ id: string; created: boolean } | null>(
@@ -502,6 +530,7 @@ export function VideoPlayerSession({
 	useLayoutEffect(() => {
 		if (!originSeek.enter(origin) || !origin) return;
 		checkingOriginRef.current = false;
+		setLocated(null);
 		cancelResume();
 		mediaRestoredForStream.current = null;
 		videoRef.current?.pause();
@@ -633,7 +662,7 @@ export function VideoPlayerSession({
 	const canPlayMedia = Boolean(streamUrl) && !mediaError;
 	const originVisible = useVideoOriginHighlight(
 		rootRef,
-		origin,
+		visibleOrigin,
 		host.active,
 		isUnbound,
 		Boolean(player),
@@ -999,12 +1028,12 @@ export function VideoPlayerSession({
 		subtitleTimeMs,
 	);
 	const displayTime = frozenTime ?? subtitleTimeMs;
-	const sidebarGesture = useRef<VideoOrigin | null>(null);
+	const sidebarGesture = useRef<VideoTextOrigin | null>(null);
 	const sidebarVisible =
 		displayPrefs.show_sidebar ||
 		originVisible ||
-		(origin !== null &&
-			sidebarGesture.current === origin &&
+		(visibleOrigin !== null &&
+			sidebarGesture.current === visibleOrigin &&
 			frozenTime !== null);
 	const displayIndex =
 		frozenTime === null
@@ -1208,6 +1237,19 @@ export function VideoPlayerSession({
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.isComposing) return;
 			if (studyHost.querySelector("dialog[open]")) return;
+			if (translation && event.key === "Escape") {
+				event.preventDefault();
+				if (!event.repeat) {
+					const menu = studyHost.querySelector<HTMLDetailsElement>(
+						".translation-more[open]",
+					);
+					if (menu) {
+						menu.open = false;
+						menu.querySelector("summary")?.focus();
+					} else setTranslation(null);
+				}
+				return;
+			}
 			if (studyTarget && event.key === "Escape") {
 				const collapse = studyHost.querySelector<HTMLButtonElement>(
 					".study-collapse[aria-expanded=true]",
@@ -1246,6 +1288,7 @@ export function VideoPlayerSession({
 
 			if (
 				!canPlayMedia ||
+				translation ||
 				(event.target instanceof Node && studyHost.contains(event.target)) ||
 				isEditableElement(event.target) ||
 				isPlaybackShortcutBlocked()
@@ -1317,6 +1360,7 @@ export function VideoPlayerSession({
 		isPlaybackShortcutBlocked,
 		studyHost,
 		studyTarget,
+		translation,
 		fullscreen,
 		toggleFullscreen,
 		togglePlay,
@@ -1352,10 +1396,10 @@ export function VideoPlayerSession({
 	const videoTitle = player?.title ?? initialMaterial?.title ?? "视频学习";
 	const portalTarget = fullscreen ? fullscreenPortal : normalPortal;
 	useLayoutEffect(() => {
-		const target = fullscreenPortal ?? normalPortal;
+		const target = portalTarget;
 		if (target) target.append(studyHost);
 		return () => studyHost.remove();
-	}, [fullscreenPortal, normalPortal, studyHost]);
+	}, [portalTarget, studyHost]);
 
 	const dictionary = (
 		<Dictionary
@@ -1400,6 +1444,37 @@ export function VideoPlayerSession({
 		`/materials/${id}/details`,
 	);
 
+	const locateTranslation = (result: TranslationResult) => {
+		if (!player || result.kind !== "timed_text_v1") return;
+		try {
+			const projected = projectVideoTextOrigin(
+				id,
+				player.version_id,
+				result.material_provenance,
+				result.location,
+				player,
+			);
+			pausePlayback();
+			originSeek.takeOver();
+			setLoopCueId(null);
+			setFollowPlayback(false);
+			setInteractionCueId(projected.firstCue);
+			if (canPlayMedia)
+				seekToMs(
+					cueSeekMediaTimeMs(
+						projected,
+						syncOffsetRef.current,
+						effectiveDurationMs,
+					),
+				);
+			if (fullscreen) toggleFullscreen();
+			setLocated(projected);
+			setLocateError(null);
+			setTranslation(null);
+		} catch (error) {
+			setLocateError(error instanceof Error ? error : new Error(String(error)));
+		}
+	};
 	const selectionToolbar = selection ? (
 		<VideoSelectionToolbar
 			selection={selection}
@@ -1426,8 +1501,27 @@ export function VideoPlayerSession({
 							});
 						}
 			}
+			onTranslate={() => {
+				if (!player) return;
+				pausePlayback();
+				dictionaryRef.current?.close();
+				setOpenMenu(null);
+				clearSelection();
+				setLocateError(null);
+				setTranslation({
+					reference: selection.reference,
+					anchor: selection.anchor,
+				});
+				void sessions
+					.forTarget(player.source_id, {
+						reference: selection.reference,
+						primaryCues,
+					})
+					.open({ kind: "selection", newSelection: true });
+			}}
 			onSave={() => {
 				if (!player) return;
+				setTranslation(null);
 				pausePlayback();
 				dictionaryRef.current?.close();
 				clearSelection();
@@ -1468,7 +1562,7 @@ export function VideoPlayerSession({
 				sidebarGesture.current =
 					event.target instanceof Element &&
 					event.target.closest(".video-sidebar-list [data-video-cue-text]")
-						? origin
+						? visibleOrigin
 						: null;
 			}}
 			style={rootStyle}
@@ -1478,6 +1572,11 @@ export function VideoPlayerSession({
 			{dictionary}
 			{createPortal(
 				<>
+					{locateError && (
+						<p role="alert" className="video-study-feedback">
+							{locateError.message}
+						</p>
+					)}
 					{selectionError && (
 						<p role="alert" className="video-study-feedback">
 							{selectionError}
@@ -1508,8 +1607,46 @@ export function VideoPlayerSession({
 							</button>
 						</p>
 					)}
+					{translation && player && (
+						<TranslationPanel
+							key={translationTargetKey(translation.reference)}
+							materialId={id}
+							sourceId={player.source_id}
+							target={{ reference: translation.reference, primaryCues }}
+							anchor={translation.anchor}
+							translationSessions={sessions}
+							onResultSelected={rememberTranslation}
+							onClose={() => setTranslation(null)}
+							onRemoved={(removed, reference) => {
+								preferences.forget(removed.identity_sha256);
+								setTranslation((current) =>
+									current &&
+									translationTargetKey(current.reference) ===
+										translationTargetKey(reference)
+										? null
+										: current,
+								);
+							}}
+							onBackToOrigin={locateTranslation}
+							onOpenSegment={(segmentId) => {
+								const path = `/segments/${segmentId}`;
+								void navigate(path, {
+									state: returnState(
+										{
+											to: location.pathname + location.search + location.hash,
+											label: videoTitle,
+										},
+										returnTo,
+										path,
+									),
+								});
+							}}
+						/>
+					)}
+					<SpeechPlaybackBar />
 					{studyTarget && (
 						<StudySegmentPanel
+							suspended={!!translation}
 							target={studyTarget}
 							sourceId={studyTarget.source_id}
 							sourceTitle={studyTarget.source_title}
@@ -1913,7 +2050,7 @@ export function VideoPlayerSession({
 						idle={idle}
 						onPointerActivity={bumpActivity}
 						selectionToolbar={selectionToolbar}
-						studyOpen={studyTarget !== null}
+						studyOpen={studyTarget !== null || translation !== null}
 					/>
 
 					{sidebarVisible && (

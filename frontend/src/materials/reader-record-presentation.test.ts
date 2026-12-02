@@ -71,7 +71,9 @@ function hit(
 	};
 }
 
-function result(item: ChapterTranslation): TranslationResult {
+function result(
+	item: ChapterTranslation,
+): Extract<TranslationResult, { kind: "epub_ranges_v1" }> {
 	return {
 		id: item.result_id,
 		identity_sha256: item.identity_sha256,

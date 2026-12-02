@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { RouteObject } from "react-router";
+import type { Location, RouteObject } from "react-router";
 
 export type BrowserHarness = {
 	container: HTMLElement;
@@ -12,7 +12,7 @@ export type BrowserHarness = {
 	mount: (
 		content: ReactNode,
 		path?: string,
-		initialEntry?: string,
+		initialEntry?: string | Partial<Location>,
 		children?: RouteObject[],
 	) => Promise<() => void>;
 	mock: (handler: (request: Request) => Promise<Response>) => void;
