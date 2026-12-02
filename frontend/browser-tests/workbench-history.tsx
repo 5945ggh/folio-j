@@ -11,26 +11,34 @@ export async function workbenchHistory(h: BrowserHarness) {
 	const check: BrowserHarness["check"] = h.check;
 	const thread = makeThread();
 	const timestamp = thread.created_at;
-	const messages: Message[] = Array.from({ length: 42 }, (_, index) => ({
-		id: `history-${index}`,
-		thread_id: thread.id,
-		job_id: `job-${index}`,
-		ordinal: index + 1,
-		role: "assistant",
-		status: index === 41 ? "failed" : "complete",
-		content: `## 历史回复 ${index}\n\n日语的**离线讲解**。`,
-		created_at: timestamp,
-		updated_at: timestamp,
-		job_summary: {
-			artifacts:
-				index === 2
-					? [{ analysis_id: "saved", revision_id: "old-revision" }]
-					: [],
-			error: index === 41 ? "历史失败原因" : null,
-			retry: index === 41 ? { question: "历史原问题\n\n旧补充" } : null,
-		},
-	}));
-	let historyGets = 0;
+	const firstPageSize = 50;
+	const historySize = 57;
+	const olderCount = historySize - firstPageSize;
+	const failedIndex = historySize - 1;
+	const messages: Message[] = Array.from(
+		{ length: historySize },
+		(_, index) => ({
+			id: `history-${index}`,
+			thread_id: thread.id,
+			job_id: `job-${index}`,
+			ordinal: 100 + 2 * index,
+			role: "assistant",
+			status: index === failedIndex ? "failed" : "complete",
+			content: `## 历史回复 ${index}\n\n日语的**离线讲解**。`,
+			created_at: timestamp,
+			updated_at: timestamp,
+			job_summary: {
+				artifacts:
+					index === olderCount
+						? [{ analysis_id: "saved", revision_id: "old-revision" }]
+						: [],
+				error: index === failedIndex ? "历史失败原因" : null,
+				retry:
+					index === failedIndex ? { question: "历史原问题\n\n旧补充" } : null,
+			},
+		}),
+	);
+	const historyRequests: URLSearchParams[] = [];
 	let jobGets = 0;
 	let opened = "";
 	mock(async (request) => {
@@ -40,20 +48,31 @@ export async function workbenchHistory(h: BrowserHarness) {
 		if (url.pathname === "/api/segments/segment/threads")
 			return Response.json({ items: [thread], next_cursor: null });
 		if (url.pathname === "/api/threads/thread") return Response.json(thread);
-		if (url.pathname === "/api/threads/thread/messages") {
-			historyGets++;
-			const before = Number(
-				url.searchParams.get("before_ordinal") ?? String(messages.length + 1),
+		if (
+			request.method === "GET" &&
+			url.pathname === "/api/threads/thread/messages"
+		) {
+			const query = url.searchParams;
+			historyRequests.push(query);
+			const limit = Number(query.get("limit") ?? 50);
+			const before = Number(query.get("before_ordinal") ?? Infinity);
+			const after = Number(query.get("after_ordinal") ?? 0);
+			const backwards = query.get("direction") === "backward";
+			const eligible = messages.filter(({ ordinal }) =>
+				backwards ? ordinal < before : ordinal > after,
 			);
-			const backwards = url.searchParams.get("direction") === "backward";
-			const eligible = messages.filter((message) => message.ordinal < before);
-			const page = eligible.slice(-40);
+			const page = backwards
+				? eligible.slice(-limit)
+				: eligible.slice(0, limit);
 			return Response.json({
-				items: backwards ? page : messages.slice(2),
-				next_cursor: eligible.length > 40 ? page[0]?.ordinal : null,
+				items: page,
+				next_cursor:
+					eligible.length > limit
+						? (backwards ? page[0] : page.at(-1))?.ordinal
+						: null,
 			});
 		}
-		if (url.pathname.startsWith("/api/jobs/")) {
+		if (request.method === "GET" && url.pathname.startsWith("/api/jobs/")) {
 			jobGets++;
 			return Response.json({ detail: "历史不应查询完整任务" }, { status: 404 });
 		}
@@ -68,12 +87,12 @@ export async function workbenchHistory(h: BrowserHarness) {
 					onClick={() => {
 						const sample = messages[0];
 						check(sample, "Missing sample message");
-						for (let index = 42; index < 44; index++)
+						for (let index = historySize; index < historySize + 2; index++)
 							messages.push({
 								...sample,
 								id: `new-${index}`,
 								job_id: `new-job-${index}`,
-								ordinal: index + 1,
+								ordinal: sample.ordinal + 2 * index,
 								content: `## 新回复 ${index}`,
 							});
 						void client.invalidateQueries({
@@ -98,21 +117,65 @@ export async function workbenchHistory(h: BrowserHarness) {
 		);
 	}
 	const dispose = await mount(<Screen />);
+	const headings = () =>
+		[...container.querySelectorAll(".chat-message.assistant h2")].map(
+			(node) => node.textContent,
+		);
+	const expectedHeadings = Array.from(
+		{ length: historySize + 2 },
+		(_, index) => `${index < historySize ? "历史回复" : "新回复"} ${index}`,
+	);
+	const moreHistory = () =>
+		[...container.querySelectorAll("button")].find(
+			(button) => button.textContent === "加载更早消息",
+		);
+	function checkHistoryRequest(index: number, before: number | undefined) {
+		const query = historyRequests[index];
+		check(query, `Missing history GET ${index + 1}`);
+		check(
+			query.get("limit") === String(firstPageSize),
+			`History GET ${index + 1} must request limit=${firstPageSize}, got ${query.get("limit")}`,
+		);
+		check(
+			query.get("direction") === "backward" &&
+				query.get("before_ordinal") ===
+					(before === undefined ? null : String(before)),
+			`History GET ${index + 1} must read backward from ${before ?? "the newest message"}, got ${query}`,
+		);
+	}
+	async function checkHeadings(expected: string[], stage: string) {
+		await until(
+			() => {
+				const actual = headings();
+				return (
+					actual.length === expected.length && actual.at(-1) === expected.at(-1)
+				);
+			},
+			`${stage} must display ${expected.length} replies ending at ${expected.at(-1)}`,
+		);
+		const actual = headings();
+		check(
+			expected.every((heading, index) => actual[index] === heading),
+			`${stage} must show each expected reply once, in chronological order: ${actual.join(", ")}`,
+		);
+	}
 	try {
 		await until(
-			() => container.querySelectorAll(".chat-message.assistant").length === 40,
-			"Latest 40 assistant messages must be visible",
+			() => historyRequests.length > 0,
+			"Opening a thread must request message history",
 		);
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		checkHistoryRequest(0, undefined);
+		await checkHeadings(
+			expectedHeadings.slice(olderCount, historySize),
+			"First page",
+		);
 		check(
 			jobGets === 0,
-			`Opening 40 historic replies made ${jobGets} extra Job GETs`,
+			`Opening the latest ${firstPageSize} replies made ${jobGets} extra Job GETs`,
 		);
-		check(historyGets === 1, "History must wait for explicit pagination");
 		check(
-			container.textContent?.includes("历史回复 41") &&
-				!container.textContent.includes("历史回复 0"),
-			"Initial page must show latest history",
+			historyRequests.length === 1,
+			"History must wait for explicit pagination",
 		);
 		const artifact = container.querySelector<HTMLButtonElement>(
 			".chat-artifact-button",
@@ -138,49 +201,34 @@ export async function workbenchHistory(h: BrowserHarness) {
 					?.value === "历史原问题\n\n旧补充",
 			"Retry must visibly restore original question and instructions",
 		);
-		const more = [...container.querySelectorAll("button")].find((button) =>
-			button.textContent?.includes("加载更早消息"),
-		);
+		const more = moreHistory();
 		check(more, "Older history must have explicit pagination");
 		more.click();
-		await until(
-			() => container.querySelectorAll(".chat-message.assistant").length === 42,
-			"Explicit pagination must prepend older messages",
+		await checkHeadings(
+			expectedHeadings.slice(0, historySize),
+			"Loaded history",
 		);
 		check(
-			Number(historyGets) === 2 && jobGets === 0,
-			"Pagination must request one bounded page without any Job details",
+			Number(historyRequests.length) === 2,
+			"Explicit pagination must request one older page",
 		);
-		const headings = [...container.querySelectorAll(".chat-message h2")].map(
-			(node) => node.textContent,
-		);
-		check(
-			headings[0] === "历史回复 0" && headings.at(-1) === "历史回复 41",
-			"Pages must remain chronological without duplicates",
-		);
+		checkHistoryRequest(1, messages[olderCount]?.ordinal);
+		check(!moreHistory(), "The oldest page must end pagination");
 		const refresh = [...container.querySelectorAll("button")].find(
 			(button) => button.textContent === "刷新新增消息",
 		);
 		check(refresh, "Missing refresh control");
 		refresh.click();
-		await until(
-			() => container.querySelectorAll(".chat-message.assistant").length === 44,
-			"Refresh must include new messages and recompute older page boundaries",
-		);
-		const refreshedHeadings = [
-			...container.querySelectorAll(".chat-message h2"),
-		].map((node) => node.textContent);
+		await checkHeadings(expectedHeadings, "Refreshed history");
 		check(
-			new Set(refreshedHeadings).size === 44 &&
-				refreshedHeadings[0] === "历史回复 0" &&
-				refreshedHeadings.at(-1) === "新回复 43",
-			"Refetch must retain chronological unique history when newest page moves",
+			jobGets === 0,
+			`Loading or refreshing history made ${jobGets} extra Job GETs`,
 		);
 		const input =
 			container.querySelector<HTMLTextAreaElement>("#chat-question");
 		check(input, "Missing question input");
 		inputValue(input, "仍可输入新问题");
-		return "workbench history: 40 replies / 0 Job GETs; newest first page; exact artifact revision; failure retry; explicit older page";
+		return "workbench history: latest 50 replies; explicit older page and ordered refresh without duplicates; exact artifact revision; failure retry; zero Job GETs";
 	} finally {
 		dispose();
 	}
