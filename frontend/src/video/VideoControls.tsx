@@ -1,5 +1,16 @@
-import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type KeyboardEvent,
+	type PointerEvent as ReactPointerEvent,
+	type RefObject,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { videoTime } from "../catalog/video-files";
+import "../reading-switch.css";
 import { useHoverMenu } from "../use-hover-menu";
 import type { PlaybackAudioStream, VideoDisplayPreferences } from "./api";
 import type { BelowSubtitleFont, SubtitlePlacement } from "./preferences";
@@ -8,6 +19,36 @@ import type { LoopWindow } from "./timeline";
 export const PLAYBACK_RATES = [0.5, 0.75, 0.85, 1, 1.25, 1.5, 2] as const;
 
 type OpenMenu = "subtitles" | "rate" | "more" | null;
+
+function navigateRates(event: KeyboardEvent<HTMLDivElement>) {
+	const items = Array.from(
+		event.currentTarget.querySelectorAll<HTMLButtonElement>(
+			'[role="menuitemradio"]',
+		),
+	);
+	if (!(event.target instanceof HTMLButtonElement)) return;
+	const index = items.indexOf(event.target);
+	if (index < 0) return;
+	let next: number;
+	switch (event.key) {
+		case "ArrowDown":
+			next = (index + 1) % items.length;
+			break;
+		case "ArrowUp":
+			next = (index + items.length - 1) % items.length;
+			break;
+		case "Home":
+			next = 0;
+			break;
+		case "End":
+			next = items.length - 1;
+			break;
+		default:
+			return;
+	}
+	event.preventDefault();
+	items[next]?.focus();
+}
 
 function formatOffsetBadge(offsetMs: number): string {
 	const seconds = offsetMs / 1000;
@@ -226,6 +267,8 @@ function ControlIcon({
 export function VideoControls({
 	playing,
 	canPlayMedia,
+	hasPrimaryCues,
+	buffered,
 	currentTimeMs,
 	durationMs,
 	progressFillRef,
@@ -236,7 +279,6 @@ export function VideoControls({
 	displayPrefs,
 	subtitlePlacement,
 	belowFont,
-	focusMode,
 	fullscreen,
 	syncOffsetMs,
 	hasBinding,
@@ -247,6 +289,7 @@ export function VideoControls({
 	onOpenMenuChange,
 	onTogglePlay,
 	onSeek,
+	onSeekBy,
 	onPrevCue,
 	onReplayCue,
 	onNextCue,
@@ -259,14 +302,16 @@ export function VideoControls({
 	onBelowFontChange,
 	onSyncOffsetChange,
 	onAudioStreamChange,
-	onToggleFocusMode,
 	onFallbackTranscode,
 	onToggleFullscreen,
 	onPointerActivity,
+	isShortcutBlocked,
 	idle = false,
 }: {
 	playing: boolean;
 	canPlayMedia: boolean;
+	hasPrimaryCues: boolean;
+	buffered: TimeRanges | null;
 	currentTimeMs: number;
 	durationMs: number;
 	progressFillRef?: RefObject<HTMLDivElement | null>;
@@ -277,7 +322,6 @@ export function VideoControls({
 	displayPrefs: VideoDisplayPreferences;
 	subtitlePlacement: SubtitlePlacement;
 	belowFont: BelowSubtitleFont;
-	focusMode: boolean;
 	fullscreen: boolean;
 	syncOffsetMs: number;
 	hasBinding: boolean;
@@ -288,6 +332,7 @@ export function VideoControls({
 	onOpenMenuChange: (menu: OpenMenu) => void;
 	onTogglePlay: () => void;
 	onSeek: (timeMs: number) => void;
+	onSeekBy: (deltaMs: number) => void;
 	onPrevCue: () => void;
 	onReplayCue: () => void;
 	onNextCue: () => void;
@@ -300,19 +345,25 @@ export function VideoControls({
 	onBelowFontChange: (font: BelowSubtitleFont) => void;
 	onSyncOffsetChange: (offsetMs: number) => void;
 	onAudioStreamChange: (streamIndex: number) => void;
-	onToggleFocusMode: () => void;
 	onFallbackTranscode: () => void;
 	onToggleFullscreen: () => void;
 	onPointerActivity?: () => void;
+	isShortcutBlocked?: () => boolean;
 	idle?: boolean;
 }) {
-	const controlsRef = useRef<HTMLDivElement>(null);
+	const openAnchor = useRef<HTMLDivElement>(null);
+	const returnFocusTo = useRef<HTMLButtonElement | null>(null);
 	const trackRef = useRef<HTMLDivElement>(null);
 	const [hoverPreview, setHoverPreview] = useState<{
 		percent: number;
 		timeMs: number;
 	} | null>(null);
 	const [draggingScrub, setDraggingScrub] = useState(false);
+	function finishScrub(event: ReactPointerEvent<HTMLDivElement>) {
+		if (!event.isPrimary) return;
+		setDraggingScrub(false);
+		setHoverPreview(null);
+	}
 	const [offsetDraft, setOffsetDraft] = useState(String(syncOffsetMs));
 	const lastSyncedOffset = useRef(syncOffsetMs);
 	if (lastSyncedOffset.current !== syncOffsetMs) {
@@ -321,35 +372,117 @@ export function VideoControls({
 	}
 	const offsetInputId = useId();
 	const scaleInputId = useId();
+	const menuId = useId();
 	const moreMenuHover = useHoverMenu({
 		open: openMenu === "more",
 		onOpen: () => {
 			onPointerActivity?.();
 			onOpenMenuChange("more");
 		},
-		onClose: () => onOpenMenuChange(null),
+		onClose: () => {
+			returnFocusTo.current = null;
+			onOpenMenuChange(null);
+		},
 	});
+	useLayoutEffect(() => {
+		const anchor = openAnchor.current;
+		if (openMenu && anchor) {
+			returnFocusTo.current = anchor.querySelector("button");
+			if (openMenu === "rate") {
+				const item =
+					anchor.querySelector<HTMLButtonElement>('[aria-checked="true"]') ??
+					anchor.querySelector<HTMLButtonElement>('[role="menuitemradio"]');
+				item?.focus({ preventScroll: true });
+			}
+		} else {
+			returnFocusTo.current?.focus({ preventScroll: true });
+			returnFocusTo.current = null;
+		}
+	}, [openMenu]);
+	useLayoutEffect(() => {
+		if (!openMenu) return;
+		const panel = openAnchor.current?.querySelector<HTMLElement>(
+			".video-ctrl-popover",
+		);
+		if (!panel) return;
+		const place = () => {
+			const parent = panel.offsetParent;
+			if (!(parent instanceof HTMLElement)) return;
+			const bounds = parent.getBoundingClientRect();
+			const above = bounds.top - 14;
+			const below = window.innerHeight - bounds.bottom - 14;
+			const opensBelow =
+				above < Math.min(420, panel.scrollHeight + 2) && below > above;
+			panel.toggleAttribute("data-below", opensBelow);
+			panel.style.setProperty(
+				"--menu-space",
+				`${Math.max(0, opensBelow ? below : above)}px`,
+			);
+		};
+		place();
+		const observer = new ResizeObserver(place);
+		observer.observe(panel);
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, true);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", place);
+			window.removeEventListener("scroll", place, true);
+		};
+	}, [openMenu]);
 
 	useEffect(() => {
 		if (!openMenu) return;
 		const onDown = (event: PointerEvent) => {
 			if (
 				event.target instanceof Node &&
-				controlsRef.current?.contains(event.target)
+				openAnchor.current?.contains(event.target)
 			) {
 				return;
 			}
+			if (
+				event.target instanceof Element &&
+				event.target.closest(
+					'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+				)
+			)
+				returnFocusTo.current = null;
+			if (
+				document.activeElement instanceof HTMLInputElement &&
+				openAnchor.current?.contains(document.activeElement)
+			)
+				document.activeElement.blur();
 			onOpenMenuChange(null);
 		};
-		document.addEventListener("pointerdown", onDown);
-		return () => document.removeEventListener("pointerdown", onDown);
+		document.addEventListener("pointerdown", onDown, true);
+		return () => document.removeEventListener("pointerdown", onDown, true);
 	}, [openMenu, onOpenMenuChange]);
 
 	const safeDuration = Math.max(0, durationMs);
+	const bufferedSegments = [];
+	if (buffered && safeDuration > 0) {
+		for (let index = 0; index < buffered.length; index++) {
+			const start = Math.min(
+				100,
+				(buffered.start(index) * 100_000) / safeDuration,
+			);
+			const end = Math.min(100, (buffered.end(index) * 100_000) / safeDuration);
+			bufferedSegments.push(
+				<div
+					key={start}
+					className="video-progress-buffered"
+					style={{ left: `${start}%`, width: `${end - start}%` }}
+				/>,
+			);
+		}
+	}
 	const progressPct =
 		safeDuration > 0
 			? Math.max(0, Math.min(100, (currentTimeMs / safeDuration) * 100))
 			: 0;
+	const playLabel = playing ? "暂停 (Space)" : "播放 (Space)";
+	const muteLabel = muted || volume === 0 ? "取消静音 (M)" : "静音 (M)";
+	const fullscreenLabel = fullscreen ? "退出全屏 (F)" : "全屏 (F)";
 	const loopRange =
 		loopWindow && safeDuration > 0
 			? {
@@ -403,7 +536,6 @@ export function VideoControls({
 
 	return (
 		<div
-			ref={controlsRef}
 			className="video-controls"
 			data-fullscreen={fullscreen || undefined}
 			data-idle={idle || undefined}
@@ -413,16 +545,19 @@ export function VideoControls({
 			<div
 				ref={trackRef}
 				className="video-progress-track"
+				data-dragging={draggingScrub || undefined}
 				role="slider"
 				tabIndex={canPlayMedia ? 0 : -1}
 				aria-label="播放进度"
+				aria-keyshortcuts="ArrowLeft ArrowRight"
 				aria-valuemin={0}
 				aria-valuemax={safeDuration}
 				aria-valuenow={Math.round(currentTimeMs)}
 				aria-valuetext={`${videoTime(currentTimeMs)} / ${videoTime(safeDuration)}`}
 				onPointerDown={(event) => {
-					if (!canPlayMedia || event.button !== 0) return;
+					if (!canPlayMedia || !event.isPrimary || event.button !== 0) return;
 					event.preventDefault();
+					event.currentTarget.focus({ preventScroll: true });
 					event.currentTarget.setPointerCapture(event.pointerId);
 					setDraggingScrub(true);
 					const next = timeFromClientX(event.clientX);
@@ -430,10 +565,13 @@ export function VideoControls({
 					onSeek(next.timeMs);
 				}}
 				onPointerMove={(event) => {
-					if (safeDuration <= 0) return;
+					if (!event.isPrimary || safeDuration <= 0) return;
 					const next = timeFromClientX(event.clientX);
 					setHoverPreview(next);
-					if (draggingScrub && canPlayMedia) {
+					if (
+						event.currentTarget.hasPointerCapture(event.pointerId) &&
+						canPlayMedia
+					) {
 						onSeek(next.timeMs);
 					}
 				}}
@@ -441,23 +579,34 @@ export function VideoControls({
 					if (event.currentTarget.hasPointerCapture(event.pointerId)) {
 						event.currentTarget.releasePointerCapture(event.pointerId);
 					}
-					setDraggingScrub(false);
 				}}
+				onPointerCancel={finishScrub}
+				onLostPointerCapture={finishScrub}
 				onPointerLeave={() => {
 					if (!draggingScrub) setHoverPreview(null);
 				}}
 				onKeyDown={(event) => {
-					if (!canPlayMedia) return;
+					if (
+						!canPlayMedia ||
+						openMenu !== null ||
+						isShortcutBlocked?.() ||
+						event.ctrlKey ||
+						event.metaKey ||
+						event.altKey ||
+						event.shiftKey
+					)
+						return;
 					if (event.key === "ArrowLeft") {
 						event.preventDefault();
-						onSeek(Math.max(0, currentTimeMs - 5000));
+						onSeekBy(-5000);
 					} else if (event.key === "ArrowRight") {
 						event.preventDefault();
-						onSeek(Math.min(safeDuration, currentTimeMs + 5000));
+						onSeekBy(5000);
 					}
 				}}
 			>
 				<div className="video-progress-rail">
+					{bufferedSegments}
 					{loopRange && (
 						<div
 							className="video-progress-loop"
@@ -476,7 +625,7 @@ export function VideoControls({
 				{hoverPreview && safeDuration > 0 && (
 					<div
 						className="video-progress-preview"
-						style={{ left: `${hoverPreview.percent}%` }}
+						style={{ left: `clamp(3em, ${hoverPreview.percent}%, 100% - 3em)` }}
 					>
 						{videoTime(hoverPreview.timeMs)}
 					</div>
@@ -488,8 +637,10 @@ export function VideoControls({
 					<button
 						type="button"
 						className="video-ctrl-btn"
-						aria-label={playing ? "暂停" : "播放"}
-						title={playing ? "暂停 (Space)" : "播放 (Space)"}
+						aria-label={playLabel}
+						aria-keyshortcuts="Space"
+						data-tooltip-align="start"
+						data-tooltip={playLabel}
 						disabled={!canPlayMedia}
 						onClick={onTogglePlay}
 					>
@@ -498,9 +649,10 @@ export function VideoControls({
 					<button
 						type="button"
 						className="video-ctrl-btn"
-						aria-label="上一句"
-						title="上一句 (←)"
-						disabled={!canPlayMedia}
+						aria-label="上一句 (Shift+←)"
+						aria-keyshortcuts="Shift+ArrowLeft"
+						data-tooltip="上一句 (Shift+←)"
+						disabled={!canPlayMedia || !hasPrimaryCues}
 						onClick={onPrevCue}
 					>
 						<ControlIcon name="prev" />
@@ -508,9 +660,10 @@ export function VideoControls({
 					<button
 						type="button"
 						className="video-ctrl-btn"
-						aria-label="重播当前句"
-						title="重播当前句 (R)"
-						disabled={!canPlayMedia}
+						aria-label="重播当前句 (R)"
+						aria-keyshortcuts="R"
+						data-tooltip="重播当前句 (R)"
+						disabled={!canPlayMedia || !hasPrimaryCues}
 						onClick={onReplayCue}
 					>
 						<ControlIcon name="replay" />
@@ -518,9 +671,10 @@ export function VideoControls({
 					<button
 						type="button"
 						className="video-ctrl-btn"
-						aria-label="下一句"
-						title="下一句 (→)"
-						disabled={!canPlayMedia}
+						aria-label="下一句 (Shift+→)"
+						aria-keyshortcuts="Shift+ArrowRight"
+						data-tooltip="下一句 (Shift+→)"
+						disabled={!canPlayMedia || !hasPrimaryCues}
 						onClick={onNextCue}
 					>
 						<ControlIcon name="next" />
@@ -528,10 +682,11 @@ export function VideoControls({
 					<button
 						type="button"
 						className="video-ctrl-btn"
-						aria-label="单句循环"
-						title="单句循环 (L)"
+						aria-label="单句循环 (L)"
+						aria-keyshortcuts="L"
+						data-tooltip="单句循环 (L)"
 						aria-pressed={loopWindow !== null}
-						disabled={!canPlayMedia}
+						disabled={!canPlayMedia || !hasPrimaryCues}
 						onClick={onToggleLoop}
 					>
 						<ControlIcon name="loop" />
@@ -541,8 +696,9 @@ export function VideoControls({
 						<button
 							type="button"
 							className="video-ctrl-btn"
-							aria-label={muted || volume === 0 ? "取消静音" : "静音"}
-							title={muted || volume === 0 ? "取消静音" : "静音"}
+							aria-label={muteLabel}
+							aria-keyshortcuts="M"
+							data-tooltip={muteLabel}
 							onClick={onToggleMute}
 						>
 							<ControlIcon name={muted || volume === 0 ? "muted" : "volume"} />
@@ -550,8 +706,14 @@ export function VideoControls({
 						<div className="video-volume-popover">
 							<input
 								type="range"
-								className="video-volume-slider"
+								className="video-volume-slider video-range"
+								style={
+									{
+										"--range-fill": `${(muted ? 0 : volume) * 100}%`,
+									} as CSSProperties
+								}
 								aria-label="音量"
+								aria-keyshortcuts="ArrowUp ArrowDown"
 								min={0}
 								max={1}
 								step={0.05}
@@ -567,13 +729,18 @@ export function VideoControls({
 				</div>
 
 				<div className="video-controls-right">
-					<div className="video-ctrl-anchor">
+					<div
+						className="video-ctrl-anchor"
+						ref={openMenu === "subtitles" ? openAnchor : null}
+					>
 						<button
 							type="button"
 							className="video-ctrl-btn video-ctrl-subtitles"
 							aria-label="字幕设置"
-							title="字幕设置"
+							data-tooltip="字幕设置"
 							aria-expanded={openMenu === "subtitles"}
+							aria-haspopup="dialog"
+							aria-controls={openMenu === "subtitles" ? menuId : undefined}
 							onClick={() => toggleMenu("subtitles")}
 						>
 							<ControlIcon name="subtitles" />
@@ -585,16 +752,22 @@ export function VideoControls({
 						</button>
 						{openMenu === "subtitles" && (
 							<div
-								className="video-ctrl-popover video-subtitle-menu"
+								id={menuId}
+								className="enter-motion video-ctrl-popover video-subtitle-menu"
 								role="dialog"
 								aria-label="字幕设置"
 							>
 								<label className="video-menu-switch">
-									<span>主字幕</span>
+									<span className="video-menu-switch-label">
+										<span>主字幕</span>
+										<span className="video-menu-hint">播放时 C</span>
+									</span>
 									<input
 										type="checkbox"
 										role="switch"
+										className="reading-switch"
 										aria-checked={displayPrefs.show_primary}
+										aria-keyshortcuts="C"
 										checked={displayPrefs.show_primary}
 										onChange={(event) =>
 											onDisplayPrefsChange({
@@ -604,11 +777,16 @@ export function VideoControls({
 									/>
 								</label>
 								<label className="video-menu-switch">
-									<span>副字幕</span>
+									<span className="video-menu-switch-label">
+										<span>副字幕</span>
+										<span className="video-menu-hint">播放时 V</span>
+									</span>
 									<input
 										type="checkbox"
 										role="switch"
+										className="reading-switch"
 										aria-checked={displayPrefs.show_secondary}
+										aria-keyshortcuts="V"
 										checked={displayPrefs.show_secondary}
 										onChange={(event) =>
 											onDisplayPrefsChange({
@@ -662,11 +840,19 @@ export function VideoControls({
 
 								<div className="video-menu-row">
 									<label htmlFor={scaleInputId}>
-										字号缩放 (
-										{displayPrefs.subtitle_scale.toFixed(2).replace(/0$/, "")}×)
+										字号缩放{" "}
+										<span>
+											{Math.round(displayPrefs.subtitle_scale * 100)}%
+										</span>
 									</label>
 									<input
 										id={scaleInputId}
+										className="video-range"
+										style={
+											{
+												"--range-fill": `${((displayPrefs.subtitle_scale - 0.75) / 1.25) * 100}%`,
+											} as CSSProperties
+										}
 										type="range"
 										min={0.75}
 										max={2}
@@ -738,21 +924,37 @@ export function VideoControls({
 						)}
 					</div>
 
-					<div className="video-ctrl-anchor">
+					<div
+						className="video-ctrl-anchor"
+						ref={openMenu === "rate" ? openAnchor : null}
+					>
 						<button
 							type="button"
 							className="video-ctrl-btn video-ctrl-rate"
 							aria-label="播放倍速"
-							title="播放倍速"
+							data-tooltip="播放倍速"
 							aria-expanded={openMenu === "rate"}
+							aria-haspopup="menu"
+							aria-controls={openMenu === "rate" ? menuId : undefined}
 							onClick={() => toggleMenu("rate")}
 						>
 							{`${playbackRate}×`}
 						</button>
 						{openMenu === "rate" && (
 							<div
-								className="video-ctrl-popover video-rate-menu"
+								id={menuId}
+								className="enter-motion video-ctrl-popover video-rate-menu"
 								role="menu"
+								onKeyDown={navigateRates}
+								onBlur={(event) => {
+									if (
+										event.relatedTarget instanceof Node &&
+										!openAnchor.current?.contains(event.relatedTarget)
+									) {
+										returnFocusTo.current = null;
+										onOpenMenuChange(null);
+									}
+								}}
 								aria-label="播放倍速"
 							>
 								{PLAYBACK_RATES.map((rate) => (
@@ -760,6 +962,7 @@ export function VideoControls({
 										key={rate}
 										type="button"
 										role="menuitemradio"
+										tabIndex={-1}
 										aria-checked={Math.abs(playbackRate - rate) < 0.01}
 										onClick={() => {
 											onPlaybackRateChange(rate);
@@ -776,13 +979,18 @@ export function VideoControls({
 						)}
 					</div>
 
-					<div className="video-ctrl-anchor">
+					<div
+						className="video-ctrl-anchor"
+						ref={openMenu === "more" ? openAnchor : null}
+					>
 						<button
 							type="button"
 							className="video-ctrl-btn"
 							aria-label="更多播放选项"
-							title="更多播放选项"
+							data-tooltip="更多播放选项"
 							aria-expanded={openMenu === "more"}
+							aria-haspopup="dialog"
+							aria-controls={openMenu === "more" ? menuId : undefined}
 							{...moreMenuHover.triggerProps}
 							onClick={() => toggleMenu("more")}
 						>
@@ -790,7 +998,8 @@ export function VideoControls({
 						</button>
 						{openMenu === "more" && (
 							<div
-								className="video-ctrl-popover video-more-menu"
+								id={menuId}
+								className="enter-motion video-ctrl-popover video-more-menu"
 								role="dialog"
 								aria-label="更多播放选项"
 								{...moreMenuHover.panelProps}
@@ -832,6 +1041,7 @@ export function VideoControls({
 									<input
 										type="checkbox"
 										role="switch"
+										className="reading-switch"
 										aria-checked={displayPrefs.pause_on_lookup}
 										checked={displayPrefs.pause_on_lookup}
 										onChange={(event) =>
@@ -839,19 +1049,6 @@ export function VideoControls({
 												pause_on_lookup: event.target.checked,
 											})
 										}
-									/>
-								</label>
-								<label className="video-menu-switch">
-									<span>专注观看</span>
-									<input
-										type="checkbox"
-										role="switch"
-										aria-checked={focusMode}
-										checked={focusMode}
-										onChange={() => {
-											onOpenMenuChange(null);
-											onToggleFocusMode();
-										}}
 									/>
 								</label>
 								{canFallbackTranscode && (
@@ -873,8 +1070,10 @@ export function VideoControls({
 					<button
 						type="button"
 						className="video-ctrl-btn"
-						aria-label={fullscreen ? "退出全屏" : "全屏"}
-						title={fullscreen ? "退出全屏 (F)" : "全屏 (F)"}
+						aria-label={fullscreenLabel}
+						aria-keyshortcuts="F"
+						data-tooltip-align="end"
+						data-tooltip={fullscreenLabel}
 						onClick={onToggleFullscreen}
 					>
 						<ControlIcon name={fullscreen ? "exit-fullscreen" : "fullscreen"} />

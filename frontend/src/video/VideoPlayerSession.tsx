@@ -24,6 +24,7 @@ import {
 	returnState,
 	settingsReturnState,
 } from "../navigation";
+import { ReadingNavigationIcon } from "../navigation/ReadingNavigationIcon";
 import { useViewActivity } from "../navigation/view-activity";
 import { InlineError } from "../Shared";
 import { SettingsLink } from "../settings/SettingsNavigation";
@@ -59,11 +60,14 @@ import {
 } from "./preferences";
 import { SubtitleOnlyWorkspace } from "./SubtitleOnlyWorkspace";
 import { SubtitleSidebar } from "./SubtitleSidebar";
+import { playbackShortcut } from "./shortcuts";
 import {
 	computeLoopWindow,
 	cueSeekMediaTimeMs,
 	findActiveCueIndex,
 	findActiveCues,
+	followCueIndex,
+	nextCueBoundaryMs,
 	nextCueIndex,
 	previousCueIndex,
 	resolveLoopTargetIndex,
@@ -87,10 +91,16 @@ const DEFAULT_DISPLAY_PREFS: VideoDisplayPreferences = {
 	subtitle_scale: 1,
 };
 
+const EMPTY_CUES: readonly TimedTextCue[] = [];
+
 function isEditableElement(target: EventTarget | null): boolean {
 	if (!(target instanceof Element)) return false;
 	if (target.closest(".dict-config, dialog")) return true;
-	return Boolean(target.closest("input, textarea, select, [contenteditable]"));
+	return Boolean(
+		target.closest(
+			"input, textarea, select, [contenteditable], [role='slider'], [role='separator'], hr",
+		),
+	);
 }
 
 export function VideoPlayerSession({
@@ -129,6 +139,7 @@ export function VideoPlayerSession({
 	const [localPrefs, setLocalPrefs] = useState<VideoLocalPreferences>(
 		readVideoLocalPreferences,
 	);
+	const lastAudibleVolume = useRef(localPrefs.volume || 0.5);
 	const updateLocalPrefs = useCallback(
 		(patch: Partial<VideoLocalPreferences>) => {
 			setLocalPrefs((prev) => {
@@ -138,6 +149,18 @@ export function VideoPlayerSession({
 			});
 		},
 		[],
+	);
+	const toggleMute = useCallback(() => {
+		if (localPrefs.volume === 0)
+			updateLocalPrefs({ volume: lastAudibleVolume.current, muted: false });
+		else updateLocalPrefs({ muted: !localPrefs.muted });
+	}, [localPrefs.volume, localPrefs.muted, updateLocalPrefs]);
+	const changeVolume = useCallback(
+		(volume: number) => {
+			if (volume > 0) lastAudibleVolume.current = volume;
+			updateLocalPrefs({ volume, muted: volume === 0 });
+		},
+		[updateLocalPrefs],
 	);
 
 	// 1. Parallel initial loading: GET /player + GET /readings + POST /playback-plan
@@ -222,14 +245,18 @@ export function VideoPlayerSession({
 	const [mediaDurationMs, setMediaDurationMs] = useState<number | null>(null);
 	const [aspectRatio, setAspectRatio] = useState(16 / 9);
 	const [playing, setPlaying] = useState(false);
-	const [activeCueIndex, setActiveCueIndex] = useState<number | null>(null);
 	const [interactionCueId, setInteractionCueId] = useState<string | null>(null);
 	const [loopCueId, setLoopCueId] = useState<string | null>(null);
 	const [followPlayback, setFollowPlayback] = useState(true);
+	const sidebarScrollTop = useRef(0);
 	const [openMenu, setOpenMenu] = useState<
 		"subtitles" | "rate" | "more" | null
 	>(null);
 	const [fullscreen, setFullscreen] = useState(false);
+	const [nativeFullscreen, setNativeFullscreen] = useState(false);
+	const fallbackFullscreen = fullscreen && !nativeFullscreen;
+	const fallbackReturnFocusRef = useRef<HTMLElement | null>(null);
+	const prevFallbackFullscreenRef = useRef(false);
 	const [idle, setIdle] = useState(false);
 	const [positionError, setPositionError] = useState<Error | null>(null);
 	const [bindingPrefError, setBindingPrefError] = useState<Error | null>(null);
@@ -241,8 +268,6 @@ export function VideoPlayerSession({
 	const currentTimeMsRef = useRef(0);
 	const syncOffsetRef = useRef(syncOffsetMs);
 	syncOffsetRef.current = syncOffsetMs;
-	const mediaDurationRef = useRef<number | null>(mediaDurationMs);
-	mediaDurationRef.current = mediaDurationMs;
 
 	const positionQueueRef = useRef<VideoPositionQueue | null>(null);
 	const bindingQueueRef = useRef<BindingPreferencesQueue | null>(null);
@@ -263,12 +288,6 @@ export function VideoPlayerSession({
 			setMediaTimeMs(saved.position_ms);
 			currentTimeMsRef.current = saved.position_ms;
 			setSyncOffsetMs(player.binding?.sync_offset_ms ?? 0);
-			setActiveCueIndex(
-				findActiveCueIndex(
-					player.primary_cues,
-					saved.position_ms - (player.binding?.sync_offset_ms ?? 0),
-				),
-			);
 		}
 	}, [player]);
 
@@ -677,14 +696,21 @@ export function VideoPlayerSession({
 	);
 
 	// 7. Derived timeline values
-	const primaryCues = player?.primary_cues ?? [];
-	const secondaryCues = player?.secondary_cues ?? [];
+	const primaryCues = player?.primary_cues ?? EMPTY_CUES;
+	const secondaryCues = player?.secondary_cues ?? EMPTY_CUES;
 	const effectiveDurationMs =
 		mediaDurationMs ??
 		player?.binding?.probe.duration_ms ??
 		player?.duration_ms ??
 		0;
 
+	const subtitleTimeMs = mediaTimeMs - syncOffsetMs;
+	const activeCueIndex = findActiveCueIndex(primaryCues, subtitleTimeMs);
+	const followIndex = followCueIndex(
+		primaryCues,
+		subtitleTimeMs,
+		activeCueIndex,
+	);
 	const activeCue =
 		activeCueIndex !== null ? (primaryCues[activeCueIndex] ?? null) : null;
 	const activeSecondaryCues = useMemo(
@@ -719,23 +745,27 @@ export function VideoPlayerSession({
 			: null;
 	const canPlayMedia = Boolean(streamUrl) && !mediaError;
 
-	// Sync active cue immediately when syncOffsetMs changes
-	useEffect(() => {
-		const nextIdx = findActiveCueIndex(
-			primaryCues,
-			currentTimeMsRef.current - syncOffsetMs,
-		);
-		setActiveCueIndex(nextIdx);
-	}, [primaryCues, syncOffsetMs]);
-
 	// 8. Playback controls & rAF high-precision subtitle/loop driver
+	const publishedRange = useRef({ start: 0, end: 0 });
 	const syncTimelineToMs = useCallback(
-		(timeMs: number) => {
+		(timeMs: number, force = true) => {
 			currentTimeMsRef.current = timeMs;
-			setMediaTimeMs(timeMs);
-			setActiveCueIndex(
-				findActiveCueIndex(primaryCues, timeMs - syncOffsetRef.current),
-			);
+			if (
+				force ||
+				timeMs < publishedRange.current.start ||
+				timeMs >= publishedRange.current.end
+			) {
+				const subtitleMs = timeMs - syncOffsetMs;
+				publishedRange.current = {
+					start: timeMs,
+					end: Math.min(
+						(Math.floor(timeMs / 1000) + 1) * 1000,
+						nextCueBoundaryMs(primaryCues, subtitleMs, true) + syncOffsetMs,
+						nextCueBoundaryMs(secondaryCues, subtitleMs) + syncOffsetMs,
+					),
+				};
+				setMediaTimeMs(timeMs);
+			}
 			if (progressFillRef.current && effectiveDurationMs > 0) {
 				const pct = Math.max(
 					0,
@@ -744,8 +774,11 @@ export function VideoPlayerSession({
 				progressFillRef.current.style.width = `${pct}%`;
 			}
 		},
-		[primaryCues, effectiveDurationMs],
+		[primaryCues, secondaryCues, syncOffsetMs, effectiveDurationMs],
 	);
+	useLayoutEffect(() => {
+		syncTimelineToMs(currentTimeMsRef.current);
+	}, [syncTimelineToMs]);
 	const restoreConflictingPosition = useEffectEvent(
 		(position: VideoPlaybackPosition) => {
 			setDisplayPrefs({ ...position.display_prefs });
@@ -804,7 +837,6 @@ export function VideoPlayerSession({
 	useEffect(() => {
 		if (!playing || !host.active) return;
 		let rafId = 0;
-		let lastUiSecond = -1;
 		const tick = () => {
 			const video = videoRef.current;
 			if (
@@ -820,28 +852,12 @@ export function VideoPlayerSession({
 				currentMs = Math.round(loopWindow.startMs);
 				video.currentTime = currentMs / 1000;
 			}
-			currentTimeMsRef.current = currentMs;
-			const nextIdx = findActiveCueIndex(
-				primaryCues,
-				currentMs - syncOffsetRef.current,
-			);
-			setActiveCueIndex((prev) => (prev === nextIdx ? prev : nextIdx));
-			const dur =
-				mediaDurationRef.current ??
-				(Number.isFinite(video.duration) ? video.duration * 1000 : 0);
-			if (progressFillRef.current && dur > 0) {
-				progressFillRef.current.style.width = `${Math.max(0, Math.min(100, (currentMs / dur) * 100))}%`;
-			}
-			const wholeSecond = Math.floor(currentMs / 1000);
-			if (wholeSecond !== lastUiSecond) {
-				lastUiSecond = wholeSecond;
-				setMediaTimeMs(currentMs);
-			}
+			syncTimelineToMs(currentMs, false);
 			rafId = requestAnimationFrame(tick);
 		};
 		rafId = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(rafId);
-	}, [playing, host.active, primaryCues, loopWindow]);
+	}, [playing, host.active, syncTimelineToMs, loopWindow]);
 
 	const togglePlay = useCallback(() => {
 		const video = videoRef.current;
@@ -885,6 +901,12 @@ export function VideoPlayerSession({
 			}
 		},
 		[loopCueId, effectiveDurationMs, seekToMs],
+	);
+	const seekByMs = useCallback(
+		(delta: number) => {
+			seekToMs(currentTimeMsRef.current + delta);
+		},
+		[seekToMs],
 	);
 
 	const stepPrevCue = useCallback(() => {
@@ -1091,35 +1113,72 @@ export function VideoPlayerSession({
 		};
 	}, [host.active]);
 
-	// 11. Container-level fullscreen & focus mode idle auto-hide
+	// 11. Container-level fullscreen idle auto-hide
 	const toggleFullscreen = useCallback(() => {
 		const el = fullscreenHostRef.current;
 		if (!el) return;
 		if (document.fullscreenElement === el) {
-			void document.exitFullscreen().catch(() => setFullscreen(false));
+			void document.exitFullscreen().catch(() => {
+				setNativeFullscreen(false);
+				setFullscreen(false);
+			});
+		} else if (fullscreen) {
+			setNativeFullscreen(false);
+			setFullscreen(false);
 		} else if (typeof el.requestFullscreen === "function") {
 			void el
 				.requestFullscreen()
-				.then(() => setFullscreen(true))
-				.catch(() => setFullscreen((prev) => !prev));
+				.then(() => {
+					setNativeFullscreen(true);
+					setFullscreen(true);
+				})
+				.catch(() => {
+					setNativeFullscreen(false);
+					setFullscreen((prev) => !prev);
+				});
 		} else {
+			setNativeFullscreen(false);
 			setFullscreen((prev) => !prev);
 		}
-	}, []);
+	}, [fullscreen]);
 
 	useEffect(() => {
 		const onFullscreenChange = () => {
-			setFullscreen(
-				Boolean(
-					fullscreenHostRef.current &&
-						document.fullscreenElement === fullscreenHostRef.current,
-				),
+			const isNative = Boolean(
+				fullscreenHostRef.current &&
+					document.fullscreenElement === fullscreenHostRef.current,
 			);
+			setNativeFullscreen(isNative);
+			setFullscreen(isNative);
 		};
 		document.addEventListener("fullscreenchange", onFullscreenChange);
 		return () =>
 			document.removeEventListener("fullscreenchange", onFullscreenChange);
 	}, []);
+
+	useEffect(() => {
+		const wasFallback = prevFallbackFullscreenRef.current;
+		prevFallbackFullscreenRef.current = fallbackFullscreen;
+		if (fallbackFullscreen && !wasFallback) {
+			const active =
+				document.activeElement instanceof HTMLElement
+					? document.activeElement
+					: null;
+			const hostEl = fullscreenHostRef.current;
+			if (hostEl && (!active || !hostEl.contains(active))) {
+				fallbackReturnFocusRef.current = active;
+				hostEl.focus({ preventScroll: true });
+			} else {
+				fallbackReturnFocusRef.current = null;
+			}
+		} else if (!fallbackFullscreen && wasFallback) {
+			const target = fallbackReturnFocusRef.current;
+			fallbackReturnFocusRef.current = null;
+			if (target?.isConnected) {
+				target.focus({ preventScroll: true });
+			}
+		}
+	}, [fallbackFullscreen]);
 
 	const hasActiveSelection = selection !== null;
 	const controlsLocked =
@@ -1130,7 +1189,7 @@ export function VideoPlayerSession({
 		hasActiveSelection;
 
 	const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const idleEnabled = (fullscreen || localPrefs.focus_mode) && !controlsLocked;
+	const idleEnabled = fullscreen && !controlsLocked;
 	const bumpActivity = useCallback(() => {
 		setIdle(false);
 		if (idleTimerRef.current !== null) {
@@ -1167,11 +1226,27 @@ export function VideoPlayerSession({
 	}, [idleEnabled]);
 
 	// 12. High-frequency keyboard shortcuts & layered Escape
+	const isPlaybackShortcutBlocked = useCallback(
+		() =>
+			openMenu !== null ||
+			Boolean(dictionaryRef.current?.isOpen()) ||
+			!document.getSelection()?.isCollapsed,
+		[openMenu],
+	);
+
 	useEffect(() => {
 		if (!host.active) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.isComposing) return;
 			if (event.key === "Escape") {
+				const hasClosableLayer =
+					Boolean(dictionaryRef.current?.isOpen()) ||
+					openMenu !== null ||
+					fullscreen;
+				if (event.repeat) {
+					if (hasClosableLayer) event.preventDefault();
+					return;
+				}
 				if (dictionaryRef.current?.back()) {
 					event.preventDefault();
 					return;
@@ -1186,109 +1261,71 @@ export function VideoPlayerSession({
 					event.preventDefault();
 					return;
 				}
-				if (localPrefs.focus_mode) {
-					updateLocalPrefs({ focus_mode: false });
-					event.preventDefault();
-				}
 				return;
 			}
 
 			if (
 				!canPlayMedia ||
 				isEditableElement(event.target) ||
-				openMenu !== null ||
-				dictionaryRef.current?.isOpen() ||
-				!document.getSelection()?.isCollapsed
+				isPlaybackShortcutBlocked()
 			)
 				return;
 
-			// Don't hijack Space/Arrows when focused on a button, link, slider, or resizer
 			const focusedControl =
-				event.target instanceof Element
-					? event.target.closest(
-							"button, a, summary, hr, [role='slider'], [role='separator']",
-						)
-					: null;
-
-			if (
-				event.code === "Space" &&
-				!event.shiftKey &&
-				!event.ctrlKey &&
-				!event.metaKey &&
-				!event.altKey
-			) {
-				if (focusedControl) return;
-				event.preventDefault();
-				togglePlay();
-				bumpActivity();
-				return;
-			}
-
-			if (
-				event.key === "ArrowLeft" &&
-				!event.ctrlKey &&
-				!event.metaKey &&
-				!event.altKey
-			) {
-				if (focusedControl) return;
-				event.preventDefault();
-				if (event.shiftKey) {
-					seekToMs(Math.max(0, currentTimeMsRef.current - 5000));
-				} else {
+				event.target instanceof Element &&
+				!!event.target.closest("button, a, summary");
+			const command = playbackShortcut(event, focusedControl);
+			if (!command) return;
+			event.preventDefault();
+			switch (command) {
+				case "ignore":
+					return;
+				case "play":
+					togglePlay();
+					break;
+				case "previous":
 					stepPrevCue();
-				}
-				bumpActivity();
-				return;
-			}
-
-			if (
-				event.key === "ArrowRight" &&
-				!event.ctrlKey &&
-				!event.metaKey &&
-				!event.altKey
-			) {
-				if (focusedControl) return;
-				event.preventDefault();
-				if (event.shiftKey) {
-					seekToMs(currentTimeMsRef.current + 5000);
-				} else {
+					break;
+				case "next":
 					stepNextCue();
+					break;
+				case "rewind":
+					seekByMs(-5000);
+					break;
+				case "forward":
+					seekByMs(5000);
+					break;
+				case "louder":
+				case "quieter": {
+					const delta = command === "louder" ? 5 : -5;
+					changeVolume(
+						Math.max(
+							0,
+							Math.min(100, Math.round(localPrefs.volume * 100) + delta),
+						) / 100,
+					);
+					break;
 				}
-				bumpActivity();
-				return;
-			}
-
-			if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-				return;
-			}
-
-			switch (event.key.toLowerCase()) {
-				case "r":
-					event.preventDefault();
+				case "mute":
+					toggleMute();
+					break;
+				case "replay":
 					replayCurrentCue();
-					bumpActivity();
 					break;
-				case "l":
-					event.preventDefault();
+				case "loop":
 					toggleLoop();
-					bumpActivity();
 					break;
-				case "c":
-					event.preventDefault();
+				case "primary":
 					updateDisplayPrefs({ show_primary: !displayPrefs.show_primary });
-					bumpActivity();
 					break;
-				case "v":
-					event.preventDefault();
+				case "secondary":
 					updateDisplayPrefs({ show_secondary: !displayPrefs.show_secondary });
-					bumpActivity();
 					break;
-				case "f":
-					event.preventDefault();
+				case "fullscreen":
 					toggleFullscreen();
-					bumpActivity();
 					break;
 			}
+			bumpActivity();
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
@@ -1296,12 +1333,14 @@ export function VideoPlayerSession({
 		host.active,
 		canPlayMedia,
 		openMenu,
+		isPlaybackShortcutBlocked,
 		fullscreen,
-		localPrefs.focus_mode,
 		toggleFullscreen,
-		updateLocalPrefs,
 		togglePlay,
-		seekToMs,
+		seekByMs,
+		toggleMute,
+		changeVolume,
+		localPrefs.volume,
 		stepPrevCue,
 		stepNextCue,
 		replayCurrentCue,
@@ -1357,6 +1396,7 @@ export function VideoPlayerSession({
 			}}
 			storageFailed={dictionaryStorageFailed}
 			triggerClassName="dict-trigger video-topbar-icon"
+			triggerTooltip="即时查词设置"
 		/>
 	);
 
@@ -1399,6 +1439,8 @@ export function VideoPlayerSession({
 	const rootStyle = {
 		"--video-sidebar-width": `${localPrefs.sidebar_width}px`,
 	} as CSSProperties;
+	const inlineStatusError =
+		positionError ?? (!isUnbound ? bindingPrefError : null);
 
 	return (
 		<div
@@ -1406,10 +1448,110 @@ export function VideoPlayerSession({
 			className="video-player-root"
 			style={rootStyle}
 			tabIndex={-1}
-			data-focus={localPrefs.focus_mode || undefined}
 			data-subtitle-only={isUnbound || undefined}
 		>
 			{dictionary}
+			{player && (
+				<header
+					className="video-topbar"
+					inert={fallbackFullscreen || undefined}
+				>
+					<div className="video-topbar-left">
+						<Link
+							className="video-topbar-icon"
+							to="/"
+							aria-label="首页"
+							data-tooltip="首页"
+							data-tooltip-pos="bottom"
+							data-tooltip-align="start"
+						>
+							<ReadingNavigationIcon name="home" />
+						</Link>
+						<span className="video-topbar-divider" aria-hidden="true" />
+						<Link
+							className="video-topbar-back"
+							aria-label={`返回${returnTo.label}`}
+							data-tooltip={`返回${returnTo.label}`}
+							data-tooltip-pos="bottom"
+							data-tooltip-align="start"
+							to={returnTo.to}
+							state={returnTo.state}
+						>
+							<ReadingNavigationIcon name="back" />
+							<span>{returnTo.label}</span>
+						</Link>
+					</div>
+					<h1 className="video-topbar-title" title={videoTitle}>
+						{videoTitle}
+					</h1>
+					<div className="video-topbar-right">
+						{dictionaryTrigger}
+						<Link
+							className="video-topbar-link"
+							aria-label="视频详情"
+							data-tooltip="查看视频详情"
+							data-tooltip-pos="bottom"
+							to={`/materials/${id}/details`}
+							state={detailsState}
+						>
+							视频详情
+						</Link>
+						<SettingsLink
+							materialType="video"
+							className="video-topbar-icon"
+							to="/settings"
+							aria-label="全局设置"
+							data-tooltip="全局设置"
+							data-tooltip-pos="bottom"
+							data-tooltip-align="end"
+						>
+							<ReadingNavigationIcon name="settings" />
+						</SettingsLink>
+
+						{!isUnbound && (
+							<button
+								type="button"
+								className="video-topbar-icon"
+								aria-label={
+									displayPrefs.show_sidebar ? "收起字幕侧栏" : "展开字幕侧栏"
+								}
+								data-tooltip-pos="bottom"
+								data-tooltip-align="end"
+								data-tooltip={
+									displayPrefs.show_sidebar ? "收起字幕侧栏" : "展开字幕侧栏"
+								}
+								aria-pressed={displayPrefs.show_sidebar}
+								aria-controls={sidebarId}
+								onClick={() =>
+									updateDisplayPrefs({
+										show_sidebar: !displayPrefs.show_sidebar,
+									})
+								}
+							>
+								<svg
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="1.6"
+									aria-hidden="true"
+								>
+									<rect x="3" y="4" width="18" height="16" rx="2" />
+									<path d="M15 4v16" />
+								</svg>
+							</button>
+						)}
+					</div>
+				</header>
+			)}
+			{player && inlineStatusError && (
+				<div
+					className="video-inline-status"
+					role="status"
+					inert={fallbackFullscreen || undefined}
+				>
+					<InlineError error={inlineStatusError} />
+				</div>
+			)}
 			{!player && !playerQuery.isError ? (
 				<div className="video-loading-state" role="status">
 					正在加载视频字幕…
@@ -1439,17 +1581,15 @@ export function VideoPlayerSession({
 				</div>
 			) : isUnbound && player ? (
 				<SubtitleOnlyWorkspace
-					materialId={id}
-					detailsState={detailsState}
-					title={videoTitle}
-					returnTo={returnTo}
 					primaryCues={primaryCues}
 					secondaryCues={secondaryCues}
 					showSecondary={displayPrefs.show_secondary}
+					onSecondaryChange={(show_secondary) =>
+						updateDisplayPrefs({ show_secondary })
+					}
 					tokensForCue={tokensForCue}
 					dictionaryMode={dictionaryPreferences.mode}
 					dictionaryEnabled={host.active && dictionaryReady}
-					dictionaryTrigger={dictionaryTrigger}
 					onLookup={handleLookup}
 					picker={picker}
 					bindingPending={bindingMutation.isPending}
@@ -1461,462 +1601,330 @@ export function VideoPlayerSession({
 					onBindPath={(path) => bindingMutation.mutate(path)}
 				/>
 			) : (
-				<>
-					{!localPrefs.focus_mode && (
-						<header className="video-topbar">
-							<div className="video-topbar-left">
-								<Link
-									className="video-topbar-icon"
-									to="/"
-									aria-label="首页"
-									title="首页"
-								>
-									<svg
-										viewBox="0 0 24 24"
-										width="18"
-										height="18"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="1.7"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										aria-hidden="true"
-									>
-										<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
-									</svg>
-								</Link>
-								<span className="video-topbar-divider" aria-hidden="true" />
-								<Link
-									className="video-topbar-back"
-									to={returnTo.to}
-									state={returnTo.state}
-								>
-									<span aria-hidden="true">←</span>
-									<span>{returnTo.label}</span>
-								</Link>
-							</div>
-							<h1 className="video-topbar-title" title={videoTitle}>
-								{videoTitle}
-							</h1>
-							<div className="video-topbar-right">
-								{dictionaryTrigger}
-								<Link
-									className="video-topbar-link"
-									to={`/materials/${id}/details`}
-									state={detailsState}
-								>
-									视频详情
-								</Link>
-								<SettingsLink
-									materialType="video"
-									className="video-topbar-icon"
-									to="/settings"
-									aria-label="全局设置"
-									title="全局设置"
-								>
-									<svg
-										viewBox="0 0 24 24"
-										width="18"
-										height="18"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="1.6"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										aria-hidden="true"
-									>
-										<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-									</svg>
-								</SettingsLink>
-								<button
-									type="button"
-									className="video-topbar-icon"
-									aria-label="专注观看"
-									title="专注观看"
-									aria-pressed={localPrefs.focus_mode}
-									onClick={() =>
-										updateLocalPrefs({ focus_mode: !localPrefs.focus_mode })
-									}
-								>
-									<svg
-										viewBox="0 0 24 24"
-										width="18"
-										height="18"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="1.7"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										aria-hidden="true"
-									>
-										<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-									</svg>
-								</button>
-								<button
-									type="button"
-									className="video-topbar-icon"
-									aria-label={
-										displayPrefs.show_sidebar ? "收起字幕侧栏" : "展开字幕侧栏"
-									}
-									title={
-										displayPrefs.show_sidebar ? "收起字幕侧栏" : "展开字幕侧栏"
-									}
-									aria-pressed={displayPrefs.show_sidebar}
-									aria-controls={sidebarId}
-									onClick={() =>
-										updateDisplayPrefs({
-											show_sidebar: !displayPrefs.show_sidebar,
-										})
-									}
-								>
-									<svg
-										viewBox="0 0 24 24"
-										width="18"
-										height="18"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth="1.7"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										aria-hidden="true"
-									>
-										<rect x="3" y="4" width="18" height="16" rx="2" />
-										<path d="M15 4v16" />
-									</svg>
-								</button>
-							</div>
-						</header>
-					)}
-
-					{(positionError || bindingPrefError) && (
-						<div className="video-inline-status" role="status">
-							<InlineError error={positionError ?? bindingPrefError} />
-						</div>
-					)}
-
-					<div
-						className="video-workspace"
-						data-sidebar={
-							!localPrefs.focus_mode && displayPrefs.show_sidebar
-								? "open"
-								: "closed"
+				<div
+					className="video-workspace"
+					data-sidebar={displayPrefs.show_sidebar ? "open" : "closed"}
+				>
+					<VideoStage
+						videoRef={videoRef}
+						fullscreenHostRef={fullscreenHostRef}
+						fullscreenPortalRef={setFullscreenPortal}
+						streamUrl={streamUrl}
+						aspectRatio={aspectRatio}
+						plan={plan}
+						planPending={planPending}
+						planError={planError}
+						preparingJob={preparingJob}
+						mediaError={mediaError}
+						bindingPath={player?.binding?.media_path ?? ""}
+						picker={picker}
+						bindingPending={bindingMutation.isPending}
+						bindingError={
+							bindingMutation.error instanceof Error
+								? bindingMutation.error
+								: null
 						}
-					>
-						<VideoStage
-							videoRef={videoRef}
-							fullscreenHostRef={fullscreenHostRef}
-							fullscreenPortalRef={setFullscreenPortal}
-							streamUrl={streamUrl}
-							aspectRatio={aspectRatio}
-							plan={plan}
-							planPending={planPending}
-							planError={planError}
-							preparingJob={preparingJob}
-							mediaError={mediaError}
-							bindingPath={player?.binding?.media_path ?? ""}
-							picker={picker}
-							bindingPending={bindingMutation.isPending}
-							bindingError={
-								bindingMutation.error instanceof Error
-									? bindingMutation.error
-									: null
+						onBindPath={(path) => bindingMutation.mutate(path)}
+						onConfirmFingerprint={() => {
+							if (player?.binding?.media_path) {
+								bindingMutation.mutate(player.binding.media_path);
 							}
-							onBindPath={(path) => bindingMutation.mutate(path)}
-							onConfirmFingerprint={() => {
-								if (player?.binding?.media_path) {
-									bindingMutation.mutate(player.binding.media_path);
-								}
-							}}
-							onRetryPlan={() =>
-								void runPlaybackPlan(forceTranscodeRef.current)
-							}
-							onCancelJob={(jobId) => void cancelPreparingJob(jobId)}
-							onFallbackTranscode={() => void runPlaybackPlan(true)}
-							onClearMediaError={() => setMediaError(null)}
-							onVideoMetadata={(video) => {
-								if (
-									!activeRef.current ||
-									!mountedRef.current ||
-									video !== videoRef.current ||
-									!initialHydrated.current
-								)
-									return;
-								if (video.videoWidth > 0 && video.videoHeight > 0)
-									setAspectRatio(video.videoWidth / video.videoHeight);
-								const duration =
-									Number.isFinite(video.duration) && video.duration > 0
-										? Math.round(video.duration * 1000)
-										: null;
-								setMediaDurationMs(duration);
-								video.playbackRate = playbackRate;
-								video.volume = localPrefs.volume;
-								video.muted = localPrefs.muted;
-								if (streamUrl && mediaRestoredForStream.current !== streamUrl) {
-									mediaRestoredForStream.current = streamUrl;
-									const targetMs = Math.max(
-										0,
-										Math.min(duration ?? Infinity, currentTimeMsRef.current),
-									);
-									video.currentTime = targetMs / 1000;
-									syncTimelineToMs(targetMs);
-									if (pendingResumePlay.current) {
-										pendingResumePlay.current = false;
-										void video.play().catch(() => {});
-									}
-								}
-							}}
-							onVideoTimeUpdate={(video) => {
-								if (
-									!activeRef.current ||
-									video !== videoRef.current ||
-									video.seeking ||
-									!initialHydrated.current ||
-									!streamUrl ||
-									mediaRestoredForStream.current !== streamUrl
-								)
-									return;
-								const ms = Math.round(video.currentTime * 1000);
-								syncTimelineToMs(ms);
-								if (!video.paused)
-									positionQueueRef.current?.schedule({ position_ms: ms });
-							}}
-							onVideoPlay={(video) => {
-								if (
-									!activeRef.current ||
-									!mountedRef.current ||
-									video !== videoRef.current
-								) {
-									video.pause();
-									return;
-								}
-								if (
-									!initialHydrated.current ||
-									mediaRestoredForStream.current !== video.getAttribute("src")
-								) {
-									pendingResumePlay.current = true;
-									video.pause();
-									return;
-								}
-								setPlaying(true);
-							}}
-							onVideoPause={(video) => {
-								if (video !== videoRef.current) return;
-								setPlaying(false);
-								if (activeRef.current) capturePosition();
-							}}
-							onVideoSeeked={(video) => {
-								if (
-									!activeRef.current ||
-									video !== videoRef.current ||
-									!initialHydrated.current ||
-									!streamUrl ||
-									mediaRestoredForStream.current !== streamUrl
-								)
-									return;
-								const ms = Math.round(video.currentTime * 1000);
-								syncTimelineToMs(ms);
-								positionQueueRef.current?.schedule({ position_ms: ms }, true);
-							}}
-							onVideoEnded={(video) => {
-								if (
-									!activeRef.current ||
-									!mountedRef.current ||
-									video !== videoRef.current ||
-									!loopWindow
-								)
-									return;
-								seekToMs(loopWindow.startMs, { keepLoop: true, play: true });
-							}}
-							onVideoRateChange={(video) => {
-								if (
-									!activeRef.current ||
-									video !== videoRef.current ||
-									!streamUrl ||
-									mediaRestoredForStream.current !== streamUrl
-								)
-									return;
-								setPlaybackRate(video.playbackRate);
-							}}
-							onVideoError={(video) => {
-								if (
-									!activeRef.current ||
-									!mountedRef.current ||
-									video !== videoRef.current
-								)
-									return;
-								setPlaying(false);
-								setMediaError(
-									"当前浏览器无法解码该视频流，请尝试使用兼容转码重新准备。",
+						}}
+						onRetryPlan={() => void runPlaybackPlan(forceTranscodeRef.current)}
+						onCancelJob={(jobId) => void cancelPreparingJob(jobId)}
+						onFallbackTranscode={() => void runPlaybackPlan(true)}
+						onClearMediaError={() => setMediaError(null)}
+						onVideoMetadata={(video) => {
+							if (
+								!activeRef.current ||
+								!mountedRef.current ||
+								video !== videoRef.current ||
+								!initialHydrated.current
+							)
+								return;
+							if (video.videoWidth > 0 && video.videoHeight > 0)
+								setAspectRatio(video.videoWidth / video.videoHeight);
+							const duration =
+								Number.isFinite(video.duration) && video.duration > 0
+									? Math.round(video.duration * 1000)
+									: null;
+							setMediaDurationMs(duration);
+							video.playbackRate = playbackRate;
+							video.volume = localPrefs.volume;
+							video.muted = localPrefs.muted;
+							if (streamUrl && mediaRestoredForStream.current !== streamUrl) {
+								mediaRestoredForStream.current = streamUrl;
+								const targetMs = Math.max(
+									0,
+									Math.min(duration ?? Infinity, currentTimeMsRef.current),
 								);
-							}}
-							onVideoClick={togglePlay}
-							subtitleProps={{
-								placement: localPrefs.subtitle_placement,
-								showPrimary: displayPrefs.show_primary,
-								showSecondary: displayPrefs.show_secondary,
-								subtitleScale: displayPrefs.subtitle_scale,
-								belowFont: localPrefs.below_font,
-								primaryCue: activeCue,
-								secondaryCues: activeSecondaryCues,
-								tokensForCue,
-								dictionaryMode: dictionaryPreferences.mode,
-								dictionaryEnabled: host.active && dictionaryReady,
-								onLookup: handleLookup,
-							}}
-							controlsProps={{
-								playing,
-								canPlayMedia,
-								currentTimeMs: mediaTimeMs,
-								durationMs: effectiveDurationMs,
-								progressFillRef,
-								loopWindow,
-								volume: localPrefs.volume,
-								muted: localPrefs.muted,
-								playbackRate,
-								displayPrefs,
-								subtitlePlacement: localPrefs.subtitle_placement,
-								belowFont: localPrefs.below_font,
-								syncOffsetMs,
-								hasBinding: Boolean(player?.binding),
-								audioStreams:
-									plan && "audio_streams" in plan ? plan.audio_streams : [],
-								selectedAudioStream: plan?.selected_audio_stream ?? null,
-								canFallbackTranscode:
-									plan?.status === "ready"
-										? plan.can_fallback_transcode
-										: false,
-								openMenu,
-								onOpenMenuChange: setOpenMenu,
-								onTogglePlay: togglePlay,
-								onSeek: (timeMs) => seekToMs(timeMs),
-								onPrevCue: stepPrevCue,
-								onReplayCue: replayCurrentCue,
-								onNextCue: stepNextCue,
-								onToggleLoop: toggleLoop,
-								onToggleMute: () =>
-									updateLocalPrefs({ muted: !localPrefs.muted }),
-								onVolumeChange: (volume) =>
-									updateLocalPrefs({
-										volume,
-										muted: volume === 0,
-									}),
-								onPlaybackRateChange: changePlaybackRate,
-								onDisplayPrefsChange: updateDisplayPrefs,
-								onSubtitlePlacementChange: (subtitle_placement) =>
-									updateLocalPrefs({ subtitle_placement }),
-								onBelowFontChange: (below_font) =>
-									updateLocalPrefs({ below_font }),
-								onSyncOffsetChange: changeSyncOffset,
-								onAudioStreamChange: (streamIndex) =>
-									void changeAudioStream(streamIndex),
-								onToggleFocusMode: () =>
-									updateLocalPrefs({ focus_mode: !localPrefs.focus_mode }),
-								onFallbackTranscode: () => void runPlaybackPlan(true),
-								onToggleFullscreen: toggleFullscreen,
-							}}
-							fullscreen={fullscreen}
-							focusMode={localPrefs.focus_mode}
-							idle={idle}
-							onExitFocus={() => updateLocalPrefs({ focus_mode: false })}
-							onPointerActivity={bumpActivity}
-							selectionToolbar={selectionToolbar}
-						/>
+								video.currentTime = targetMs / 1000;
+								syncTimelineToMs(targetMs);
+								if (pendingResumePlay.current) {
+									pendingResumePlay.current = false;
+									void video.play().catch(() => {});
+								}
+							}
+						}}
+						onVideoTimeUpdate={(video) => {
+							if (
+								!activeRef.current ||
+								video !== videoRef.current ||
+								video.seeking ||
+								!initialHydrated.current ||
+								!streamUrl ||
+								mediaRestoredForStream.current !== streamUrl
+							)
+								return;
+							const ms = Math.round(video.currentTime * 1000);
+							syncTimelineToMs(ms, video.paused);
+							if (!video.paused)
+								positionQueueRef.current?.schedule({ position_ms: ms });
+						}}
+						onVideoPlay={(video) => {
+							if (
+								!activeRef.current ||
+								!mountedRef.current ||
+								video !== videoRef.current
+							) {
+								video.pause();
+								return;
+							}
+							if (
+								!initialHydrated.current ||
+								mediaRestoredForStream.current !== video.getAttribute("src")
+							) {
+								pendingResumePlay.current = true;
+								video.pause();
+								return;
+							}
+							setPlaying(true);
+						}}
+						onVideoPause={(video) => {
+							if (video !== videoRef.current) return;
+							setPlaying(false);
+							if (activeRef.current) capturePosition();
+						}}
+						onVideoSeeked={(video) => {
+							if (
+								!activeRef.current ||
+								video !== videoRef.current ||
+								!initialHydrated.current ||
+								!streamUrl ||
+								mediaRestoredForStream.current !== streamUrl
+							)
+								return;
+							const ms = Math.round(video.currentTime * 1000);
+							syncTimelineToMs(ms);
+							positionQueueRef.current?.schedule({ position_ms: ms }, true);
+						}}
+						onVideoEnded={(video) => {
+							if (
+								!activeRef.current ||
+								!mountedRef.current ||
+								video !== videoRef.current ||
+								!loopWindow
+							)
+								return;
+							seekToMs(loopWindow.startMs, { keepLoop: true, play: true });
+						}}
+						onVideoRateChange={(video) => {
+							if (
+								!activeRef.current ||
+								video !== videoRef.current ||
+								!streamUrl ||
+								mediaRestoredForStream.current !== streamUrl
+							)
+								return;
+							setPlaybackRate(video.playbackRate);
+						}}
+						onVideoError={(video) => {
+							if (
+								!activeRef.current ||
+								!mountedRef.current ||
+								video !== videoRef.current
+							)
+								return;
+							setPlaying(false);
+							setMediaError(
+								"当前浏览器无法解码该视频流，请尝试使用兼容转码重新准备。",
+							);
+						}}
+						onVideoClick={togglePlay}
+						subtitleProps={{
+							placement: localPrefs.subtitle_placement,
+							showPrimary: displayPrefs.show_primary,
+							showSecondary: displayPrefs.show_secondary,
+							subtitleScale: displayPrefs.subtitle_scale,
+							belowFont: localPrefs.below_font,
+							primaryCue: activeCue,
+							secondaryCues: activeSecondaryCues,
+							tokensForCue,
+							dictionaryMode: dictionaryPreferences.mode,
+							dictionaryEnabled: host.active && dictionaryReady,
+							onLookup: handleLookup,
+						}}
+						controlsProps={{
+							playing,
+							canPlayMedia,
+							hasPrimaryCues: primaryCues.length > 0,
+							currentTimeMs: mediaTimeMs,
+							durationMs: effectiveDurationMs,
+							progressFillRef,
+							loopWindow,
+							volume: localPrefs.volume,
+							muted: localPrefs.muted,
+							playbackRate,
+							displayPrefs,
+							subtitlePlacement: localPrefs.subtitle_placement,
+							belowFont: localPrefs.below_font,
+							syncOffsetMs,
+							hasBinding: Boolean(player?.binding),
+							audioStreams:
+								plan && "audio_streams" in plan ? plan.audio_streams : [],
+							selectedAudioStream: plan?.selected_audio_stream ?? null,
+							canFallbackTranscode:
+								plan?.status === "ready" ? plan.can_fallback_transcode : false,
+							openMenu,
+							onOpenMenuChange: setOpenMenu,
+							onTogglePlay: togglePlay,
+							onSeek: (timeMs) => seekToMs(timeMs),
+							onSeekBy: seekByMs,
+							onPrevCue: stepPrevCue,
+							onReplayCue: replayCurrentCue,
+							onNextCue: stepNextCue,
+							onToggleLoop: toggleLoop,
+							onToggleMute: toggleMute,
+							onVolumeChange: changeVolume,
+							onPlaybackRateChange: changePlaybackRate,
+							onDisplayPrefsChange: updateDisplayPrefs,
+							onSubtitlePlacementChange: (subtitle_placement) =>
+								updateLocalPrefs({ subtitle_placement }),
+							onBelowFontChange: (below_font) =>
+								updateLocalPrefs({ below_font }),
+							onSyncOffsetChange: changeSyncOffset,
+							onAudioStreamChange: (streamIndex) =>
+								void changeAudioStream(streamIndex),
+							onFallbackTranscode: () => void runPlaybackPlan(true),
+							onToggleFullscreen: toggleFullscreen,
+							isShortcutBlocked: isPlaybackShortcutBlocked,
+						}}
+						fullscreen={fullscreen}
+						idle={idle}
+						onPointerActivity={bumpActivity}
+						selectionToolbar={selectionToolbar}
+					/>
 
-						{!localPrefs.focus_mode && displayPrefs.show_sidebar && (
-							<>
-								<hr
-									className="video-sidebar-resizer"
-									aria-label="调整字幕侧栏宽度"
-									aria-controls={sidebarId}
-									aria-orientation="vertical"
-									aria-valuemin={MIN_SIDEBAR_WIDTH}
-									aria-valuemax={MAX_SIDEBAR_WIDTH}
-									aria-valuenow={localPrefs.sidebar_width}
-									tabIndex={0}
-									onPointerDown={(event) => {
-										if (event.button !== 0) return;
-										event.preventDefault();
-										event.currentTarget.focus();
-										dragRef.current = {
-											pointerId: event.pointerId,
-											startX: event.clientX,
-											startWidth: localPrefs.sidebar_width,
-											lastWidth: localPrefs.sidebar_width,
-										};
-										event.currentTarget.setPointerCapture(event.pointerId);
-									}}
-									onPointerMove={(event) => {
-										const start = dragRef.current;
-										if (start?.pointerId !== event.pointerId) return;
-										// Dragging left widens the right-hand sidebar; dragging right narrows it.
-										const nextWidth = clampSidebarWidth(
-											start.startWidth - (event.clientX - start.startX),
-										);
-										start.lastWidth = nextWidth;
+					{displayPrefs.show_sidebar && (
+						<>
+							<hr
+								className="video-sidebar-resizer"
+								inert={fallbackFullscreen || undefined}
+								aria-label="调整字幕侧栏宽度"
+								aria-controls={sidebarId}
+								aria-orientation="vertical"
+								aria-valuemin={MIN_SIDEBAR_WIDTH}
+								aria-valuemax={MAX_SIDEBAR_WIDTH}
+								aria-valuenow={localPrefs.sidebar_width}
+								tabIndex={0}
+								onPointerDown={(event) => {
+									if (event.button !== 0) return;
+									event.preventDefault();
+									event.currentTarget.focus();
+									dragRef.current = {
+										pointerId: event.pointerId,
+										startX: event.clientX,
+										startWidth: localPrefs.sidebar_width,
+										lastWidth: localPrefs.sidebar_width,
+									};
+									event.currentTarget.setPointerCapture(event.pointerId);
+								}}
+								onPointerMove={(event) => {
+									const start = dragRef.current;
+									if (start?.pointerId !== event.pointerId) return;
+									// Dragging left widens the right-hand sidebar; dragging right narrows it.
+									const nextWidth = clampSidebarWidth(
+										start.startWidth - (event.clientX - start.startX),
+									);
+									start.lastWidth = nextWidth;
+									setLocalPrefs((prev) => ({
+										...prev,
+										sidebar_width: nextWidth,
+									}));
+								}}
+								onPointerUp={(event) => finishResize(event.pointerId)}
+								onLostPointerCapture={(event) => finishResize(event.pointerId)}
+								onPointerCancel={() => {
+									if (dragRef.current) {
+										const startWidth = dragRef.current.startWidth;
 										setLocalPrefs((prev) => ({
 											...prev,
-											sidebar_width: nextWidth,
+											sidebar_width: startWidth,
 										}));
-									}}
-									onPointerUp={(event) => finishResize(event.pointerId)}
-									onLostPointerCapture={(event) =>
-										finishResize(event.pointerId)
+										dragRef.current = null;
 									}
-									onPointerCancel={() => {
-										if (dragRef.current) {
-											const startWidth = dragRef.current.startWidth;
-											setLocalPrefs((prev) => ({
-												...prev,
-												sidebar_width: startWidth,
-											}));
-											dragRef.current = null;
-										}
-									}}
-									onKeyDown={(event) => {
-										const step = event.shiftKey ? 20 : 10;
-										const next =
-											event.key === "ArrowLeft"
-												? localPrefs.sidebar_width + step
-												: event.key === "ArrowRight"
-													? localPrefs.sidebar_width - step
-													: event.key === "Home"
-														? MIN_SIDEBAR_WIDTH
-														: event.key === "End"
-															? MAX_SIDEBAR_WIDTH
-															: null;
-										if (next === null) return;
-										event.preventDefault();
-										updateLocalPrefs({
-											sidebar_width: clampSidebarWidth(next),
-										});
-									}}
+								}}
+								onKeyDown={(event) => {
+									const step = event.shiftKey ? 20 : 10;
+									const next =
+										event.key === "ArrowLeft"
+											? localPrefs.sidebar_width + step
+											: event.key === "ArrowRight"
+												? localPrefs.sidebar_width - step
+												: event.key === "Home"
+													? MIN_SIDEBAR_WIDTH
+													: event.key === "End"
+														? MAX_SIDEBAR_WIDTH
+														: null;
+									if (next === null) return;
+									event.preventDefault();
+									updateLocalPrefs({
+										sidebar_width: clampSidebarWidth(next),
+									});
+								}}
+							/>
+							<aside
+								id={sidebarId}
+								className="video-sidebar"
+								inert={fallbackFullscreen || undefined}
+							>
+								<header className="video-sidebar-header">
+									<h2>字幕</h2>
+									<span>{primaryCues.length} 句</span>
+								</header>
+								<SubtitleSidebar
+									primaryCues={primaryCues}
+									secondaryCues={secondaryCues}
+									showSecondary={displayPrefs.show_secondary}
+									activeCueId={activeCue?.cue_id ?? null}
+									followCueId={
+										followIndex === null
+											? null
+											: (primaryCues[followIndex]?.cue_id ?? null)
+									}
+									interactionCueId={interactionCueId}
+									loopCueId={loopCueId}
+									followPlayback={followPlayback}
+									savedScrollTop={sidebarScrollTop}
+									tokensForCue={tokensForCue}
+									dictionaryMode={dictionaryPreferences.mode}
+									dictionaryEnabled={host.active && dictionaryReady}
+									onJumpToCue={jumpToCue}
+									onInspectCue={setInteractionCueId}
+									onLookup={handleLookup}
+									onFollowChange={setFollowPlayback}
 								/>
-								<aside id={sidebarId} className="video-sidebar">
-									<SubtitleSidebar
-										primaryCues={primaryCues}
-										secondaryCues={secondaryCues}
-										showSecondary={displayPrefs.show_secondary}
-										activeCueId={activeCue?.cue_id ?? null}
-										interactionCueId={interactionCueId}
-										loopCueId={loopCueId}
-										followPlayback={followPlayback}
-										tokensForCue={tokensForCue}
-										dictionaryMode={dictionaryPreferences.mode}
-										dictionaryEnabled={host.active && dictionaryReady}
-										onJumpToCue={(cue) => jumpToCue(cue, true)}
-										onInspectCue={(cue) => setInteractionCueId(cue.cue_id)}
-										onLookup={handleLookup}
-										onPauseFollow={() => setFollowPlayback(false)}
-										onResumeFollow={() => setFollowPlayback(true)}
-									/>
-								</aside>
-							</>
-						)}
-					</div>
-				</>
+							</aside>
+						</>
+					)}
+				</div>
 			)}
 
-			<div ref={setNormalPortal} className="video-dictionary-portal" />
+			<div
+				ref={setNormalPortal}
+				className="video-dictionary-portal"
+				inert={fallbackFullscreen || undefined}
+			/>
 			{!fullscreen && selectionToolbar}
 		</div>
 	);

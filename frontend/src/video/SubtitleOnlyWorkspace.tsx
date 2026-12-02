@@ -1,45 +1,34 @@
-import { type ReactNode, useMemo } from "react";
-import { Link } from "react-router";
+import { useMemo } from "react";
 import { videoExtensions, videoTime } from "../catalog/video-files";
 import type { DictionaryMode } from "../dictionary/preferences";
 import { ManualPath } from "../local-fs/ManualPath";
 import type { useNativePicker } from "../local-fs/native-picker";
-import type { ReturnDestination, returnState } from "../navigation";
 import { InlineError } from "../Shared";
-import { SettingsLink } from "../settings/SettingsNavigation";
 import type { MaterialReadingToken, TimedTextCue } from "./api";
 import { findOverlappingSecondaryCues } from "./timeline";
 import { type VideoLookupHandler, VideoLookupText } from "./VideoLookupText";
 
 export function SubtitleOnlyWorkspace({
-	materialId,
-	detailsState,
-	title,
-	returnTo,
 	primaryCues,
 	secondaryCues,
 	showSecondary,
+	onSecondaryChange,
 	tokensForCue,
 	dictionaryMode,
 	dictionaryEnabled,
-	dictionaryTrigger,
 	onLookup,
 	picker,
 	bindingPending,
 	bindingError,
 	onBindPath,
 }: {
-	materialId: string;
-	detailsState: ReturnType<typeof returnState>;
-	title: string;
-	returnTo: ReturnDestination;
 	primaryCues: readonly TimedTextCue[];
 	secondaryCues: readonly TimedTextCue[];
 	showSecondary: boolean;
+	onSecondaryChange: (show: boolean) => void;
 	tokensForCue: (cueId: string) => readonly MaterialReadingToken[] | undefined;
 	dictionaryMode: DictionaryMode;
 	dictionaryEnabled: boolean;
-	dictionaryTrigger: ReactNode;
 	onLookup: VideoLookupHandler;
 	picker: ReturnType<typeof useNativePicker<"video">>;
 	bindingPending: boolean;
@@ -56,74 +45,6 @@ export function SubtitleOnlyWorkspace({
 
 	return (
 		<div className="video-subtitle-only-page">
-			<header className="video-topbar">
-				<div className="video-topbar-left">
-					<Link
-						className="video-topbar-icon"
-						to="/"
-						aria-label="首页"
-						title="首页"
-					>
-						<svg
-							viewBox="0 0 24 24"
-							width="18"
-							height="18"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.7"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
-						</svg>
-					</Link>
-					<span className="video-topbar-divider" aria-hidden="true" />
-					<Link
-						className="video-topbar-back"
-						to={returnTo.to}
-						state={returnTo.state}
-					>
-						<span aria-hidden="true">←</span>
-						<span>{returnTo.label}</span>
-					</Link>
-				</div>
-				<h1 className="video-topbar-title" title={title}>
-					{title}
-				</h1>
-				<div className="video-topbar-right">
-					{dictionaryTrigger}
-					<Link
-						className="video-topbar-link"
-						to={`/materials/${materialId}/details`}
-						state={detailsState}
-					>
-						视频详情
-					</Link>
-					<SettingsLink
-						materialType="video"
-						className="video-topbar-icon"
-						to="/settings"
-						aria-label="全局设置"
-						title="全局设置"
-					>
-						<svg
-							viewBox="0 0 24 24"
-							width="18"
-							height="18"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.6"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-						</svg>
-					</SettingsLink>
-				</div>
-			</header>
-
 			<div className="video-unbound-banner">
 				<div className="video-unbound-banner-row">
 					<span className="video-unbound-banner-label">尚未关联视频文件</span>
@@ -148,6 +69,23 @@ export function SubtitleOnlyWorkspace({
 						onEdit={() => picker.cancel("video")}
 						onApply={onBindPath}
 					/>
+					{secondaryCues.length > 0 && (
+						<label
+							className="video-document-switch"
+							data-tooltip={showSecondary ? "隐藏副字幕" : "显示副字幕"}
+							data-tooltip-pos="bottom"
+						>
+							副字幕
+							<input
+								type="checkbox"
+								role="switch"
+								className="reading-switch"
+								checked={showSecondary}
+								aria-checked={showSecondary}
+								onChange={(event) => onSecondaryChange(event.target.checked)}
+							/>
+						</label>
+					)}
 				</div>
 				<InlineError error={picker.errorFor("video")} />
 				<InlineError error={bindingError} />

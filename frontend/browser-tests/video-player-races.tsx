@@ -9,7 +9,7 @@ type SceneOptions = {
 	h: BrowserHarness;
 	scene: string;
 	respond: (request: Request) => Promise<Response>;
-	mount: (entry: string) => Promise<() => void>;
+	mount: (entry: string, onRender?: () => void) => Promise<() => void>;
 	stream: (track: number) => string;
 };
 
@@ -466,7 +466,7 @@ async function retention({ h, respond, mount }: SceneOptions) {
 	const alternateTrack = "コメンタリー · aac · 2ch";
 	try {
 		const initial = await loaded();
-		button("播放").click();
+		button("播放 (Space)").click();
 		await until(
 			() => !initial.paused,
 			"Video must be playing before switching audio tracks",
@@ -494,6 +494,22 @@ async function retention({ h, respond, mount }: SceneOptions) {
 			second.paused,
 			"Settings return cannot replay the old intent to start the track",
 		);
+		let hiddenPlayAttempts = 0;
+		const playSecond = second.play.bind(second);
+		second.play = () => {
+			hiddenPlayAttempts++;
+			return playSecond();
+		};
+		second.click();
+		await openSettings();
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		check(
+			second.paused && hiddenPlayAttempts === 0,
+			"Leaving for Settings cancels a pending frame click while the video is retained",
+		);
+		returnToVideo();
+		const returnedSecond = await loaded(2);
+		check(returnedSecond.paused, "The cancelled click cannot replay on return");
 		await switchTrack(originalTrack);
 		await until(
 			() => patchesStarted === 2,
@@ -515,7 +531,7 @@ async function retention({ h, respond, mount }: SceneOptions) {
 			"The latest persisted audio selection must load after the return, still paused",
 		);
 
-		button("播放").click();
+		button("播放 (Space)").click();
 		await until(
 			() => !restoredOriginal.paused,
 			"Video must play before checking delayed metadata",
@@ -800,6 +816,8 @@ export async function videoPlayerRaces(options: SceneOptions) {
 			return cancelSuperseded(options);
 		case "gestures":
 			return gestures(options);
+		case "keyboard":
+			return keyboard(options);
 		case "subtitle-document":
 			return subtitleDocument(options);
 		case "loop":
@@ -822,6 +840,162 @@ function characterPoint(element: HTMLElement, index: number) {
 	};
 }
 
+async function keyboard({ h, mount, respond }: SceneOptions) {
+	const { loaded } = playerControls(h);
+	const check: BrowserHarness["check"] = h.check;
+	let withoutPrimary = false;
+	h.mock(async (request) => {
+		const response = await respond(request);
+		if (withoutPrimary && pathname(request) === playerPath)
+			return Response.json({ ...(await response.json()), primary_cues: [] });
+		return response;
+	});
+	const press = (
+		key: string,
+		options: KeyboardEventInit = {},
+		target: Element = document.body,
+	) => {
+		const event = new KeyboardEvent("keydown", {
+			key,
+			bubbles: true,
+			cancelable: true,
+			...options,
+		});
+		target.dispatchEvent(event);
+		return event.defaultPrevented;
+	};
+	let commits = 0;
+	let dispose = await mount("/materials/video-1", () => {
+		commits++;
+	});
+	try {
+		let video = await loaded();
+		const at = (seconds: number) =>
+			!video.seeking && Math.abs(video.currentTime - seconds) < 0.02;
+		await h.until(() => at(1.7), "Restore cue 2 before keyboard checks");
+		press("ArrowRight");
+		await h.until(() => at(6.7), "Right seeks forward five seconds");
+		press("ArrowLeft", { repeat: true });
+		await h.until(() => at(1.7), "Left repeats five-second seeks");
+		press("ArrowRight", { shiftKey: true });
+		await h.until(() => at(3), "Shift+Right seeks to cue 3");
+		press("ArrowLeft", { shiftKey: true });
+		await h.until(() => at(1.5), "Shift+Left seeks to cue 2");
+		press("m");
+		await h.until(() => video.muted, "M mutes");
+		press("m", { repeat: true });
+		await afterPaint();
+		check(video.muted, "Holding M must not unmute");
+		press("ArrowDown");
+		await h.until(
+			() => !video.muted && video.volume === 0.95,
+			"Down unmutes and lowers volume by 5%",
+		);
+		check(
+			JSON.parse(localStorage.getItem(VIDEO_LOCAL_PREFERENCES_KEY) ?? "{}")
+				.volume === 0.95,
+			"Volume change is persisted",
+		);
+		press("ArrowUp", { repeat: true });
+		await h.until(() => video.volume === 1, "Up repeats volume steps");
+		const progress = requireElement<HTMLElement>(
+			h.container,
+			".video-progress-track",
+		);
+		for (const modifier of ["ctrlKey", "altKey", "metaKey"])
+			check(
+				!press("ArrowRight", { [modifier]: true }, progress),
+				"Modified slider arrows retain native behavior",
+			);
+		check(
+			!press("ArrowDown", {}, progress) && at(1.5),
+			"The focused progress slider does not change volume or seek on modified keys",
+		);
+		progress.focus();
+		const moreButton = requireElement<HTMLButtonElement>(
+			h.container,
+			'button[aria-label="更多播放选项"]',
+		);
+		const pointer = (
+			window as Window & {
+				browserPointer?: (events: object[]) => Promise<void>;
+			}
+		).browserPointer;
+		check(pointer, "Native pointer hover is required");
+		const moreRect = moreButton.getBoundingClientRect();
+		await pointer([
+			{
+				type: "mouseMoved",
+				x: moreRect.left + moreRect.width / 2,
+				y: moreRect.top + moreRect.height / 2,
+			},
+		]);
+		await h.until(
+			() => !!h.container.querySelector(".video-more-menu"),
+			"Hover opens more-options menu without moving slider focus",
+		);
+		check(
+			document.activeElement === progress &&
+				!press("ArrowRight", {}, progress) &&
+				at(1.5),
+			"Progress slider arrows must not seek while an overlay menu is open",
+		);
+		await pointer([{ type: "mouseMoved", x: 10, y: 10 }]);
+		press("Escape");
+		await h.until(
+			() => !h.container.querySelector(".video-more-menu"),
+			"Escape closes hovered menu before playback tick checks",
+		);
+		const fill = requireElement<HTMLElement>(progress, ".video-progress-fill");
+		video.muted = true;
+		await video.play();
+		await h.until(
+			() =>
+				video.currentTime > 2.05 &&
+				Number(progress.getAttribute("aria-valuenow")) >= 2000,
+			"Exact media clock crosses the second boundary",
+		);
+		const initialFill = fill.style.width;
+		const beforeTicks = commits;
+		for (let tick = 0; tick < 4; tick++) {
+			video.dispatchEvent(new Event("timeupdate"));
+			await new Promise(requestAnimationFrame);
+		}
+		check(
+			commits === beforeTicks && fill.style.width !== initialFill,
+			"Within one cue and displayed second, progress advances without a React commit for the player or its list",
+		);
+		video.pause();
+		await h.until(
+			() =>
+				Math.abs(
+					Number(progress.getAttribute("aria-valuenow")) -
+						video.currentTime * 1000,
+				) < 2,
+			"Pausing publishes the exact media position",
+		);
+		dispose();
+		withoutPrimary = true;
+		dispose = await mount("/materials/video-1");
+		video = await loaded();
+		await h.until(
+			() =>
+				!video.seeking && !!h.container.querySelector(".video-sidebar-empty"),
+			"Ready without primary subtitles",
+		);
+		const initial = video.currentTime;
+		press("ArrowRight");
+		await h.until(() => at(initial + 5), "Seek works without primary cues");
+		press("ArrowLeft", { shiftKey: true });
+		press("ArrowRight", { shiftKey: true });
+		await afterPaint();
+		check(at(initial + 5), "Cue navigation without primary cues is a no-op");
+		return "video keyboard: time and cue navigation, repeat, persisted volume, native control isolation, empty track";
+	} finally {
+		dispose();
+	}
+}
+
 async function gestures({ h, mount, respond }: SceneOptions) {
 	const { container, until } = h;
 	const check: BrowserHarness["check"] = h.check;
@@ -834,21 +1008,25 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 		pointer && key,
 		"Gesture regression requires native Chrome pointer and key dispatch",
 	);
-	const clickAt = (point: { x: number; y: number }, modifiers = 0) =>
+	const clickAt = (
+		point: { x: number; y: number },
+		modifiers = 0,
+		clickCount = 1,
+	) =>
 		pointer([
 			{
 				type: "mousePressed",
 				...point,
 				modifiers,
 				button: "left",
-				clickCount: 1,
+				clickCount,
 			},
 			{
 				type: "mouseReleased",
 				...point,
 				modifiers,
 				button: "left",
-				clickCount: 1,
+				clickCount,
 			},
 		]);
 	const lookups: Schema["DictionaryLookupRequest"][] = [];
@@ -872,13 +1050,13 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 			() => overlay("cue-2") !== null,
 			"Restore the dictionary cue in the overlay",
 		);
-		button("专注观看").click();
+		button("收起字幕侧栏").click();
 		await until(
-			() => !!container.querySelector(".video-focus-topbar"),
-			"Enter focus mode",
+			() => !container.querySelector(".video-sidebar"),
+			"Collapse the subtitle sidebar",
 		);
 		const original = overlay("cue-2");
-		check(original, "Focus mode must retain the subtitle surface");
+		check(original, "Collapsing the sidebar must retain the subtitle surface");
 		const hit = characterPoint(original, 0);
 		check(
 			document
@@ -895,20 +1073,20 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 		await clickAt(hit, 8);
 		await until(
 			() => lookups.length === 1 && !!container.querySelector(".dict-card"),
-			"Shift-click lookup must work in focus mode",
+			"Shift-click lookup must work with the sidebar collapsed",
 		);
 		check(
 			lookups[0]?.tokens?.length,
-			"Focused overlay lookup must preserve Sudachi tokens",
+			"Overlay lookup must preserve Sudachi tokens",
 		);
 		await key("Escape");
 		await until(
 			() => !container.querySelector(".dict-card"),
-			"Escape closes the focused word card first",
+			"Escape closes the word card first",
 		);
 		check(
-			container.querySelector(".video-focus-topbar"),
-			"Closing the word card must preserve focus mode",
+			!container.querySelector(".video-sidebar"),
+			"Closing the word card must leave the sidebar collapsed",
 		);
 
 		const selection = document.getSelection();
@@ -941,7 +1119,7 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 			video.paused &&
 				Math.abs(video.currentTime - selectedTime) < 0.05 &&
 				overlay("cue-2") &&
-				button("单句循环").getAttribute("aria-pressed") === "false",
+				button("单句循环 (L)").getAttribute("aria-pressed") === "false",
 			"Selection must block playback, seek, display and loop shortcuts",
 		);
 		button("查选中文字").click();
@@ -955,14 +1133,14 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 		);
 		await until(
 			() => !!container.querySelector(".dict-card"),
-			"Selected text must open a card in focus mode",
+			"Selected text must open a card with the sidebar collapsed",
 		);
 		await key("Escape");
 		selection.removeAllRanges();
-		button("退出专注").click();
+		button("展开字幕侧栏").click();
 		await until(
-			() => !container.querySelector(".video-focus-topbar"),
-			"Exit focus mode for ordinary hover",
+			() => !!container.querySelector(".video-sidebar"),
+			"Reopen the sidebar for ordinary hover",
 		);
 		await pointer([{ type: "mouseMoved", x: 3, y: 3 }]);
 		await key("Shift", "keyDown");
@@ -1012,21 +1190,89 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 			() => !container.querySelector(".dict-config"),
 			"Close dictionary settings before fullscreen",
 		);
-		button("静音").click();
+		button("静音 (M)").click();
 		video.currentTime = 0.5;
-		const fullscreenButton = button("全屏").getBoundingClientRect();
+		const framePoint = () => {
+			const bounds = video.getBoundingClientRect();
+			return {
+				x: bounds.left + bounds.width / 2,
+				y: bounds.top + bounds.height / 3,
+			};
+		};
+		await clickAt(framePoint());
+		await until(
+			() => !video.paused,
+			"A single frame click plays after click disambiguation",
+		);
+		await clickAt(framePoint(), 0, 2);
+		await until(
+			() => video.paused,
+			"A second click reported as a double-click after the window still pauses as a single",
+		);
+		check(
+			Boolean(
+				!document.fullscreenElement &&
+					!video
+						.closest(".video-stage-column")
+						?.hasAttribute("data-fullscreen"),
+			),
+			"A double-click reported after the window must not enter fullscreen",
+		);
+		const playPauseEvents: string[] = [];
+		const recordPlay = () => playPauseEvents.push("play");
+		const recordPause = () => playPauseEvents.push("pause");
+		video.addEventListener("play", recordPlay);
+		video.addEventListener("pause", recordPause);
+		await clickAt(framePoint());
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await clickAt(framePoint(), 0, 2);
+		await until(
+			() =>
+				document.fullscreenElement?.getAttribute("data-fullscreen") === "true",
+			"A double-click on the frame enters native container fullscreen",
+		);
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		const fullscreen = document.fullscreenElement;
+		check(fullscreen, "Fullscreen host must exist");
+		check(
+			video.paused && playPauseEvents.length === 0,
+			"Double-click from paused preserves paused state without spurious play/pause events",
+		);
+		button("播放 (Space)").click();
+		await until(
+			() => !video.paused && playPauseEvents.includes("play"),
+			"Start playback inside fullscreen",
+		);
+		playPauseEvents.length = 0;
+		await clickAt(framePoint());
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await clickAt(framePoint(), 0, 2);
+		await until(
+			() => !document.fullscreenElement,
+			"Double-click exits fullscreen while playing",
+		);
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		check(
+			!video.paused && playPauseEvents.length === 0,
+			`Double-click from playing exits fullscreen without spurious pause/play events (paused=${video.paused}, events=${playPauseEvents.join(",")})`,
+		);
+		video.removeEventListener("play", recordPlay);
+		video.removeEventListener("pause", recordPause);
+		button("暂停 (Space)").click();
+		await until(
+			() => video.paused,
+			"Pause before re-entering fullscreen via button",
+		);
+		const fullscreenButton = button("全屏 (F)").getBoundingClientRect();
 		await clickAt({
 			x: fullscreenButton.left + fullscreenButton.width / 2,
 			y: fullscreenButton.top + fullscreenButton.height / 2,
 		});
 		await until(
-			() =>
-				document.fullscreenElement?.getAttribute("data-fullscreen") === "true",
-			"A real click must enter container fullscreen",
+			() => document.fullscreenElement === fullscreen,
+			"Fullscreen button reenters the same container",
 		);
-		const fullscreen = document.fullscreenElement;
-		check(fullscreen, "Fullscreen host must exist");
-		button("播放").click();
+		button("播放 (Space)").click();
 		await until(
 			() => !video.paused && fullscreen.getAttribute("data-idle") === "true",
 			"Closed dictionary settings must let fullscreen controls fade during active playback",
@@ -1048,7 +1294,7 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 			"An open fullscreen menu must keep playing controls visible after the idle delay",
 		);
 		button("字幕设置").click();
-		button("暂停").click();
+		button("暂停 (Space)").click();
 		video.currentTime = 1.7;
 		await until(
 			() => video.paused && overlay("cue-2") !== null,
@@ -1074,10 +1320,19 @@ async function gestures({ h, mount, respond }: SceneOptions) {
 async function subtitleDocument({ h, mount, respond }: SceneOptions) {
 	const { container, until } = h;
 	const check: BrowserHarness["check"] = h.check;
-	let positionWrites = 0;
+	const writes: Schema["VideoPlaybackPositionUpdate"][] = [];
+	let failPositionWrite = false;
 	h.mock(async (request) => {
 		const path = pathname(request);
-		if (path === positionPath) positionWrites++;
+		if (path === positionPath) {
+			if (failPositionWrite) {
+				return Response.json(
+					{ detail: "保存偏好失败" },
+					{ status: 500, statusText: "Internal Server Error" },
+				);
+			}
+			writes.push(await request.clone().json());
+		}
 		if (path === playerPath) {
 			const player: Schema["VideoPlayerResponse"] = await (
 				await respond(request)
@@ -1096,7 +1351,7 @@ async function subtitleDocument({ h, mount, respond }: SceneOptions) {
 			} satisfies Schema["PlaybackSubtitleOnly"]);
 		return respond(request);
 	});
-	const dispose = await mount("/materials/video-1");
+	let dispose = await mount("/materials/video-1");
 	try {
 		await until(
 			() =>
@@ -1131,7 +1386,7 @@ async function subtitleDocument({ h, mount, respond }: SceneOptions) {
 		}
 		await afterPaint();
 		check(
-			positionWrites === 0,
+			writes.length === 0,
 			"Document shortcuts must not save a playback position",
 		);
 		last.scrollIntoView({ block: "end" });
@@ -1146,7 +1401,45 @@ async function subtitleDocument({ h, mount, respond }: SceneOptions) {
 				!container.querySelector(".video-frame-box"),
 			"The narrow unbound document must fit without a player frame or horizontal overflow",
 		);
-		return "video subtitle document: document keys do not write positions and the final cue is scrollable at 390px in dark mode";
+		const toggle = () =>
+			requireElement<HTMLInputElement>(
+				container,
+				".video-document-switch input",
+			);
+		toggle().click();
+		await until(
+			() =>
+				writes.at(-1)?.display_prefs.show_secondary === false &&
+				!container.querySelector(".video-doc-secondary"),
+			"Hiding translations persists the shared preference",
+		);
+		dispose();
+		dispose = await mount("/materials/video-1");
+		await until(
+			() =>
+				!!container.querySelector(
+					'.video-document-switch[data-tooltip="显示副字幕"]',
+				) && !toggle().checked,
+			"An unbound document restores the hidden translation preference",
+		);
+		toggle().click();
+		await until(
+			() =>
+				!!container.querySelector(".video-doc-secondary") &&
+				writes.at(-1)?.display_prefs.show_secondary === true,
+			"Translations can be re-enabled without rebinding",
+		);
+		check(
+			writes.every((write) => write.position_ms === 1700),
+			"Translation toggles do not move the saved position",
+		);
+		failPositionWrite = true;
+		toggle().click();
+		await until(
+			() => !!container.querySelector(".video-inline-status"),
+			"Unbound subtitle workspace must surface preference persistence errors",
+		);
+		return "video subtitle document: native document keys, readable last cue and persisted translation switch at 390px";
 	} finally {
 		dispose();
 	}
@@ -1196,21 +1489,21 @@ async function loopEdges({ h, mount, respond }: SceneOptions) {
 				),
 			"Select the cue ending at the media duration",
 		);
-		button("单句循环").click();
+		button("单句循环 (L)").click();
 		await until(
-			() => button("单句循环").getAttribute("aria-pressed") === "true",
+			() => button("单句循环 (L)").getAttribute("aria-pressed") === "true",
 			"A nonempty tail cue must become the loop target",
 		);
-		if (video.paused) button("播放").click();
+		if (video.paused) button("播放 (Space)").click();
 		let nearEnd = false;
 		await until(() => {
 			if (video.currentTime > 7.77) nearEnd = true;
 			return nearEnd && video.currentTime < 7.68 && !video.paused;
 		}, "Loop must wrap across a media-end boundary while playing");
 		video.pause();
-		button("单句循环").click();
+		button("单句循环 (L)").click();
 		await until(
-			() => button("单句循环").getAttribute("aria-pressed") === "false",
+			() => button("单句循环 (L)").getAttribute("aria-pressed") === "false",
 			"Turn off the tail loop",
 		);
 		video.currentTime = 1;
@@ -1233,10 +1526,10 @@ async function loopEdges({ h, mount, respond }: SceneOptions) {
 				),
 			"Inspect the subtitle beyond the duration",
 		);
-		button("单句循环").click();
+		button("单句循环 (L)").click();
 		await afterPaint();
 		check(
-			button("单句循环").getAttribute("aria-pressed") === "false" &&
+			button("单句循环 (L)").getAttribute("aria-pressed") === "false" &&
 				video.paused &&
 				video.currentTime < 2,
 			"A loop whose clipped window is empty must not arm, seek or play",

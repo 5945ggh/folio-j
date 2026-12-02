@@ -1,3 +1,4 @@
+import "../reading-switch.css";
 import {
 	isCancelledError,
 	queryOptions,
@@ -76,6 +77,7 @@ export function Dictionary({
 	manageState,
 	onManage,
 	triggerClassName = "dict-trigger",
+	triggerTooltip,
 	triggerChildren,
 	triggerPortal,
 	storageFailed = false,
@@ -98,6 +100,7 @@ export function Dictionary({
 	manageState: ReturnDestination["state"];
 	onManage: () => void;
 	triggerClassName?: string;
+	triggerTooltip?: string;
 	triggerChildren?: ReactNode;
 	/** Omit for inline rendering. Null hides the trigger while the dictionary stays mounted. */
 	triggerPortal?: HTMLElement | null;
@@ -406,11 +409,12 @@ export function Dictionary({
 			className={triggerClassName}
 			aria-label="即时查词"
 			data-tooltip={
-				mode === "off"
+				triggerTooltip ??
+				(mode === "off"
 					? "即时查词"
 					: mode === "click"
 						? "点击查词已开启"
-						: "Shift 悬停查词已开启"
+						: "Shift 悬停查词已开启")
 			}
 			aria-pressed={ready && mode !== "off"}
 			aria-expanded={menu}
@@ -533,6 +537,7 @@ export function Dictionary({
 												<input
 													type="checkbox"
 													role="switch"
+													className="reading-switch"
 													id={`${inputId}-dict-auto-expand`}
 													aria-label="自动扩展查词"
 													aria-describedby={`${inputId}-dict-expand-help`}
@@ -564,6 +569,7 @@ export function Dictionary({
 												<input
 													type="checkbox"
 													role="switch"
+													className="reading-switch"
 													id={`${inputId}-dict-assisted-ranking`}
 													aria-label="辅助排序"
 													aria-describedby={`${inputId}-dict-ranking-help`}

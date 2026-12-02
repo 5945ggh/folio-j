@@ -1,8 +1,17 @@
-import type { CSSProperties, RefObject } from "react";
+import {
+	type CSSProperties,
+	type MouseEvent,
+	type RefObject,
+	useCallback,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { videoExtensions } from "../catalog/video-files";
 import type { DictionaryMode } from "../dictionary/preferences";
 import { ManualPath } from "../local-fs/ManualPath";
 import type { useNativePicker } from "../local-fs/native-picker";
+import { useViewActivity } from "../navigation/view-activity";
 import { InlineError } from "../Shared";
 import { SettingsLink } from "../settings/SettingsNavigation";
 import type {
@@ -27,6 +36,8 @@ const STAGE_LABELS: Record<
 	transcoding: "正在转码为兼容格式…",
 	finalizing: "正在完成播放准备…",
 };
+
+const STAGE_DOUBLE_CLICK_MS = 400;
 
 export function VideoStage({
 	videoRef,
@@ -61,9 +72,7 @@ export function VideoStage({
 	subtitleProps,
 	controlsProps,
 	fullscreen,
-	focusMode,
 	idle,
-	onExitFocus,
 	onPointerActivity,
 	selectionToolbar,
 }: {
@@ -113,15 +122,64 @@ export function VideoStage({
 	};
 	controlsProps: Omit<
 		Parameters<typeof VideoControls>[0],
-		"fullscreen" | "focusMode" | "idle" | "onPointerActivity"
+		"fullscreen" | "idle" | "onPointerActivity" | "buffered"
 	>;
 	fullscreen: boolean;
-	focusMode: boolean;
 	idle: boolean;
-	onExitFocus: () => void;
 	onPointerActivity: () => void;
 	selectionToolbar: React.ReactNode;
 }) {
+	const { active, activation } = useViewActivity();
+	const [buffered, setBuffered] = useState<TimeRanges | null>(null);
+	const pendingClickRef = useRef<{
+		timer: ReturnType<typeof setTimeout>;
+		timeStamp: number;
+		detail: number;
+		paused: boolean;
+	} | null>(null);
+	const onVideoClickRef = useRef(onVideoClick);
+	onVideoClickRef.current = onVideoClick;
+	const cancelPendingClick = useCallback(() => {
+		if (pendingClickRef.current !== null) {
+			clearTimeout(pendingClickRef.current.timer);
+			pendingClickRef.current = null;
+		}
+	}, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: A click belongs to one visible activation and one media element.
+	useLayoutEffect(
+		() => cancelPendingClick,
+		[active, activation, streamUrl, mediaError, cancelPendingClick],
+	);
+
+	const handleFrameClick = (event: MouseEvent<HTMLVideoElement>) => {
+		if (!active) return;
+		const video = event.currentTarget;
+		const pending = pendingClickRef.current;
+		cancelPendingClick();
+		if (pending && pending.paused === video.paused) {
+			if (
+				pending.detail === 1 &&
+				event.detail === 2 &&
+				event.timeStamp - pending.timeStamp < STAGE_DOUBLE_CLICK_MS
+			) {
+				controlsProps.onToggleFullscreen();
+				return;
+			}
+			// An unrelated click or a delayed timer leaves the first click as a single.
+			onVideoClickRef.current();
+		}
+		const paused = video.paused;
+		pendingClickRef.current = {
+			timer: setTimeout(() => {
+				pendingClickRef.current = null;
+				if (videoRef.current === video && video.paused === paused)
+					onVideoClickRef.current();
+			}, STAGE_DOUBLE_CLICK_MS),
+			timeStamp: event.timeStamp,
+			detail: event.detail,
+			paused,
+		};
+	};
 	const stageStyle = {
 		"--video-aspect": String(aspectRatio > 0 ? aspectRatio : 16 / 9),
 		"--video-chrome-height":
@@ -145,24 +203,12 @@ export function VideoStage({
 		<div
 			ref={fullscreenHostRef}
 			className="video-stage-column"
+			tabIndex={-1}
 			data-fullscreen={fullscreen || undefined}
-			data-focus={focusMode || undefined}
 			data-idle={idle || undefined}
 			style={stageStyle}
 			onPointerMove={onPointerActivity}
 		>
-			{focusMode && (
-				<div className="video-focus-topbar" data-idle={idle || undefined}>
-					<button
-						type="button"
-						className="video-focus-exit"
-						onClick={onExitFocus}
-					>
-						退出专注
-					</button>
-				</div>
-			)}
-
 			<div className="video-stage-inner">
 				<div
 					className="video-frame-box"
@@ -176,15 +222,25 @@ export function VideoStage({
 							src={streamUrl}
 							preload="metadata"
 							playsInline
+							onLoadStart={() => setBuffered(null)}
+							onEmptied={() => setBuffered(null)}
+							onProgress={(event) => setBuffered(event.currentTarget.buffered)}
 							onLoadedMetadata={(event) => onVideoMetadata(event.currentTarget)}
 							onTimeUpdate={(event) => onVideoTimeUpdate(event.currentTarget)}
-							onPlay={(event) => onVideoPlay(event.currentTarget)}
-							onPause={(event) => onVideoPause(event.currentTarget)}
+							onPlay={(event) => {
+								if (pendingClickRef.current?.paused) cancelPendingClick();
+								onVideoPlay(event.currentTarget);
+							}}
+							onPause={(event) => {
+								if (pendingClickRef.current?.paused === false)
+									cancelPendingClick();
+								onVideoPause(event.currentTarget);
+							}}
 							onSeeked={(event) => onVideoSeeked(event.currentTarget)}
 							onRateChange={(event) => onVideoRateChange(event.currentTarget)}
 							onError={(event) => onVideoError(event.currentTarget)}
 							onEnded={(event) => onVideoEnded(event.currentTarget)}
-							onClick={onVideoClick}
+							onClick={handleFrameClick}
 						/>
 					) : mediaError ? (
 						<div className="video-stage-state video-stage-dark">
@@ -407,8 +463,8 @@ export function VideoStage({
 
 				<VideoControls
 					{...controlsProps}
+					buffered={streamUrl && !mediaError ? buffered : null}
 					fullscreen={fullscreen}
-					focusMode={focusMode}
 					idle={idle}
 					onPointerActivity={onPointerActivity}
 				/>

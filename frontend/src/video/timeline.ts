@@ -82,6 +82,40 @@ export function findActiveCues(
 	return cuesEndingAfter(cues, upper, subtitleTimeMs);
 }
 
+export function followCueIndex(
+	cues: readonly TimedTextCue[],
+	subtitleTimeMs: number,
+	active: number | null,
+): number | null {
+	if (active !== null || cues.length === 0) return active;
+	let previous = lastCueStartingBefore(cues, subtitleTimeMs, true);
+	if (previous < 0) return 0;
+	const lastEnd = maximumCueEnds(cues)[previous];
+	if (lastEnd === undefined) return null;
+	const next = cues[previous + 1];
+	if (next && subtitleTimeMs - lastEnd >= next.start_ms - subtitleTimeMs)
+		return previous + 1;
+	while (previous > 0 && cues[previous]?.end_ms !== lastEnd) previous--;
+	return previous;
+}
+
+export function nextCueBoundaryMs(
+	cues: readonly TimedTextCue[],
+	timeMs: number,
+	includeFollowAnchor = false,
+): number {
+	const last = lastCueStartingBefore(cues, timeMs, true);
+	let next = cues[last + 1]?.start_ms ?? Infinity;
+	const lastEnd = maximumCueEnds(cues)[last];
+	if (lastEnd !== undefined && lastEnd <= timeMs) {
+		const midpoint = Math.ceil((lastEnd + next) / 2);
+		return includeFollowAnchor && timeMs < midpoint ? midpoint : next;
+	}
+	for (const cue of cuesEndingAfter(cues, last, timeMs))
+		next = Math.min(next, cue.end_ms);
+	return next;
+}
+
 /** Map all secondary cues overlapping a primary cue's [start_ms, end_ms) interval. */
 export function findOverlappingSecondaryCues(
 	secondaryCues: readonly TimedTextCue[],

@@ -566,61 +566,6 @@
 	}
 }
 
-.dict-lookup-toggle input[type="checkbox"] {
-	flex: none;
-	width: 16px;
-	height: 16px;
-	margin: 0;
-	accent-color: var(--reader-accent);
-}
-.dict-lookup-toggle input[role="switch"] {
-	appearance: none;
-	width: 36px;
-	height: 22px;
-	padding: 2px;
-	border: 1px solid var(--reader-muted);
-	border-radius: 999px;
-	background: var(--reader-soft);
-	cursor: pointer;
-}
-.dict-lookup-toggle input[role="switch"]::before {
-	content: "";
-	display: block;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: var(--reader-muted);
-	transform: translateX(0);
-}
-.dict-lookup-toggle input[role="switch"]:checked {
-	border-color: var(--reader-accent);
-	background: var(--reader-accent);
-}
-.dict-lookup-toggle input[role="switch"]:checked::before {
-	transform: translateX(14px);
-	background: var(--reader-bg);
-}
-@media (prefers-reduced-motion: no-preference) {
-	.dict-lookup-toggle input[role="switch"] {
-		transition:
-			background-color 180ms ease,
-			border-color 180ms ease;
-	}
-	.dict-lookup-toggle input[role="switch"]::before {
-		transition:
-			transform 180ms ease,
-			background-color 180ms ease;
-	}
-}
-@media (forced-colors: active) {
-	.dict-lookup-toggle input[role="switch"]::before {
-		background: ButtonText;
-	}
-	.dict-lookup-toggle input[role="switch"]:checked::before {
-		background: Highlight;
-	}
-}
-
 @media (forced-colors: active) {
 	.dict-card:focus-visible,
 	.dict-card :is(h2, .dict-card-head):focus-visible {

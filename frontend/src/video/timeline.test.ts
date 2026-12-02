@@ -7,9 +7,11 @@ import {
 	findActiveCueIndex,
 	findActiveCues,
 	findOverlappingSecondaryCues,
+	followCueIndex,
 	LOOP_PADDING_AFTER_MS,
 	LOOP_PADDING_BEFORE_MS,
 	needsGentleFollowScroll,
+	nextCueBoundaryMs,
 	nextCueIndex,
 	previousCueIndex,
 	resolveLoopTargetIndex,
@@ -37,6 +39,30 @@ const c3: TimedTextCue = {
 	text: "出かけましょう\n公園へ",
 };
 const primaryCues: TimedTextCue[] = [c1, c2, c3];
+
+test("sidebar follows the nearest interval across gaps, including a nested earlier cue", () => {
+	const cues = [c1, { ...c2, start_ms: 1200, end_ms: 1500 }, c3];
+	for (const [time, expected] of [
+		[0, 0],
+		[1200, 1],
+		[1500, 0],
+		[3749, 0],
+		[3750, 2],
+		[8000, 2],
+	] as const) {
+		assert.equal(
+			followCueIndex(cues, time, findActiveCueIndex(cues, time)),
+			expected,
+		);
+	}
+	assert.equal(followCueIndex([], 5000, null), null);
+	assert.equal(nextCueBoundaryMs(cues, 1201), 1500);
+	assert.equal(nextCueBoundaryMs(cues, 1500), 2500);
+	assert.equal(nextCueBoundaryMs(cues, 2500, true), 3750);
+	assert.equal(nextCueBoundaryMs(cues, 3750, true), 5000);
+	assert.equal(nextCueBoundaryMs(cues, 2500), 5000);
+	assert.equal(nextCueBoundaryMs(cues, 7000), Infinity);
+});
 
 test("findActiveCueIndex handles sync_offset_ms positive and negative shifts and gaps", () => {
 	// Zero offset

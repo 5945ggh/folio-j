@@ -4,7 +4,6 @@ export type BelowSubtitleFont = "sans" | "serif";
 export type VideoLocalPreferences = {
 	subtitle_placement: SubtitlePlacement;
 	sidebar_width: number;
-	focus_mode: boolean;
 	volume: number;
 	muted: boolean;
 	below_font: BelowSubtitleFont;
@@ -18,7 +17,6 @@ export const DEFAULT_SIDEBAR_WIDTH = 360;
 export const DEFAULT_VIDEO_LOCAL_PREFERENCES: VideoLocalPreferences = {
 	subtitle_placement: "overlay",
 	sidebar_width: DEFAULT_SIDEBAR_WIDTH,
-	focus_mode: false,
 	volume: 1,
 	muted: false,
 	below_font: "sans",
@@ -61,7 +59,6 @@ export function normalizeVideoLocalPreferences(
 		subtitle_placement:
 			input.subtitle_placement === "below" ? "below" : "overlay",
 		sidebar_width: clampSidebarWidth(input.sidebar_width),
-		focus_mode: input.focus_mode === true,
 		volume: clampVolume(input.volume),
 		muted: input.muted === true,
 		below_font: input.below_font === "serif" ? "serif" : "sans",

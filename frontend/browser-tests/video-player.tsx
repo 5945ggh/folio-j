@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import type { components } from "../src/api/schema";
 import { VIDEO_LOCAL_PREFERENCES_KEY } from "../src/video/preferences";
 import type { BrowserHarness } from "./harness";
@@ -19,7 +20,9 @@ const CUES: Schema["TimedTextCue"][] = Array.from({ length: 20 }, (_, i) => {
 			? "日本語の勉強を始めましょう"
 			: i === 2
 				? "今日はいい天気ですね"
-				: `第${i + 1}文の台詞です`;
+				: i === 18
+					? "大変\nだ"
+					: `第${i + 1}文の台詞です`;
 	return {
 		cue_id: `cue-${i + 1}`,
 		start_ms: start,
@@ -32,7 +35,7 @@ const SECONDARY_CUES: Schema["TimedTextCue"][] = CUES.map((c, i) => ({
 	cue_id: `sec-${i + 1}`,
 	start_ms: c.start_ms,
 	end_ms: c.end_ms,
-	text: `第${i + 1}句参考译文`,
+	text: i === 18 ? "unbroken".repeat(24) : `第${i + 1}句参考译文`,
 }));
 
 const AUDIO_STREAMS: Schema["PlaybackAudioStream"][] = [
@@ -243,7 +246,7 @@ export async function videoPlayerRegression(
 					updated_at: null,
 				},
 				readings_generation_id: "gen-1",
-				primary_cues: CUES,
+				primary_cues: matId === "video-noffmpeg" ? [] : CUES,
 				secondary_cues: SECONDARY_CUES,
 			} satisfies Schema["VideoPlayerResponse"]);
 		}
@@ -523,7 +526,19 @@ export async function videoPlayerRegression(
 			h,
 			scene,
 			respond,
-			mount: (entry) => h.mount(<App />, "/", entry, appRoutes),
+			mount: (entry, onRender) =>
+				h.mount(
+					onRender ? (
+						<Profiler id="video" onRender={onRender}>
+							<App />
+						</Profiler>
+					) : (
+						<App />
+					),
+					"/",
+					entry,
+					appRoutes,
+				),
 			stream: trackStreamUrl,
 		});
 	h.mock(respond);
@@ -557,6 +572,21 @@ export async function videoPlayerRegression(
 			) => Promise<void>;
 		};
 		check(pointer && key, "The browser must provide mouse and keyboard input");
+		const dictionary = btn("即时查词");
+		const dictionaryBounds = dictionary.getBoundingClientRect();
+		await pointer([
+			{
+				type: "mouseMoved",
+				x: dictionaryBounds.left + dictionaryBounds.width / 2,
+				y: dictionaryBounds.top + dictionaryBounds.height / 2,
+			},
+		]);
+		await until(
+			() =>
+				getComputedStyle(dictionary, "::after").opacity === "1" &&
+				getComputedStyle(dictionary, "::after").content.includes("即时查词"),
+			"Hovering the dictionary trigger must reveal the lookup tooltip",
+		);
 		const trigger = btn("更多播放选项");
 		const focusTarget = btn("字幕设置");
 		trigger.scrollIntoView({ block: "center", behavior: "instant" });
@@ -609,8 +639,7 @@ export async function videoPlayerRegression(
 			() => !!menu(),
 			"Hover should reopen before using another control",
 		);
-		const muteButton = btn("静音");
-		await leave();
+		const muteButton = btn("静音 (M)");
 		muteButton.dispatchEvent(
 			new PointerEvent("pointerdown", {
 				bubbles: true,
@@ -620,9 +649,9 @@ export async function videoPlayerRegression(
 		muteButton.click();
 		await until(
 			() => !menu(),
-			"Using another control must preserve delayed hover dismissal",
+			"Using another control must dismiss the menu without waiting for pointer leave",
 		);
-		btn("取消静音").click();
+		btn("取消静音 (M)").click();
 		await leave();
 
 		await hoverTrigger();
@@ -736,6 +765,17 @@ export async function videoPlayerRegression(
 			() => !!container.querySelector(".video-subtitle-menu"),
 			"Subtitle menu must open",
 		);
+		const menuBounds = container
+			.querySelector(".video-subtitle-menu")
+			?.getBoundingClientRect();
+		check(
+			menuBounds &&
+				menuBounds.left >= 0 &&
+				menuBounds.right <= innerWidth &&
+				menuBounds.top >= 0 &&
+				menuBounds.bottom <= innerHeight,
+			"Subtitle controls must fit inside the viewport",
+		);
 		const overlayAfterMenu = container
 			.querySelector(".video-subtitle-overlay")
 			?.getBoundingClientRect().top;
@@ -835,27 +875,61 @@ export async function videoPlayerRegression(
 			);
 		}, "Switching audio stream must save preference, re-plan playback, and preserve position");
 
-		// Focus mode & Escape
-		btn("更多播放选项").click();
+		const { browserKey: key } = window as Window & {
+			browserKey?: (key: string) => Promise<void>;
+		};
+		check(key, "Playback controls require native keyboard input");
+		const rateTrigger = btn("播放倍速");
+		rateTrigger.click();
 		await until(
-			() => !!container.querySelector(".video-more-menu"),
-			"More menu reopens",
+			() => document.activeElement?.getAttribute("aria-checked") === "true",
+			"Opening playback rates must focus the checked item",
 		);
-		const focusLabel = [
-			...container.querySelectorAll(".video-menu-switch"),
-		].find((l) => l.textContent?.includes("专注观看"));
-		focusLabel?.querySelector("input")?.click();
+		await key("Home");
+		await key("ArrowUp");
+		check(
+			document.activeElement?.textContent?.startsWith("2×"),
+			"Rates must wrap from the first to the last option",
+		);
+		await key("ArrowDown");
+		await key("End");
+		await key("Enter");
 		await until(
-			() => !!container.querySelector(".video-focus-topbar"),
-			"Focus mode must activate and hide topbar",
+			() =>
+				videoEl.playbackRate === 2 && document.activeElement === rateTrigger,
+			"Choosing a rate must apply it and return focus",
 		);
-		window.dispatchEvent(
-			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-		);
+		rateTrigger.click();
+		await key("Escape");
 		await until(
-			() => !container.querySelector(".video-focus-topbar"),
-			"Escape must exit focus mode",
+			() =>
+				!container.querySelector(".video-rate-menu") &&
+				document.activeElement === rateTrigger,
+			"Escape must close rates and return focus",
 		);
+
+		btn("静音 (M)").focus();
+		const slider = container.querySelector<HTMLInputElement>(
+			".video-volume-slider",
+		);
+		check(slider, "Missing volume slider");
+		slider.focus();
+		h.inputValue(slider, "0.95");
+		await until(
+			() => Math.abs(videoEl.volume - 0.95) < 0.001,
+			"Changing the volume slider must update the media element",
+		);
+		h.inputValue(slider, "0");
+		await until(
+			() => videoEl.volume === 0 && videoEl.muted,
+			"Zero volume must mute the media element",
+		);
+		btn("取消静音 (M)").click();
+		await until(
+			() => !videoEl.muted && Math.abs(videoEl.volume - 0.95) < 0.001,
+			"Unmuting zero volume must restore the last audible volume",
+		);
+		slider.blur();
 
 		// Click cue body does NOT jump playback; dictionary lookup pauses playback & stays paused on close
 		const timeBeforeBodyClick = videoEl.currentTime;
@@ -880,9 +954,9 @@ export async function videoPlayerRegression(
 		btn("关闭查词设置").click();
 
 		// Start playback first (mute for headless autoplay policy), then click word in cue-2 to trigger lookup -> must pause and pass Sudachi tokens
-		btn("静音").click();
+		btn("静音 (M)").click();
 		await until(() => videoEl.muted, "Mute must apply before play");
-		btn("播放").click();
+		btn("播放 (Space)").click();
 		await until(() => !videoEl.paused, "Video must start playing");
 
 		const textNode = cue2Text.firstChild;
@@ -938,51 +1012,171 @@ export async function videoPlayerRegression(
 		check(videoEl.paused, "Closing word card must NOT auto-resume playback");
 
 		// Interaction cue vs active cue & "回到当前句"
-		const sidebarList = container.querySelector<HTMLElement>(
-			".video-sidebar-list",
+		const sidebarList = () => {
+			const list = container.querySelector<HTMLElement>(".video-sidebar-list");
+			check(list, "Subtitle list must exist on desktop and narrow screens");
+			return list;
+		};
+		const row = (number: number) => {
+			const item = sidebarList().querySelector<HTMLElement>(
+				`[data-cue-id="cue-${number}"]`,
+			);
+			check(item, `Missing subtitle ${number}`);
+			return item;
+		};
+		const visible = (number: number) => {
+			const item = row(number).getBoundingClientRect();
+			const viewport = sidebarList().getBoundingClientRect();
+			return (
+				item.height > 0 &&
+				item.top >= viewport.top - 1 &&
+				item.bottom <= viewport.bottom + 1
+			);
+		};
+		const recovery = () =>
+			container.querySelector<HTMLButtonElement>(
+				".video-follow-button[data-visible]",
+			);
+		const phrase = row(19).querySelector("[data-video-cue-text]");
+		const translation = row(19).querySelector<HTMLElement>(
+			".video-cue-secondary p",
 		);
-		if (sidebarList) {
-			// Jump to cue 18 so active cue is near bottom
-			const cue18Btn = container.querySelector<HTMLButtonElement>(
-				'.video-cue-row[data-cue-id="cue-18"] .video-cue-time',
+		check(phrase && translation, "Bilingual wrapping fixture must exist");
+		const phraseRange = document.createRange();
+		phraseRange.selectNodeContents(phrase);
+		const lines = new Set(
+			Array.from(phraseRange.getClientRects(), (rect) => rect.top),
+		);
+		check(
+			lines.size === 1,
+			"An embedded line break must not strand だ on a separate line in the sidebar",
+		);
+		check(
+			translation.scrollWidth <= translation.clientWidth + 1 &&
+				translation.clientHeight >
+					2 * Number.parseFloat(getComputedStyle(translation).lineHeight),
+			"Long unbroken translations grow the row rather than overflowing",
+		);
+		const wheel = async (deltaY: number) => {
+			const pointer = (
+				window as Window & {
+					browserPointer?: (events: object[]) => Promise<void>;
+				}
+			).browserPointer;
+			check(pointer, "Native wheel input is required");
+			sidebarList().scrollIntoView({ block: "center", behavior: "instant" });
+			const viewport = sidebarList().getBoundingClientRect();
+			await pointer([
+				{
+					type: "mouseWheel",
+					x: viewport.left + viewport.width / 2,
+					y: viewport.top + viewport.height / 2,
+					deltaX: 0,
+					deltaY,
+				},
+			]);
+		};
+		const timestamp =
+			row(18).querySelector<HTMLButtonElement>(".video-cue-time");
+		check(timestamp, "Missing cue timestamp");
+		timestamp.click();
+		videoEl.pause();
+		await until(
+			() =>
+				row(18).dataset.active === "true" &&
+				row(18).getAttribute("aria-current") === "time" &&
+				!row(1).hasAttribute("aria-current") &&
+				row(18).querySelectorAll("button").length === 1 &&
+				visible(18) &&
+				!recovery(),
+			"Automatic scrolling reveals cue 18 with aria-current and single action button without detaching follow",
+		);
+		sidebarList().dispatchEvent(
+			new WheelEvent("wheel", { deltaY: 0, bubbles: true }),
+		);
+		const stationaryTouch = new Touch({
+			identifier: 1,
+			target: sidebarList(),
+			clientY: 60,
+		});
+		for (const type of ["touchstart", "touchmove"])
+			sidebarList().dispatchEvent(
+				new TouchEvent(type, { bubbles: true, touches: [stationaryTouch] }),
 			);
-			check(cue18Btn, "Missing cue-18 timestamp button");
-			cue18Btn.click();
-			await until(
-				() =>
-					container
-						.querySelector('.video-cue-row[data-cue-id="cue-18"]')
-						?.getAttribute("data-active") === "true",
-				"Cue 18 becomes activeCue",
-			);
-			// Inspect cue 1 and trigger user scroll intent
-			const cue1Row = container.querySelector<HTMLElement>(
-				'.video-cue-row[data-cue-id="cue-1"]',
-			);
-			cue1Row
-				?.querySelector(".video-cue-body")
-				?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-			sidebarList.dispatchEvent(
-				new WheelEvent("wheel", { deltaY: -120, bubbles: true }),
-			);
-			await until(
-				() =>
-					cue1Row?.getAttribute("data-interaction") === "true" &&
-					!!container.querySelector(".video-follow-button"),
-				"Manual scroll must pause follow and separate interactionCue from activeCue",
-			);
-			check(
-				container
-					.querySelector('.video-cue-row[data-cue-id="cue-18"]')
-					?.getAttribute("data-active") === "true",
-				"activeCue highlight must remain on cue-18",
-			);
-			btn("↓ 回到当前句").click();
-			await until(
-				() => !container.querySelector(".video-follow-button"),
-				"Clicking 回到当前句 must resume follow",
-			);
-		}
+		await new Promise(requestAnimationFrame);
+		check(!recovery(), "Stationary input must not detach follow");
+		row(1)
+			.querySelector(".video-cue-body")
+			?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		await wheel(-2400);
+		await until(
+			() => !visible(18) && recovery()?.textContent === "↓ 回到当前句",
+			"Scrolling away from a later cue offers downward recovery",
+		);
+		check(
+			row(1).dataset.interaction === "true" &&
+				row(18).dataset.active === "true",
+			"Inspecting text never moves playback",
+		);
+		const cue18 = CUES[17];
+		check(cue18, "Cue 18 must have a following gap");
+		videoEl.currentTime = (cue18.end_ms + syncOffsetMs + 2) / 1000;
+		await until(
+			() => !sidebarList().querySelector("[data-active]"),
+			"Seek into the subtitle gap",
+		);
+		check(
+			recovery()?.textContent === "↓ 回到当前句",
+			"Recovery remains available during a subtitle gap",
+		);
+		btn("↓ 回到当前句").click();
+		await until(
+			() => !recovery() && visible(18),
+			"Recovery actually reveals the nearest cue during the gap",
+		);
+		btn("收起字幕侧栏").click();
+		await until(
+			() => !container.querySelector(".video-sidebar"),
+			"Hide the following list",
+		);
+		videoEl.currentTime = 5.5;
+		await until(() => !videoEl.seeking, "Seek while sidebar is hidden");
+		btn("展开字幕侧栏").click();
+		await until(
+			() =>
+				!!container.querySelector(".video-sidebar") &&
+				visible(9) &&
+				!recovery(),
+			"Reopening a following sidebar reveals the new current cue",
+		);
+		videoEl.currentTime = 0.5;
+		await until(
+			() => visible(1) && row(1).dataset.active === "true",
+			"Follow cue 1",
+		);
+		await wheel(2400);
+		await until(
+			() => !visible(1) && recovery()?.textContent === "↑ 回到当前句",
+			"Scrolling past the current cue offers upward recovery",
+		);
+		const manualTop = sidebarList().scrollTop;
+		btn("收起字幕侧栏").click();
+		await until(
+			() => !container.querySelector(".video-sidebar"),
+			"Hide the manually scrolled list",
+		);
+		btn("展开字幕侧栏").click();
+		await until(
+			() =>
+				recovery()?.textContent === "↑ 回到当前句" &&
+				Math.abs(sidebarList().scrollTop - manualTop) < 1,
+			"Reopen preserves manual reading position and follow state",
+		);
+		btn("↑ 回到当前句").click();
+		await until(
+			() => !recovery() && visible(1),
+			"Upward recovery places cue 1 inside the viewport",
+		);
 
 		dispose();
 
@@ -1098,6 +1292,86 @@ export async function videoPlayerRegression(
 			() => !!container.querySelector("video.video-element"),
 			"Returning from media-tools settings via 继续观看 must re-plan and start playback",
 		);
+		for (const label of [
+			"上一句 (Shift+←)",
+			"重播当前句 (R)",
+			"下一句 (Shift+→)",
+			"单句循环 (L)",
+		]) {
+			check(
+				btn(label).disabled,
+				`${label} must be disabled without primary subtitles`,
+			);
+		}
+		const stage = container.querySelector<HTMLElement>(".video-stage-column");
+		check(stage, "Missing fullscreen host");
+		Object.defineProperty(stage, "requestFullscreen", { value: undefined });
+		const topbar = container.querySelector<HTMLElement>(".video-topbar");
+		const detailsLink =
+			container.querySelector<HTMLAnchorElement>(".video-topbar-link");
+		check(
+			topbar && detailsLink,
+			"Missing topbar controls before fallback fullscreen",
+		);
+		detailsLink.focus();
+		await key("f");
+		await until(
+			() =>
+				stage.dataset.fullscreen === "true" &&
+				getComputedStyle(stage).colorScheme === "dark" &&
+				stage.contains(document.activeElement) &&
+				topbar.inert,
+			"CSS fullscreen must enforce dark palette, isolate background with inert, and move focus into stage",
+		);
+		await key("Tab");
+		check(
+			stage.contains(document.activeElement),
+			"Tab inside CSS fallback fullscreen must stay inside the fullscreen stage",
+		);
+		btn("字幕设置").click();
+		await until(
+			() => !!stage.querySelector(".video-subtitle-menu"),
+			"Subtitle settings must open in fallback fullscreen",
+		);
+		check(
+			stage.querySelectorAll(".video-menu-switch[data-tooltip]").length === 0 &&
+				(stage
+					.querySelector(".video-subtitle-menu")
+					?.textContent?.includes("播放时 C") ??
+					false),
+			"Subtitle menu switches should show inline shortcut hints without clipped tooltips",
+		);
+		await until(
+			() => getComputedStyle(btn("字幕设置")).color === "rgb(236, 236, 236)",
+			"Fullscreen controls must use the neutral dark-theme foreground",
+		);
+		await key("Escape");
+		await until(
+			() =>
+				stage.dataset.fullscreen === "true" &&
+				document.activeElement === btn("字幕设置"),
+			"Escape must return focus to the subtitle trigger before leaving fullscreen",
+		);
+		const repeatEscape = new KeyboardEvent("keydown", {
+			key: "Escape",
+			repeat: true,
+			bubbles: true,
+			cancelable: true,
+		});
+		window.dispatchEvent(repeatEscape);
+		check(
+			repeatEscape.defaultPrevented && stage.dataset.fullscreen === "true",
+			"Holding Escape must not cascade-close fullscreen on repeated keydown",
+		);
+		await key("Escape");
+		await until(
+			() => !stage.dataset.fullscreen && !topbar.inert,
+			"Second distinct Escape must leave fallback fullscreen and restore background interactivity",
+		);
+		check(
+			document.activeElement === detailsLink,
+			"Leaving CSS fallback fullscreen must restore prior focus outside the stage",
+		);
 		check(
 			container.querySelector(".video-topbar-back")?.getAttribute("href") ===
 				"/materials?type=video",
@@ -1182,7 +1456,7 @@ export async function videoPlayerRegression(
 			preserveMounted = true;
 		}
 
-		return `video player ${window.innerWidth}px ${theme}: direct restore, 4-item controls, more menu hover, overlay/below, resizer, sync_offset_ms non-reload, audio switch, focus mode, preparing/cancel, unbound workspace, fingerprint/ffmpeg recovery & lookup verified`;
+		return `video player ${window.innerWidth}px ${theme}: direct restore, menus and keyboard focus, mute recovery, subtitle layout, resizer, offset and audio switching, fallback fullscreen, unbound workspace and playback recovery verified`;
 	} finally {
 		if (!preserveMounted) dispose();
 	}

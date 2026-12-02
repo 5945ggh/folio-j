@@ -51,6 +51,7 @@ const scenarios = selectBrowserScenarios(
 		[1280, 900, "?suite=video-player&scene=force-plan"],
 		[1280, 900, "?suite=video-player&scene=cancel"],
 		[1280, 900, "?suite=video-player&scene=gestures"],
+		[1280, 900, "?suite=video-player&scene=keyboard"],
 		[390, 900, "?suite=video-player&scene=subtitle-document&theme=dark"],
 		[1280, 900, "?suite=video-player&scene=loop"],
 		[1280, 900, "?suite=startup-page"],

@@ -37,7 +37,6 @@ test("preferences validate, clamp, and degrade safely when storage fails", () =>
 	assert.deepEqual(readVideoLocalPreferences(store), {
 		subtitle_placement: "below",
 		sidebar_width: MAX_SIDEBAR_WIDTH,
-		focus_mode: true,
 		volume: 0,
 		muted: false,
 		below_font: "serif",
@@ -55,7 +54,6 @@ test("preferences validate, clamp, and degrade safely when storage fails", () =>
 			{
 				subtitle_placement: "overlay",
 				sidebar_width: 100,
-				focus_mode: false,
 				volume: 0.75,
 				muted: true,
 				below_font: "sans",

@@ -1,0 +1,52 @@
+.reading-switch {
+	flex: none;
+	margin: 0;
+	accent-color: var(--reader-accent);
+}
+.reading-switch[role="switch"] {
+	appearance: none;
+	width: 36px;
+	height: 22px;
+	padding: 2px;
+	border: 1px solid var(--reader-muted);
+	border-radius: 999px;
+	background: var(--reader-soft);
+	cursor: pointer;
+}
+.reading-switch[role="switch"]::before {
+	content: "";
+	display: block;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: var(--reader-muted);
+	transform: translateX(0);
+}
+.reading-switch[role="switch"]:checked {
+	border-color: var(--reader-accent);
+	background: var(--reader-accent);
+}
+.reading-switch[role="switch"]:checked::before {
+	transform: translateX(14px);
+	background: var(--reader-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.reading-switch[role="switch"] {
+		transition:
+			background-color 180ms ease,
+			border-color 180ms ease;
+	}
+	.reading-switch[role="switch"]::before {
+		transition:
+			transform 180ms ease,
+			background-color 180ms ease;
+	}
+}
+@media (forced-colors: active) {
+	.reading-switch[role="switch"]::before {
+		background: ButtonText;
+	}
+	.reading-switch[role="switch"]:checked::before {
+		background: Highlight;
+	}
+}
