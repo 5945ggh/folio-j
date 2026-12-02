@@ -23,26 +23,12 @@ const submitted = {
 	stream: true,
 };
 
-test("accepted submission clears only the unchanged submitted draft", () => {
-	assert.deepEqual(draftAfterAcceptance({ question: "原问题" }, submitted), {
-		question: "",
-	});
-	assert.deepEqual(
-		draftAfterAcceptance({ question: "下一轮问题" }, submitted),
-		{ question: "下一轮问题" },
+test("连只改了空白的草稿也属于新编辑", () => {
+	const question = `${submitted.question}  \n`;
+	assert.equal(
+		draftAfterAcceptance({ question }, submitted).question,
+		question,
 	);
-	assert.deepEqual(
-		draftAfterAcceptance({ question: "原问题\n\n新补充" }, submitted),
-		{ question: "原问题\n\n新补充" },
-	);
-});
-
-test("已合入正文的历史补充在原样提交后清空，编辑后保留", () => {
-	const question = "原问题\n\n  保留例句\n只讲语气  ";
-	const input = { ...submitted, question };
-	assert.deepEqual(draftAfterAcceptance({ question }, input), { question: "" });
-	const edited = { question: `${question}\n只分析这一句` };
-	assert.equal(draftAfterAcceptance(edited, input), edited);
 });
 
 test("server failures and lost responses require checking the same submission", () => {

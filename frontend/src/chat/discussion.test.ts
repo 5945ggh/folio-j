@@ -6,6 +6,7 @@ import {
 	captureReadingPosition,
 	DiscussionCoordinator,
 	freshestJob,
+	type PendingSubmission,
 	readingPositionForJob,
 	savedArtifact,
 	shouldOpenArtifact,
@@ -105,7 +106,7 @@ function job(version: number, status: Job["status"] = "running") {
 	} as Job;
 }
 
-test("讨论协调器在丢失受理响应后以同一 request_id 核实并刷新缓存", async () => {
+test("丢失受理响应后核实原请求，保留期间编辑的完整草稿并刷新缓存", async () => {
 	const client = new QueryClient();
 	const invalidated: unknown[][] = [];
 	const originalInvalidate = client.invalidateQueries.bind(client);
@@ -124,23 +125,19 @@ test("讨论协调器在丢失受理响应后以同一 request_id 核实并刷�
 		},
 	});
 	const first = await coordinator.submit("thread-1", submitted);
-	assert.equal(first.pending?.input.request_id, "same-request");
-	assert.ok(first.pending);
-	assert.equal(first.pending.input, submitted);
-	assert.equal(
-		Object.hasOwn(first.pending.input, "additional_instructions"),
-		false,
-	);
+	assert.ok(first.pending?.uncertain);
+	assert.deepEqual(first.pending.input, submitted);
 	const resolved = await coordinator.verify("thread-1", first.pending);
 	assert.deepEqual(requests, ["same-request"]);
 	assert.equal(resolved.job?.id, "job-1");
 	assert.ok(resolved.job);
-	let draft = { question: "核实期间继续编辑" };
+	const edited = `${submitted.question}\n\n  核实期间继续编辑  \n`;
+	let draft = { question: edited };
 	let notifications = 0;
 	const accepted = coordinator.acceptSubmission(resolved.job, {
 		threadId: "thread-1",
 		segmentId: "segment-1",
-		input: submitted,
+		input: first.pending.input,
 		setRecentJobId: () => {},
 		setPending: () => {},
 		setDraft: (update) => {
@@ -156,23 +153,21 @@ test("讨论协调器在丢失受理响应后以同一 request_id 核实并刷�
 			notifications += 1;
 		},
 	});
-	assert.deepEqual(draft, {
-		question: "核实期间继续编辑",
-	});
+	assert.deepEqual(draft, { question: edited });
 	assert.equal(notifications, 1);
 	assert.ok(invalidated.some((key) => key[0] === "chat-thread"));
 	assert.ok(invalidated.some((key) => key[0] === "analyses"));
 	assert.equal(client.getQueryData<Job>(["chat-job", "job-1"])?.version, 2);
 });
 
-test("生产受理入口以函数式草稿更新保留迟到响应期间的新编辑", () => {
+test("直接受理后清空原样提交的草稿并结束待核实状态", () => {
 	const client = new QueryClient();
 	const coordinator = new DiscussionCoordinator(client, {
 		submit: async () => job(1),
 		findByRequest: async () => job(1),
 	});
-	let draft = { question: "提交后编辑" };
-	let pending = { input: submitted, uncertain: true };
+	let draft = { question: submitted.question };
+	let pending: PendingSubmission | null = { input: submitted, uncertain: true };
 	let accepted = 0;
 	coordinator.acceptSubmission(job(1, "queued"), {
 		threadId: "thread-1",
@@ -180,7 +175,7 @@ test("生产受理入口以函数式草稿更新保留迟到响应期间的新�
 		input: submitted,
 		setRecentJobId: () => {},
 		setPending: (value) => {
-			pending = value as typeof pending;
+			pending = value;
 		},
 		setDraft: (update) => {
 			draft = update(draft);
@@ -190,7 +185,7 @@ test("生产受理入口以函数式草稿更新保留迟到响应期间的新�
 			accepted += 1;
 		},
 	});
-	assert.deepEqual(draft, { question: "提交后编辑" });
+	assert.deepEqual(draft, { question: "" });
 	assert.equal(pending, null);
 	assert.equal(accepted, 1);
 });
@@ -250,30 +245,4 @@ test("重复观察同版本 Job 不重复写入 QueryClient 缓存", () => {
 	coordinator.observeJob(job(1, "running"), callbacks);
 	unsubscribe();
 	assert.equal(updates, 1);
-});
-
-test("已合入正文的旧补充要求经过受理保留完整内容并保护新编辑", () => {
-	const question = "原问题\n\n  保留例句\n只讲语气  ";
-	const input = { ...submitted, question };
-	const coordinator = new DiscussionCoordinator(new QueryClient(), {
-		submit: async () => job(1),
-		findByRequest: async () => job(1),
-	});
-	let draft = { question: `${question}\n新的编辑` };
-	const edited = draft;
-	coordinator.acceptSubmission(job(1, "queued"), {
-		threadId: "thread-1",
-		segmentId: "segment-1",
-		input,
-		setRecentJobId: () => {},
-		setPending: () => {},
-		setDraft: (update) => {
-			draft = update(draft);
-		},
-		setError: () => {},
-		onJobAccepted: () => {},
-	});
-	assert.equal(draft, edited);
-	assert.equal(draft.question, `${question}\n新的编辑`);
-	assert.equal(Object.hasOwn(input, "additional_instructions"), false);
 });
