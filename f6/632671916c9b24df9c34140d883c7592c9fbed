@@ -1,0 +1,52 @@
+frontend/scripts/cdp-pipe.mjs
+  s_e346626c2e3cd4::t_eaa8cf4d4da400 74-75
+  s_e346626c2e3cd4::t_5e1b18ed70d3db 1-73,76-79
+frontend/src/catalog/hooks.ts
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 1,66-70,78-83,104-105,108,110
+frontend/src/catalog/state.test.ts
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 43-44,108
+frontend/src/catalog/SourceDirectory.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 59-60
+frontend/src/catalog/SourceViews.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 62,244
+frontend/src/catalog/state.ts
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 148
+frontend/src/catalog/Books.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 171
+frontend/src/catalog/SourceOverview.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 62
+frontend/src/catalog/VideoDetailFields.tsx
+  s_e346626c2e3cd4::t_33e47fddce660e 31-32
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 2,5,8-9,24
+justfile
+  s_e346626c2e3cd4::t_5e1b18ed70d3db 91-92
+frontend/scripts/test-browser.mjs
+  s_e346626c2e3cd4::t_13d3a3fa531b20 13,378-391,396-397,402-416,418-429,431-432,435-479,482,484,486,633
+  s_e346626c2e3cd4::t_eaa8cf4d4da400 392,430
+frontend/src/catalog/MaterialCardMenu.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 12,15,138
+frontend/scripts/cdp-pipe.test.mjs
+  s_e346626c2e3cd4::t_74f803cb67cbc7 1-25,31-48,53-76
+  s_e346626c2e3cd4::t_eaa8cf4d4da400 26-30,49-52
+frontend/scripts/measure-loading.mjs
+  s_e346626c2e3cd4::t_13d3a3fa531b20 8,52,120,231
+  s_e346626c2e3cd4::t_467bcbcc373187 116-118,132-136,149
+frontend/src/catalog/SourceMaterials.tsx
+  s_e346626c2e3cd4::t_dd9a2a85dd84dd 167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f6632671916c9b24df9c34140d883c7592c9fbed",
+  "prompts": {},
+  "sessions": {
+    "s_e346626c2e3cd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23542-7392-7900-814d-1de0d996d1ac",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
