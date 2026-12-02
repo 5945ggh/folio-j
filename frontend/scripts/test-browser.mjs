@@ -10,6 +10,7 @@ import {
 	browserScreenshotName,
 	selectBrowserScenarios,
 } from "./browser-test-plan.mjs";
+import { verifyThemeBootstrap } from "./browser-theme-bootstrap.mjs";
 import { connectCdpPipe } from "./cdp-pipe.mjs";
 import { findChromium } from "./chromium.mjs";
 import { historicalReaderBaseline } from "./reader-baseline.mjs";
@@ -29,6 +30,7 @@ const scenarios = selectBrowserScenarios(
 		[1280, 900, "?suite=app-theme&system=dark"],
 		[390, 900, "?suite=app-theme&system=light"],
 		[390, 900, "?suite=app-theme&system=dark"],
+		[1280, 900, "?suite=theme-bootstrap"],
 		[1280, 900, "?suite=settings-models"],
 		[390, 900, "?suite=settings-models"],
 		[1280, 900, "?suite=data-location"],
@@ -374,8 +376,11 @@ export default function ObservedMarkdown(props) {
 			{ stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] },
 		);
 		let lastPageState;
+		const pausedModule = { requestId: undefined };
 		const exceptions = new Map();
 		const cdp = connectCdpPipe(browser, (message) => {
+			if (message.method === "Fetch.requestPaused")
+				pausedModule.requestId = message.params.requestId;
 			if (message.method === "Runtime.exceptionThrown") {
 				const details = message.params.exceptionDetails;
 				exceptions.set(details.exceptionId, details);
@@ -580,25 +585,35 @@ export default function ObservedMarkdown(props) {
 				},
 				sessionId,
 			);
-			await command("Page.navigate", { url: destination.href }, sessionId);
-			// Use actual rendering and scroll/ResizeObserver delivery, not virtual time.
-			// Probe from Node so waiting cannot remain bound to a discarded document.
 			let result;
-			while (!result) {
-				const evaluated = await command(
-					"Runtime.evaluate",
-					{
-						expression: `({href: location.href, ready: document.readyState, status: document.querySelector('#result')?.dataset.status, text: document.querySelector('#result')?.textContent})`,
-						returnByValue: true,
-					},
+			if (destination.searchParams.get("suite") === "theme-bootstrap") {
+				const text = await verifyThemeBootstrap(
+					command,
 					sessionId,
+					destination,
+					pausedModule,
 				);
-				if (evaluated.exceptionDetails)
-					throw new Error(JSON.stringify(evaluated.exceptionDetails));
-				lastPageState = evaluated.result.value;
-				if (lastPageState?.href === destination.href && lastPageState.status)
-					result = lastPageState;
-				else await new Promise((resolve) => setTimeout(resolve, 20));
+				result = { status: "passed", text };
+			} else {
+				await command("Page.navigate", { url: destination.href }, sessionId);
+				// Use actual rendering and scroll/ResizeObserver delivery, not virtual time.
+				// Probe from Node so waiting cannot remain bound to a discarded document.
+				while (!result) {
+					const evaluated = await command(
+						"Runtime.evaluate",
+						{
+							expression: `({href: location.href, ready: document.readyState, status: document.querySelector('#result')?.dataset.status, text: document.querySelector('#result')?.textContent})`,
+							returnByValue: true,
+						},
+						sessionId,
+					);
+					if (evaluated.exceptionDetails)
+						throw new Error(JSON.stringify(evaluated.exceptionDetails));
+					lastPageState = evaluated.result.value;
+					if (lastPageState?.href === destination.href && lastPageState.status)
+						result = lastPageState;
+					else await new Promise((resolve) => setTimeout(resolve, 20));
+				}
 			}
 			if (
 				result.status === "passed" &&
@@ -606,7 +621,10 @@ export default function ObservedMarkdown(props) {
 			) {
 				await command(
 					"Runtime.evaluate",
-					{ expression: "document.querySelector('#result').hidden = true" },
+					{
+						expression:
+							"document.querySelector('#result')?.setAttribute('hidden', '')",
+					},
 					sessionId,
 				);
 				const directory = path.resolve(process.env.BROWSER_TEST_SCREENSHOT_DIR);

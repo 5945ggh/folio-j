@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
 import {
 	createThemeController,
 	normalizeThemePreference,
 	resolveTheme,
-	THEME_STORAGE_KEY,
 	type ThemeMode,
 } from "./preference.ts";
 
@@ -134,36 +131,4 @@ test("unreadable storage falls back to system; disposed controllers ignore late 
 	assert.equal(env.cleaned(), 2);
 	assert.deepEqual(env.applied, ["light"]);
 	assert.deepEqual(modes, ["dark"]);
-});
-
-test("the pre-paint bootstrap restores the same choice before the application module loads", () => {
-	const html = readFileSync(
-		new URL("../../index.html", import.meta.url),
-		"utf8",
-	);
-	const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-	assert.ok(script);
-	for (const saved of [null, "light", "dark", "system", "invalid", "blocked"]) {
-		for (const systemDark of [false, true]) {
-			const root = { dataset: { theme: "" } };
-			const meta = { content: "" };
-			runInNewContext(script, {
-				localStorage: {
-					getItem(key: string) {
-						assert.equal(key, THEME_STORAGE_KEY);
-						if (saved === "blocked") throw new Error("Storage unavailable");
-						return saved;
-					},
-				},
-				matchMedia: () => ({ matches: systemDark }),
-				document: { documentElement: root, querySelector: () => meta },
-			});
-			const expected = resolveTheme(
-				normalizeThemePreference(saved),
-				systemDark,
-			);
-			assert.equal(root.dataset.theme, expected);
-			assert.equal(meta.content, expected === "dark" ? "#15181d" : "#f7f8f9");
-		}
-	}
 });
