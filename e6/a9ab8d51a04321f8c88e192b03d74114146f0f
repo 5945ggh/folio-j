@@ -1,0 +1,21 @@
+docs/handovers/text-study/C2_EXACT_CASES.md
+  s_e346626c2e3cd4::t_d6adea9d94c645 7
+docs/handovers/video-modality/PLAN.md
+  s_e346626c2e3cd4::t_d6adea9d94c645 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6a9ab8d51a04321f8c88e192b03d74114146f0f",
+  "prompts": {},
+  "sessions": {
+    "s_e346626c2e3cd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23542-7392-7900-814d-1de0d996d1ac",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
