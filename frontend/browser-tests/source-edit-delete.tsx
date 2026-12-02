@@ -4,6 +4,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useLocation } from "react-router";
 import type { AnalysisDetail } from "../src/analysis/api";
 import type { Book } from "../src/catalog/api";
@@ -456,7 +457,7 @@ export async function sourceEditDelete(h: BrowserHarness) {
 				"Pending deletion locks checkbox and cancel",
 			);
 			checkbox.click();
-			cancelEvent();
+			flushSync(cancelEvent);
 			check(
 				container.querySelector("dialog[open]") && checkbox.checked === cascade,
 				"Pending deletion cannot close or change mode",

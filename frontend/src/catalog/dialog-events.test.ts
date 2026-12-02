@@ -36,24 +36,3 @@ test("弹窗自己的取消请求先阻止浏览器默认关闭，再交给关�
 	);
 	assert.deepEqual(steps, ["prevent", "close"]);
 });
-
-test("提交中的关闭回调拒绝离开时，浏览器也不能自行关闭弹窗", () => {
-	const dialog = new EventTarget();
-	let open = true;
-	let prevented = false;
-	const pending = true;
-	handleDialogCancel(
-		{
-			target: dialog,
-			currentTarget: dialog,
-			preventDefault: () => {
-				prevented = true;
-			},
-		},
-		() => {
-			if (!pending) open = false;
-		},
-	);
-	assert.equal(open, true);
-	assert.equal(prevented, true);
-});
