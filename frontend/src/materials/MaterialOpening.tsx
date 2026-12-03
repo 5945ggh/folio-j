@@ -165,7 +165,7 @@ export function MaterialOpening({
 						previous.material.version_id === material.version_id &&
 						previous.origin?.segmentId === segmentId &&
 						originSeek.isCurrent(previous.origin) &&
-						!originSeek.pending
+						originSeek.pending !== previous.origin
 					) {
 						origin = previous.origin;
 					} else {

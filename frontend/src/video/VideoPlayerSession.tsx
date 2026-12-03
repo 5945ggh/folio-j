@@ -221,6 +221,13 @@ export function VideoPlayerSession({
 	const knownVersionId = player?.version_id ?? initialMaterial?.version_id;
 	const knownGenerationId = player?.readings_generation_id ?? null;
 
+	// A deferred translation belongs to this video version's workspace.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Retire the old version's target on version change.
+	useLayoutEffect(
+		() => () => originSeek.cancelDeferredText(),
+		[originSeek, knownVersionId],
+	);
+
 	const readingsQuery = useQuery({
 		queryKey: videoKeys.readings(id, knownVersionId ?? "", knownGenerationId),
 		queryFn: ({ signal }) =>
@@ -301,7 +308,8 @@ export function VideoPlayerSession({
 	const [interactionCueId, setInteractionCueId] = useState<string | null>(null);
 	const inspectCue = useCallback(
 		(cueId: string) => {
-			if (origin && !origin.ranges.has(cueId)) originSeek.takeOver();
+			const target = originSeek.pending ?? origin;
+			if (target && !target.ranges.has(cueId)) originSeek.takeOver();
 			setInteractionCueId(cueId);
 		},
 		[origin, originSeek],
@@ -740,7 +748,7 @@ export function VideoPlayerSession({
 				video.error ||
 				video.getAttribute("src") !== streamUrl
 			)
-				return;
+				return false;
 			if (mediaRestoredForStream.current !== streamUrl) {
 				mediaRestoredForStream.current = streamUrl;
 				video.playbackRate = playbackRate;
@@ -761,6 +769,7 @@ export function VideoPlayerSession({
 				originSeek.authorizePlayback();
 				void video.play().catch(() => {});
 			}
+			return true;
 		},
 		[
 			effectiveDurationMs,
@@ -1459,14 +1468,14 @@ export function VideoPlayerSession({
 			setLoopCueId(null);
 			setFollowPlayback(false);
 			setInteractionCueId(projected.firstCue);
-			if (canPlayMedia)
-				seekToMs(
-					cueSeekMediaTimeMs(
-						projected,
-						syncOffsetRef.current,
-						effectiveDurationMs,
-					),
-				);
+			const sought = seekToMs(
+				cueSeekMediaTimeMs(
+					projected,
+					syncOffsetRef.current,
+					effectiveDurationMs,
+				),
+			);
+			if (!sought && player.binding) originSeek.deferText(projected);
 			if (fullscreen) toggleFullscreen();
 			setLocated(projected);
 			setLocateError(null);

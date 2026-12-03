@@ -142,7 +142,7 @@ export function projectVideoTextOrigin(
 
 export class VideoOriginSeek {
 	private origin: VideoOrigin | null = null;
-	private phase: "pending" | "consumed" | "user" = "user";
+	private pendingTarget: VideoTextOrigin | null = null;
 	private pauseRequired = false;
 	isCurrent(origin: VideoOrigin | null) {
 		return this.origin === origin;
@@ -150,23 +150,30 @@ export class VideoOriginSeek {
 	enter(origin: VideoOrigin | null) {
 		if (this.origin === origin) return false;
 		this.origin = origin;
-		this.phase = origin ? "pending" : "user";
+		this.pendingTarget = origin;
 		this.pauseRequired = origin !== null;
 		return true;
 	}
 	get pending() {
-		return this.phase === "pending" ? this.origin : null;
+		return this.pendingTarget;
+	}
+	deferText(target: VideoTextOrigin) {
+		this.pendingTarget = target;
+		this.pauseRequired = true;
+	}
+	cancelDeferredText() {
+		if (this.pendingTarget !== this.origin) this.pendingTarget = null;
 	}
 	get keepPaused() {
 		return this.pauseRequired;
 	}
-	consume(origin: VideoOrigin) {
-		if (this.pending !== origin) return false;
-		this.phase = "consumed";
+	consume(target: VideoTextOrigin) {
+		if (this.pendingTarget !== target) return false;
+		this.pendingTarget = null;
 		return true;
 	}
 	takeOver() {
-		this.phase = "user";
+		this.pendingTarget = null;
 	}
 	authorizePlayback() {
 		this.takeOver();
