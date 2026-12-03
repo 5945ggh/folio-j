@@ -42,7 +42,7 @@ async def test_preview_import_reuse_and_atomic_video_lifecycle(
     replacement = tmp_path / "second.mp4"
     replacement.write_bytes(b"replacement")
     secondary = tmp_path / "translation.srt"
-    secondary.write_text("00:00:00,000 --> 00:00:01,500\n只在副轨")
+    secondary.write_text("00:00:00,000 --> 00:00:01,500\n只在副轨", encoding="utf-8")
     body = {"primary": upload(SRT), "secondary": {"path": str(secondary)}}
     async with api_client(db) as client:
         source = (await client.post("/api/sources", json={"title": "来源"})).json()["id"]

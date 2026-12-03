@@ -18,7 +18,7 @@ async def test_legacy_epub_rows_replay_and_resolve(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fixture = Path(__file__).with_name("fixtures") / "legacy-epub-provenance-v1.json"
-    rows: dict[str, dict[str, Any]] = json.loads(fixture.read_text())
+    rows: dict[str, dict[str, Any]] = json.loads(fixture.read_text(encoding="utf-8"))
     origin = rows["segment_material_provenance"]
     task = rows["translation_tasks"]
     fixed_identity = "dad7ded222b67c4978b48fae42da8854063593511b1ef4ac3098fd6755408772"
