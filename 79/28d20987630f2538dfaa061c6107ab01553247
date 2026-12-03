@@ -1,0 +1,23 @@
+frontend/src/video/segment-origin.ts
+  s_e6f4ccbf485e48::t_153a7b9daf0ec9 145,153,158-165,170-172,176
+frontend/src/materials/MaterialOpening.tsx
+  s_e6f4ccbf485e48::t_153a7b9daf0ec9 168
+frontend/src/video/VideoPlayerSession.tsx
+  s_e6f4ccbf485e48::t_153a7b9daf0ec9 224-230,311-312,751,772,1471-1478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7928d20987630f2538dfaa061c6107ab01553247",
+  "prompts": {},
+  "sessions": {
+    "s_e6f4ccbf485e48": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a1e-431c-7212-b796-93f887925428",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
