@@ -1,0 +1,19 @@
+docs/USAGE.md
+  s_e6f4ccbf485e48::t_327a9823d63be7 24-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46eb7ec5ca1b4def2a6609d732120cb4dbb4b816",
+  "prompts": {},
+  "sessions": {
+    "s_e6f4ccbf485e48": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a1e-431c-7212-b796-93f887925428",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
