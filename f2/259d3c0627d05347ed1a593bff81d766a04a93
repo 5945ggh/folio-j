@@ -1,0 +1,21 @@
+backend/tests/test_video_import.py
+  s_e6f4ccbf485e48::t_d62ac5f3d68387 45
+backend/tests/test_legacy_epub_provenance.py
+  s_e6f4ccbf485e48::t_d62ac5f3d68387 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2259d3c0627d05347ed1a593bff81d766a04a93",
+  "prompts": {},
+  "sessions": {
+    "s_e6f4ccbf485e48": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a1e-431c-7212-b796-93f887925428",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
