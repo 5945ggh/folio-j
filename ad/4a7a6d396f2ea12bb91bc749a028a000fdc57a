@@ -1,0 +1,24 @@
+docs/DEVELOPMENT.md
+  s_e6f4ccbf485e48::t_785ff340c07cea 172-173
+docs/handovers/archived/TEST_CONTRACT_AUDIT.md
+  s_e6f4ccbf485e48::t_785ff340c07cea 1-18,20-172
+  s_e6f4ccbf485e48::t_9fb6dd7e8294cd 19
+docs/handovers/README.md
+  s_e6f4ccbf485e48::t_785ff340c07cea 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad4a7a6d396f2ea12bb91bc749a028a000fdc57a",
+  "prompts": {},
+  "sessions": {
+    "s_e6f4ccbf485e48": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a1e-431c-7212-b796-93f887925428",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
