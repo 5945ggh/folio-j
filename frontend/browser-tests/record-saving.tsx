@@ -402,6 +402,7 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 		let chapterCopies = 0;
 		const copyCount = () => chapterCopies;
 		const clone = window.structuredClone;
+		const originalTimeout = window.setTimeout;
 		if (scenario === "latest")
 			window.structuredClone = (value, options) => {
 				const input = value as
@@ -629,6 +630,18 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 					"Reuse must not create or overwrite a segment",
 				);
 			} else {
+				if (scenario === "latest") {
+					window.setTimeout = ((
+						handler: TimerHandler,
+						delay?: number,
+						...args: unknown[]
+					) =>
+						originalTimeout(
+							handler,
+							delay === 12000 ? 300 : delay,
+							...args,
+						)) as typeof window.setTimeout;
+				}
 				if (scenario !== "frozen") button("保存片段").click();
 				await h.until(
 					() => !!h.container.querySelector('[data-segment-id="saved"]'),
@@ -669,12 +682,50 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 						"Lost response retry must reuse identical first ID and payload",
 					);
 			}
+			const noticeId = scenario === "existing" ? "existing" : "saved";
+			await h.until(
+				() =>
+					!!h.container.querySelector(
+						`.study-notice[data-segment-id="${noticeId}"]`,
+					),
+				"Saving or selecting an EPUB segment must show the shared notice",
+			);
+			const notice = h.container.querySelector<HTMLElement>(
+				`.study-notice[data-segment-id="${noticeId}"]`,
+			);
+			check(notice, "Saved notice must be available");
+			const bounds = notice.getBoundingClientRect();
+			check(
+				notice.getAttribute("role") === "status" &&
+					notice.textContent?.includes(
+						scenario === "existing" ? "已关联已有片段" : "已保存为学习片段",
+					) &&
+					notice.querySelector(".study-notice-open")?.textContent ===
+						"打开片段 →" &&
+					bounds.left >= 0 &&
+					bounds.right <= innerWidth + 1,
+				"EPUB notice has the shared actions and fits the viewport",
+			);
+			if (scenario === "latest") {
+				const open =
+					notice.querySelector<HTMLButtonElement>(".study-notice-open");
+				check(open, "Notice must offer an open action");
+				open.focus();
+				await new Promise((resolve) => originalTimeout(resolve, 400));
+				check(notice.isConnected, "Focused saved notice must not auto-dismiss");
+				open.blur();
+				await h.until(
+					() => !notice.isConnected,
+					"Saved notice auto-dismisses after focus leaves",
+				);
+			}
 			check(
 				generated === 0,
 				"Save and history browsing must not generate translations",
 			);
 			completed.push(scenario);
 		} finally {
+			window.setTimeout = originalTimeout;
 			window.structuredClone = clone;
 			if (!preview) dispose();
 		}

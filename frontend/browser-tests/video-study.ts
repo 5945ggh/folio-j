@@ -42,9 +42,14 @@ export async function videoStudyRegression(
 ) {
 	const { until, inputValue, container } = h;
 	const check: BrowserHarness["check"] = h.check;
-	const { browserPointer: pointer, browserKey: key } = window as Window & {
+	const {
+		browserPointer: pointer,
+		browserKey: key,
+		browserResize: resize,
+	} = window as Window & {
 		browserPointer?: (events: object[]) => Promise<void>;
 		browserKey?: (key: string) => Promise<void>;
+		browserResize?: (width: number, height: number) => Promise<void>;
 	};
 	check(pointer && key, "Native Chrome pointer and keyboard required");
 	const fullscreen = scene === "native" || scene === "fallback";
@@ -58,11 +63,14 @@ export async function videoStudyRegression(
 		saving.release();
 	}
 	const requests: string[] = [];
+	const originalTimeout = window.setTimeout;
 	const receipts = new Map<string, Schema["SegmentResponse"]>();
 	let segment: Schema["SegmentResponse"] | null = null;
 	let selected = 0;
 	let selectFails = true;
 	let matches = 0;
+	let pickerRequests = 0;
+	let failBindingPreferences = false;
 	const selectedReferences: Schema["TimedTextProvenance"][] = [];
 	let refreshedPlayer = false;
 	const longText = "語".repeat(513);
@@ -147,6 +155,17 @@ export async function videoStudyRegression(
 		});
 	h.mock(async (request) => {
 		const path = new URL(request.url).pathname;
+		if (gated && path === "/api/local-fs/pick" && request.method === "POST") {
+			pickerRequests++;
+			return Response.json({ status: "cancelled", path: null });
+		}
+		if (
+			failBindingPreferences &&
+			path === "/api/videos/video-1/binding/preferences" &&
+			request.method === "PATCH"
+		) {
+			return Response.json({ detail: "字幕同步保存失败" }, { status: 503 });
+		}
 		if (pendingPlan && !firstPlanRequested && path.endsWith("/playback-plan")) {
 			firstPlanRequested = true;
 			const ready: Schema["PlaybackReady"] = await (
@@ -546,6 +565,18 @@ export async function videoStudyRegression(
 			);
 			button("继续编辑").click();
 		}
+		if (scene === "sidebar") {
+			window.setTimeout = ((
+				handler: TimerHandler,
+				delay?: number,
+				...args: unknown[]
+			) =>
+				originalTimeout(
+					handler,
+					delay === 12000 ? 300 : delay,
+					...args,
+				)) as typeof window.setTimeout;
+		}
 		button("保存片段").click();
 		if (gated) {
 			await until(
@@ -576,9 +607,205 @@ export async function videoStudyRegression(
 			button("重试保存").click();
 		}
 		await until(
-			() => !!container.querySelector(".video-study-feedback a"),
+			() => !!container.querySelector(".study-notice a"),
 			"Saved feedback remains on video",
 		);
+		const notice = element<HTMLElement>(".study-notice");
+		check(
+			notice.getAttribute("role") === "status" &&
+				notice.textContent?.includes("已保存为学习片段") &&
+				notice.querySelector(".study-notice-open")?.textContent ===
+					"打开片段 →" &&
+				fits(notice),
+			"Saved notice uses the shared compact presentation within the viewport",
+		);
+		if (gated) {
+			window.scrollTo({ top: 0, behavior: "instant" });
+			const bind = button("关联视频…");
+			bind.scrollIntoView({ block: "nearest", behavior: "instant" });
+			const bounds = bind.getBoundingClientRect();
+			const point = {
+				x: (bounds.left + bounds.right) / 2,
+				y: (bounds.top + bounds.bottom) / 2,
+			};
+			check(
+				notice.getBoundingClientRect().top > bounds.bottom &&
+					bind.contains(document.elementFromPoint(point.x, point.y)),
+				"Subtitle-only saved notice does not cover the video binding entry",
+			);
+			await pointer([
+				{ type: "mouseMoved", ...point },
+				mouse("mousePressed", point, true),
+				mouse("mouseReleased", point, false),
+			]);
+			await until(
+				() => pickerRequests === 1,
+				"Video binding entry remains operable",
+			);
+			check(
+				notice.isConnected,
+				"Video picker cancellation retains the saved notice",
+			);
+			await until(() => !bind.disabled, "Video picker has closed");
+			const target = cue(".video-subtitle-document", 2);
+			const content = target.firstChild;
+			const native = document.getSelection();
+			check(content instanceof Text && native, "Subtitle selection fixture");
+			const originalText = content.data;
+			content.data += "x";
+			const range = document.createRange();
+			range.selectNodeContents(target);
+			native.removeAllRanges();
+			native.addRange(range);
+			document.dispatchEvent(new Event("selectionchange"));
+			await until(
+				() =>
+					!!container.querySelector(".video-study-feedback") &&
+					!notice.checkVisibility(),
+				"Selection error takes precedence over the retained saved notice",
+			);
+			content.data = originalText;
+			native.removeAllRanges();
+			document.dispatchEvent(new Event("selectionchange"));
+			await until(
+				() =>
+					!container.querySelector(".video-study-feedback") &&
+					notice.checkVisibility(),
+				"Clearing the selection error restores the saved notice",
+			);
+		}
+		if (scene === "sidebar") {
+			await new Promise((resolve) => originalTimeout(resolve, 400));
+			check(notice.isConnected, "Video saved notice remains until dismissed");
+			window.setTimeout = originalTimeout;
+			button("即时查词").click();
+			await until(
+				() =>
+					!!container.querySelector(".dict-config") &&
+					!notice.checkVisibility(),
+				"Opening dictionary settings hides the retained notice",
+			);
+			button("关闭查词设置").click();
+			await until(
+				() => notice.checkVisibility(),
+				"Closing dictionary settings restores the saved notice",
+			);
+		}
+		const checkMenuWithNotice = async () => {
+			button("字幕设置").click();
+			await until(
+				() => !!container.querySelector(".video-subtitle-menu"),
+				"Open subtitle settings with a saved notice",
+			);
+			check(
+				notice.isConnected && !notice.checkVisibility(),
+				"Saved notice is retained but does not cover the open menu",
+			);
+			const menu = element<HTMLElement>(".video-subtitle-menu");
+			const toggle = element<HTMLInputElement>('input[role="switch"]', menu);
+			const rect = toggle.getBoundingClientRect();
+			const point = {
+				x: (rect.left + rect.right) / 2,
+				y: (rect.top + rect.bottom) / 2,
+			};
+			check(
+				toggle.checkVisibility() &&
+					menu.contains(document.elementFromPoint(point.x, point.y)),
+				"The subtitle switch is visible and not covered by the saved notice",
+			);
+			const initial = toggle.checked;
+			const clickToggle = () =>
+				pointer([
+					{ type: "mouseMoved", ...point },
+					mouse("mousePressed", point, true),
+					mouse("mouseReleased", point, false),
+				]);
+			await clickToggle();
+			await until(
+				() => toggle.checked !== initial,
+				"Subtitle switch remains operable",
+			);
+			await clickToggle();
+			await until(() => toggle.checked === initial, "Restore subtitle switch");
+			button("字幕设置").click();
+			await until(
+				() =>
+					!container.querySelector(".video-subtitle-menu") &&
+					notice.checkVisibility(),
+				"Closing the menu restores the saved notice",
+			);
+		};
+		if (scene === "fallback") {
+			check(resize, "Native Chrome resize required for narrow-menu regression");
+			const stage = element<HTMLElement>(".video-stage-column");
+			if (stage.hasAttribute("data-fullscreen")) {
+				stage.focus();
+				await key("Escape");
+				await until(
+					() => !stage.hasAttribute("data-fullscreen"),
+					"Leave fallback fullscreen before testing narrow workspace",
+				);
+			}
+			const previousWidth = innerWidth;
+			const previousHeight = innerHeight;
+			await resize(634, 808);
+			await checkMenuWithNotice();
+			failBindingPreferences = true;
+			button("字幕设置").click();
+			await until(
+				() => !!container.querySelector(".video-subtitle-menu"),
+				"Open subtitle settings to exercise a failed sync write",
+			);
+			button("+100").click();
+			await until(
+				() => !!container.querySelector(".video-inline-status .inline-error"),
+				"Failed subtitle sync displays its persistent inline error",
+			);
+			button("字幕设置").click();
+			await until(
+				() => notice.checkVisibility(),
+				"Saved notice returns below the error",
+			);
+			const error = element<HTMLElement>(".video-inline-status");
+			const action = element<HTMLElement>(".study-notice-open", notice);
+			const bounds = action.getBoundingClientRect();
+			const point = {
+				x: (bounds.left + bounds.right) / 2,
+				y: (bounds.top + bounds.bottom) / 2,
+			};
+			const hit = document.elementFromPoint(point.x, point.y);
+			check(
+				notice.getBoundingClientRect().top >
+					error.getBoundingClientRect().bottom && action.contains(hit),
+				"Persistent inline error and saved action remain accessible",
+			);
+			await resize(previousWidth, previousHeight);
+		}
+		if (fullscreen) {
+			const stage = element<HTMLElement>(".video-stage-column");
+			if (!stage.hasAttribute("data-fullscreen")) {
+				stage.focus();
+				await key("f");
+			}
+			await until(
+				() => stage.hasAttribute("data-fullscreen"),
+				"Restore fullscreen while saved notice is visible",
+			);
+			check(
+				stage.contains(notice) &&
+					notice.checkVisibility() &&
+					getComputedStyle(notice).colorScheme === "dark" &&
+					fits(notice),
+				"Saved notice remains visible and themed inside fullscreen",
+			);
+			if (scene === "fallback") await checkMenuWithNotice();
+			await key("Escape");
+			await until(
+				() => !stage.hasAttribute("data-fullscreen"),
+				"Leave fullscreen with the saved notice intact",
+			);
+			check(notice.isConnected, "Saved notice survives leaving fullscreen");
+		}
 		check(
 			!gated ||
 				(requests.length === 2 &&
@@ -698,8 +925,8 @@ export async function videoStudyRegression(
 			await until(
 				() =>
 					!!container
-						.querySelector(".video-study-feedback")
-						?.textContent?.includes("已选用已有片段"),
+						.querySelector(".study-notice")
+						?.textContent?.includes("已关联已有片段"),
 				"Explicit open after selecting existing",
 			);
 			check(
@@ -710,8 +937,8 @@ export async function videoStudyRegression(
 				"Both drag directions select same provenance without write",
 			);
 		}
-		if (scene === "sidebar" || gated) {
-			element<HTMLAnchorElement>(".video-study-feedback a").click();
+		if (scene === "sidebar" || gated || scene === "fallback") {
+			element<HTMLAnchorElement>(".study-notice a").click();
 			await until(
 				() =>
 					!!container.querySelector(
@@ -729,6 +956,7 @@ export async function videoStudyRegression(
 		}
 		return `Video study: ${scene}, precise request and protected draft`;
 	} finally {
+		window.setTimeout = originalTimeout;
 		pendingPlan?.release();
 		defaults.release();
 		saving.release();

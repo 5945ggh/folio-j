@@ -455,9 +455,10 @@ export async function videoTranslationRegression(
 				(item.getAttribute("aria-label") === label ||
 					item.textContent?.trim() === label),
 		);
-	const { browserPointer, browserKey } = window as Window & {
+	const { browserPointer, browserKey, browserResize } = window as Window & {
 		browserPointer?: (events: object[]) => Promise<void>;
 		browserKey?: (key: string) => Promise<void>;
+		browserResize?: (width: number, height: number) => Promise<void>;
 	};
 	check(browserPointer && browserKey, "Chrome input driver is available");
 	const click = async (label: string, root: ParentNode = container) => {
@@ -992,7 +993,7 @@ export async function videoTranslationRegression(
 			await output("result-seed");
 			saveGate.release();
 			await until(
-				() => !!container.querySelector(".video-study-feedback"),
+				() => !!container.querySelector(".study-notice"),
 				"Hidden draft receives save receipt",
 			);
 			check(
@@ -1002,6 +1003,33 @@ export async function videoTranslationRegression(
 				"Saving over the translation limit keeps original cue and performs no translation",
 			);
 			await output("result-seed");
+			const notice = container.querySelector<HTMLElement>(".study-notice");
+			check(
+				notice && browserResize,
+				"Saved notice and browser resize are available",
+			);
+			await browserResize(650, 400);
+			check(
+				notice.isConnected && !notice.checkVisibility(),
+				"Saved notice stays hidden while the translation panel is open",
+			);
+			const translationCard = card();
+			const closeLabel = translationCard
+				?.querySelector<HTMLElement>('[aria-label^="关闭翻译"]')
+				?.getAttribute("aria-label");
+			check(
+				translationCard && closeLabel,
+				"Translation close action remains available",
+			);
+			await click(closeLabel, translationCard);
+			await until(
+				() => !card() && notice.checkVisibility(),
+				"Closing translation restores the saved notice",
+			);
+			check(
+				notice.querySelector(".study-notice-open")?.checkVisibility(),
+				"Restored notice still offers opening the saved segment",
+			);
 		} else if (scene === "sidebar") {
 			deferTask = true;
 			holdReceipt = true;

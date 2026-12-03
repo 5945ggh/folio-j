@@ -20,6 +20,7 @@ import { useNativePicker } from "../local-fs/native-picker";
 import { type Material, recordOpened, usageKey } from "../materials/api";
 import { useMaterialTranslationActivity } from "../materials/chapter-translations-query";
 import { registerPositionWriter } from "../materials/persistence";
+import { SavedSegmentNotice } from "../materials/SavedSegmentNotice";
 import { StudySegmentPanel } from "../materials/StudySegmentPanel";
 import type { VideoStudyTarget } from "../materials/study-api";
 import { freshestUsage, OpenAction } from "../materials/usage";
@@ -1577,6 +1578,9 @@ export function VideoPlayerSession({
 			style={rootStyle}
 			tabIndex={-1}
 			data-subtitle-only={isUnbound || undefined}
+			data-inline-status-error={
+				(!fullscreen && !!inlineStatusError) || undefined
+			}
 		>
 			{dictionary}
 			{createPortal(
@@ -1592,29 +1596,32 @@ export function VideoPlayerSession({
 						</p>
 					)}
 					{saved && (
-						<p role="status" className="video-study-feedback">
-							{saved.created ? "已保存学习片段。" : "已选用已有片段。"}{" "}
-							<Link
-								to={`/segments/${saved.id}`}
-								state={returnState(
-									{
-										to: `/materials/${id}?${segmentReturn}${location.hash}`,
-										label: videoTitle,
-									},
-									returnTo,
-									`/segments/${saved.id}`,
-								)}
-							>
-								打开片段
-							</Link>
-							<button
-								type="button"
-								aria-label="关闭提示"
-								onClick={() => setSaved(null)}
-							>
-								×
-							</button>
-						</p>
+						<div
+							hidden={
+								openMenu !== null ||
+								translation !== null ||
+								dictionaryOpen ||
+								!!locateError ||
+								!!selectionError
+							}
+						>
+							<SavedSegmentNotice
+								id={saved.id}
+								kind={saved.created ? "created" : "existing"}
+								openAction={{
+									to: `/segments/${saved.id}`,
+									state: returnState(
+										{
+											to: `/materials/${id}?${segmentReturn}${location.hash}`,
+											label: videoTitle,
+										},
+										returnTo,
+										`/segments/${saved.id}`,
+									),
+								}}
+								onClose={() => setSaved(null)}
+							/>
+						</div>
 					)}
 					{translation && player && (
 						<TranslationPanel

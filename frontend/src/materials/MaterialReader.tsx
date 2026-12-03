@@ -179,7 +179,8 @@ import {
 } from "./reader-settings";
 import type { ScreenAnchor } from "./reader-study";
 import { JumpReadingSession, returnOriginLabel } from "./return-origin";
-import { SavedSegmentNotice, SelectionToolbar } from "./StudyOverlays";
+import { SavedSegmentNotice } from "./SavedSegmentNotice";
+import { SelectionToolbar } from "./StudyOverlays";
 import { StudySegmentPanel } from "./StudySegmentPanel";
 import { readerWheelScroll } from "./scroll";
 import {
@@ -3158,8 +3159,9 @@ function Reader({
 					key={savedNotice.serial}
 					id={savedNotice.id}
 					kind={savedNotice.kind}
-					onOpen={() => openStudySegment(savedNotice.id)}
+					openAction={{ onOpen: () => openStudySegment(savedNotice.id) }}
 					onClose={() => setSavedNotice(null)}
+					autoDismiss
 				/>
 			)}
 			{ankiDraft && ankiContext && (
@@ -3194,7 +3196,7 @@ function Reader({
 			)}
 			{ankiNotice && (
 				<div
-					className="reader-study-notice"
+					className="study-notice"
 					role="status"
 					aria-live="polite"
 					data-reader-tool=""
@@ -3202,7 +3204,7 @@ function Reader({
 					<span>{ankiNotice.message}</span>
 					<button
 						type="button"
-						className="reader-study-notice-close"
+						className="study-notice-close"
 						aria-label="关闭通知"
 						onClick={() => setAnkiNotice(null)}
 					>

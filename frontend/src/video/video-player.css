@@ -42,6 +42,13 @@
 	--reader-accent: var(--video-accent);
 	--reader-on-accent-soft: var(--video-on-accent-soft);
 	--reader-accent-soft: var(--video-accent-soft);
+	--reader-accent-soft-hover: color-mix(
+		in srgb,
+		var(--reader-accent-soft) 78%,
+		var(--reader-on-accent-soft)
+	);
+	--reader-tool-hover-bg: var(--video-surface-hover);
+	--reader-tool-focus: var(--video-accent);
 	--reader-selection-bg: light-dark(#5d84ce52, #7a9ee066);
 	--reader-error: light-dark(#a3443e, #ef9a9a);
 	--selection-actions-fg: var(--video-fg);
@@ -669,8 +676,13 @@
 	background: var(--video-surface);
 	color: var(--video-fg);
 }
-.video-study-feedback button {
-	margin-left: 8px;
+.video-player-root:is(
+		[data-subtitle-only="true"],
+		[data-inline-status-error="true"]
+	)
+	.study-notice {
+	top: auto;
+	bottom: 16px;
 }
 .video-player-root .study-segment-panel dialog {
 	background: var(--video-popover-base);
