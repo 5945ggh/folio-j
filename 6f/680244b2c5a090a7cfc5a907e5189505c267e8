@@ -1,0 +1,39 @@
+frontend/src/dictionary/Dictionary.tsx
+  s_ea3c68e1e9c419::t_48baac15375058 1,540,572
+frontend/src/materials/ReaderControls.tsx
+  s_ea3c68e1e9c419::t_48baac15375058 2,453,473
+frontend/src/settings/SegmentContextSettings.tsx
+  s_ea3c68e1e9c419::t_48baac15375058 5,114
+frontend/src/materials/reader-settings.css
+  s_ea3c68e1e9c419::t_febcea5fcae313 106
+frontend/src/video/VideoControls.tsx
+  s_ea3c68e1e9c419::t_48baac15375058 13,769,788,1045
+frontend/src/video/SubtitleOnlyWorkspace.tsx
+  s_ea3c68e1e9c419::t_48baac15375058 7,85
+frontend/src/settings/ProviderSettings.tsx
+  s_ea3c68e1e9c419::t_48baac15375058 6,330
+frontend/src/switch.css
+  s_ea3c68e1e9c419::t_febcea5fcae313 1-62
+docs/DESIGN_SYSTEM.md
+  s_ea3c68e1e9c419::t_30c8aacf0d4018 72,74
+frontend/src/settings/settings-refresh.css
+  s_ea3c68e1e9c419::t_febcea5fcae313 573-576
+frontend/src/chat/Workbench.tsx
+  s_ea3c68e1e9c419::t_48baac15375058 25,909
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f680244b2c5a090a7cfc5a907e5189505c267e8",
+  "prompts": {},
+  "sessions": {
+    "s_ea3c68e1e9c419": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23a6f-06b9-71e2-8e39-df4ff522d9a1",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
