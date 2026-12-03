@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { api } from "../api/client";
 import { errorMessage, requireData } from "../content";
 import { ConfirmDialog, InlineError } from "../Shared";
+import "../switch.css";
 import { type Model, type Provider, settingsKeys } from "./api";
 import { summarizeProvider } from "./provider-presentation";
 import { ModelEditor, ProviderEditor } from "./providers/ProviderEditors";
@@ -326,7 +327,7 @@ function ProviderDetail({
 							<input
 								type="checkbox"
 								role="switch"
-								className="learning-context-switch"
+								className="app-switch learning-context-switch"
 								aria-checked={provider.enabled}
 								checked={provider.enabled}
 								disabled={toggle.isPending}

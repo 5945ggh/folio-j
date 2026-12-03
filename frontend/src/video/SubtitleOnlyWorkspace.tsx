@@ -4,6 +4,7 @@ import type { DictionaryMode } from "../dictionary/preferences";
 import { ManualPath } from "../local-fs/ManualPath";
 import type { useNativePicker } from "../local-fs/native-picker";
 import { InlineError } from "../Shared";
+import "../switch.css";
 import type { MaterialReadingToken, TimedTextCue } from "./api";
 import { findOverlappingSecondaryCues } from "./timeline";
 import { type VideoLookupHandler, VideoLookupText } from "./VideoLookupText";
@@ -81,7 +82,7 @@ export function SubtitleOnlyWorkspace({
 							<input
 								type="checkbox"
 								role="switch"
-								className="reading-switch"
+								className="app-switch reading-switch"
 								checked={showSecondary}
 								aria-checked={showSecondary}
 								onChange={(event) => onSecondaryChange(event.target.checked)}

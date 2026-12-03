@@ -570,49 +570,14 @@
 	flex: 1;
 }
 .settings-page .learning-context-switch {
-	appearance: none;
-	flex: none;
-	width: 36px;
-	height: 22px;
-	margin: 0;
-	padding: 2px;
-	border: 1px solid var(--settings-muted);
-	border-radius: 999px;
-	background: var(--color-surface-subtle);
-	cursor: pointer;
-}
-.settings-page .learning-context-switch::before {
-	content: "";
-	display: block;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: var(--settings-muted);
-	transform: translateX(0);
-}
-.settings-page .learning-context-switch:checked {
-	border-color: var(--settings-primary);
-	background: var(--settings-primary);
-}
-.settings-page .learning-context-switch:checked::before {
-	transform: translateX(14px);
-	background: var(--color-text-on-accent);
+	--switch-border: var(--settings-muted);
+	--switch-track: var(--color-surface-subtle);
+	--switch-thumb: var(--settings-muted);
+	--switch-active: var(--settings-primary);
 }
 .settings-page .learning-context-switch:focus-visible {
 	outline: 1px solid var(--color-focus);
 	outline-offset: 3px;
-}
-@media (prefers-reduced-motion: no-preference) {
-	.settings-page .learning-context-switch {
-		transition:
-			background-color 180ms ease,
-			border-color 180ms ease;
-	}
-	.settings-page .learning-context-switch::before {
-		transition:
-			transform 180ms ease,
-			background-color 180ms ease;
-	}
 }
 .settings-page .learning-range-heading {
 	margin: 24px 0 10px;
@@ -634,12 +599,4 @@
 	padding-inline: 4px;
 	font-size: 13px;
 	font-weight: 500;
-}
-@media (forced-colors: active) {
-	.settings-page .learning-context-switch::before {
-		background: ButtonText;
-	}
-	.settings-page .learning-context-switch:checked::before {
-		background: Highlight;
-	}
 }

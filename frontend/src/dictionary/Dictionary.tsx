@@ -1,4 +1,4 @@
-import "../reading-switch.css";
+import "../switch.css";
 import {
 	isCancelledError,
 	queryOptions,
@@ -537,7 +537,7 @@ export function Dictionary({
 												<input
 													type="checkbox"
 													role="switch"
-													className="reading-switch"
+													className="app-switch reading-switch"
 													id={`${inputId}-dict-auto-expand`}
 													aria-label="自动扩展查词"
 													aria-describedby={`${inputId}-dict-expand-help`}
@@ -569,7 +569,7 @@ export function Dictionary({
 												<input
 													type="checkbox"
 													role="switch"
-													className="reading-switch"
+													className="app-switch reading-switch"
 													id={`${inputId}-dict-assisted-ranking`}
 													aria-label="辅助排序"
 													aria-describedby={`${inputId}-dict-ranking-help`}

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import "../switch.css";
 import type { Settings } from "./api";
 import { restoreReaderPanelFocus } from "./motion";
 import {
@@ -449,6 +450,7 @@ export function ReaderSettings({
 							<span>展示阅读记录下划线</span>
 							<input
 								type="checkbox"
+								className="app-switch reading-switch"
 								aria-label="展示阅读记录下划线"
 								role="switch"
 								aria-checked={ui.marks.studySegmentUnderlines}
@@ -468,6 +470,7 @@ export function ReaderSettings({
 							<span>展示阅读记录页边入口</span>
 							<input
 								type="checkbox"
+								className="app-switch reading-switch"
 								aria-label="展示阅读记录页边入口"
 								role="switch"
 								aria-checked={ui.marks.studySegmentMargins}

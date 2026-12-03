@@ -1,0 +1,62 @@
+.app-switch {
+	--switch-border: var(--color-text-muted);
+	--switch-track: var(--color-surface-muted);
+	--switch-thumb: var(--color-text-muted);
+	--switch-active: var(--accent-solid);
+	--switch-active-thumb: var(--color-text-on-accent);
+	appearance: none;
+	flex: none;
+	width: 36px;
+	height: 22px;
+	margin: 0;
+	padding: 2px;
+	border: 1px solid var(--switch-border);
+	border-radius: 999px;
+	background: var(--switch-track);
+	cursor: pointer;
+}
+.app-switch::before {
+	content: "";
+	display: block;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: var(--switch-thumb);
+	transform: translateX(0);
+}
+.app-switch:checked {
+	border-color: var(--switch-active);
+	background: var(--switch-active);
+}
+.app-switch:checked::before {
+	transform: translateX(14px);
+	background: var(--switch-active-thumb);
+}
+.app-switch.reading-switch {
+	--switch-border: var(--reader-muted);
+	--switch-track: var(--reader-soft);
+	--switch-thumb: var(--reader-muted);
+	--switch-active: var(--reader-accent);
+	--switch-active-thumb: var(--reader-bg);
+	accent-color: var(--reader-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.app-switch {
+		transition:
+			background-color 180ms ease,
+			border-color 180ms ease;
+	}
+	.app-switch::before {
+		transition:
+			transform 180ms ease,
+			background-color 180ms ease;
+	}
+}
+@media (forced-colors: active) {
+	.app-switch::before {
+		background: ButtonText;
+	}
+	.app-switch:checked::before {
+		background: Highlight;
+	}
+}

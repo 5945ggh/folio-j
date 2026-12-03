@@ -103,59 +103,12 @@
 	margin: 12px 0;
 	gap: 16px;
 }
-.reader-settings-toggle input[type="checkbox"] {
+.reader-settings-toggle input[type="checkbox"]:not(.app-switch) {
 	flex: none;
 	width: 16px;
 	height: 16px;
 	margin: 0;
 	accent-color: var(--reader-accent);
-}
-.reader-settings-toggle input[role="switch"] {
-	appearance: none;
-	width: 36px;
-	height: 22px;
-	padding: 2px;
-	border: 1px solid var(--reader-muted);
-	border-radius: 999px;
-	background: var(--reader-soft);
-	cursor: pointer;
-}
-.reader-settings-toggle input[role="switch"]::before {
-	content: "";
-	display: block;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: var(--reader-muted);
-	transform: translateX(0);
-}
-.reader-settings-toggle input[role="switch"]:checked {
-	border-color: var(--reader-accent);
-	background: var(--reader-accent);
-}
-.reader-settings-toggle input[role="switch"]:checked::before {
-	transform: translateX(14px);
-	background: var(--reader-bg);
-}
-@media (prefers-reduced-motion: no-preference) {
-	.reader-settings-toggle input[role="switch"] {
-		transition:
-			background-color 180ms ease,
-			border-color 180ms ease;
-	}
-	.reader-settings-toggle input[role="switch"]::before {
-		transition:
-			transform 180ms ease,
-			background-color 180ms ease;
-	}
-}
-@media (forced-colors: active) {
-	.reader-settings-toggle input[role="switch"]::before {
-		background: ButtonText;
-	}
-	.reader-settings-toggle input[role="switch"]:checked::before {
-		background: Highlight;
-	}
 }
 .reader-settings .reader-settings-disclosure {
 	margin-top: 12px;

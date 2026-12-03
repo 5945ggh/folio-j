@@ -22,6 +22,7 @@ import { Markdown } from "../analysis/Markdown";
 import { queries, RequestError, type Segment } from "../content";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
+import "../switch.css";
 import { getProviders, getSettings, settingsKeys } from "../settings/api";
 import {
 	chatKeys,
@@ -905,7 +906,7 @@ function ThreadPanel({
 							<label className="chat-stream-choice">
 								<span>流式生成</span>
 								<input
-									className="chat-stream-switch"
+									className="app-switch chat-stream-switch"
 									type="checkbox"
 									role="switch"
 									aria-checked={stream}

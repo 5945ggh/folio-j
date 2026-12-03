@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { RequestError } from "../content";
 import { InlineError } from "../Shared";
+import "../switch.css";
 import { useAutosavingFields } from "./AutosavingSettings";
 import {
 	getSegmentContextSettings,
@@ -110,7 +111,7 @@ function ContextForm({ settings }: { settings: SegmentContextSettings }) {
 						<small>保存片段前可以修改或清空前后文。</small>
 					</span>
 					<input
-						className="learning-context-switch"
+						className="app-switch learning-context-switch"
 						type="checkbox"
 						role="switch"
 						aria-checked={draft.fields.enabled}

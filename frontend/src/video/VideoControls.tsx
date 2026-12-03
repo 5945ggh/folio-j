@@ -10,7 +10,7 @@ import {
 	useState,
 } from "react";
 import { videoTime } from "../catalog/video-files";
-import "../reading-switch.css";
+import "../switch.css";
 import { useHoverMenu } from "../use-hover-menu";
 import type { PlaybackAudioStream, VideoDisplayPreferences } from "./api";
 import type { BelowSubtitleFont, SubtitlePlacement } from "./preferences";
@@ -766,7 +766,7 @@ export function VideoControls({
 									<input
 										type="checkbox"
 										role="switch"
-										className="reading-switch"
+										className="app-switch reading-switch"
 										aria-checked={displayPrefs.show_primary}
 										aria-keyshortcuts="C"
 										checked={displayPrefs.show_primary}
@@ -785,7 +785,7 @@ export function VideoControls({
 									<input
 										type="checkbox"
 										role="switch"
-										className="reading-switch"
+										className="app-switch reading-switch"
 										aria-checked={displayPrefs.show_secondary}
 										aria-keyshortcuts="V"
 										checked={displayPrefs.show_secondary}
@@ -1042,7 +1042,7 @@ export function VideoControls({
 									<input
 										type="checkbox"
 										role="switch"
-										className="reading-switch"
+										className="app-switch reading-switch"
 										aria-checked={displayPrefs.pause_on_lookup}
 										checked={displayPrefs.pause_on_lookup}
 										onChange={(event) =>
