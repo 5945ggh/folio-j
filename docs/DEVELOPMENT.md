@@ -169,6 +169,8 @@ test -s "${loop_dir:?}/learning.db" &&
 
 `node frontend/scripts/measure-reader.mjs` 测量当前实现。加 `--baseline` 时，隔离 Vite 从固定提交 `ae44fc8` 读取 `MaterialReader.tsx`、`reader-frames.ts`、`position.ts`、`study-marks-query.ts` 和 `chapter-translations-query.ts`，在内存中替换这五个模块；其余代码、依赖与离线夹具沿用当前版本，不切换工作树或修改生产文件。这是 2026-10-24 阅读会话保留优化的局部历史对照，不代表完整旧版应用；本地 Git 必须包含该提交及五个文件，浅克隆或源码 ZIP 可能不具备。日常测量使用当前模式即可。
 
+普通 `reader-session` 测量在开始计时前已加载 EPUB 模块，`cold open` 不包含该模块的首次加载耗时；这组数据用于观察会话呈现与往返，不能作为生产首次进入的完整耗时。若调整为包含懒加载，应另建基线。调查依据见[测试契约审计第 9 项](handovers/archived/TEST_CONTRACT_AUDIT.md#9-历史测量用的阅读器入口预热了当前模式的-epub-模块)。
+
 设置 `READER_MEASUREMENT_RUNS=3` 重复三次，默认覆盖 1280 和 390 宽度；通过 `BROWSER_TEST_QUERY='?suite=reader-session&direction=vertical-rl'` 可选择竖排。
 
 测量使用离线接口夹具和真实 Chrome DOM 时钟，输出材料／出处／注音准备／章节请求的相对时间、iframe 呈现时间、可读与保存状态，以及 iframe／Document 身份是否复用；夹具响应耗时不能代表真实后端或模型耗时。验收与比较口径见[阅读会话记录](handovers/archived/text-study/READER_SESSION_ACCEPTANCE.md)，复用接口与生命周期见[架构](ARCHITECTURE.md#312-阅读器-r11-呈现与只读派生查询)。

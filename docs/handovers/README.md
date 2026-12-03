@@ -26,6 +26,7 @@
 | 阅读实践与设置 | [搜索、书签、复制与保护](archived/reading-practice/ACCEPTANCE.md)、[真实词典试读](archived/epub-reading/DICTIONARY_PLAN.md)、[设置验证](archived/settings-refresh/ACCEPTANCE.md)、[早期前端设计](archived/frontend-refresh/ACCEPTANCE.md) |
 | 存储、事务与讨论 | [存储及迁移](archived/STORAGE_HISTORY.md)、[讨论与资料工具](archived/DISCUSSION_HISTORY.md)、[阅读状态与迟到隔离](archived/READER_STATE_HISTORY.md) |
 | 性能 | [读取与加载测量](archived/READER_PERFORMANCE_HISTORY.md)、[图片查看器测量](archived/epub-reading/IMAGE_VIEWER_PERFORMANCE_ACCEPTANCE.md)；测量仅适用于各自版本和环境 |
+| 测试契约与维护成本 | [测试契约审计与后续处理](archived/TEST_CONTRACT_AUDIT.md)；保留 `71778715` 的隔离反事实、后续修复映射和阅读会话测量边界 |
 | 工程、设备与发行 | [Windows、冻结包与测试维护](archived/ENGINEERING_HISTORY.md)、[beta 源码包与恢复验证](RELEASE_VALIDATION.md) |
 | 未定设计与实验 | [学习方向备忘](archived/frontend-refresh/FUTURE_NOTES.md)、[研究索引](../../references/README.md)；候选方案不自动成为实施要求 |
 
