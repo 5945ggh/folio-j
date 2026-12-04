@@ -31,7 +31,7 @@ from app.media_cache import (
     media_cache_directory,
 )
 from app.process_tree import output_descriptor, process_tree, read_available
-from app.services.media_tools import _INPUT_OPTIONS  # pyright: ignore[reportPrivateUsage]
+from app.services.media_tools import LOCAL_INPUT_OPTIONS
 from app.services.playback_decision import PlaybackDecision, build_playback_arguments
 from app.services.video_files import stable_video_file
 from app.video_schemas import PlaybackProfile, PlaybackStage
@@ -626,7 +626,7 @@ def _convert_video(
                 raise _PreparationFailed("cancelled")
             command = [
                 ffmpeg_path,
-                *_INPUT_OPTIONS,
+                *LOCAL_INPUT_OPTIONS,
                 "-nostdin",
                 "-progress",
                 "pipe:1",

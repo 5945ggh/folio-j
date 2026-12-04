@@ -68,7 +68,11 @@ def test_inspect_video_extracts_bounded_stream_metadata(
             "available",
             output=json.dumps(
                 {
-                    "format": {"format_name": "matroska,webm", "duration": "1.5"},
+                    "format": {
+                        "format_name": "matroska,webm",
+                        "start_time": "4",
+                        "duration": "5.5",
+                    },
                     "streams": [
                         {
                             "index": 0,
@@ -101,7 +105,7 @@ def test_inspect_video_extracts_bounded_stream_metadata(
 
     monkeypatch.setattr(media_tools, "_run_command", run)
     probe = media_tools.inspect_video(settings, tmp_path / "sample.mkv", Event())
-    assert (probe.status, probe.duration_ms) == ("available", 1500)
+    assert (probe.status, probe.start_time_ms, probe.duration_ms) == ("available", 4000, 1500)
     cover, video, audio = probe.streams
     assert cover.attached_pic and not cover.is_default
     assert (video.pix_fmt, video.profile) == ("yuv420p10le", "Main 10")

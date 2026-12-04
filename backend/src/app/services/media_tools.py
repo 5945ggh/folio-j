@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from threading import Event
 from time import monotonic
@@ -114,15 +115,27 @@ async def media_work(
             if not worker.done() and is_disconnected and await is_disconnected():
                 raise HTTPException(499, "媒体操作已取消")
         return worker.result()
-    finally:
-        if not worker.done():
-            stopped.set()
-            with suppress(_ProbeCancelled):
+    except BaseException:
+        stopped.set()
+        while not worker.done():
+            try:
                 await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                continue
+            except Exception:
+                break
+        if not worker.cancelled():
+            worker.exception()
+        raise
 
 
 class _ProbeCancelled(Exception):
     pass
+
+
+def check_media_cancelled(stopped: Event) -> None:
+    if stopped.is_set():
+        raise _ProbeCancelled
 
 
 CommandStatus = Literal["available", "not_executable", "failed", "timed_out"]
@@ -316,9 +329,19 @@ def _probe(
     )
 
 
+def encoding_tools(
+    settings: MediaToolSettings, stopped: Event, deadline: float
+) -> tuple[str | None, frozenset[str] | None]:
+    deadline = min(deadline, monotonic() + _PROBE_TIMEOUT)
+    ffmpeg = _probe_tool("ffmpeg", settings.ffmpeg_path, None, deadline, stopped)
+    encoders, _, _ = _probe_encoders(ffmpeg, deadline, stopped)
+    path = ffmpeg.path if ffmpeg.status == "available" else None
+    return path, frozenset(encoders) if encoders is not None else None
+
+
 # Only containers supported by the video-import UI may demux a local input.
 # Restricting protocols alone still permits playlist formats to open other files.
-_INPUT_OPTIONS = (
+LOCAL_INPUT_OPTIONS = (
     "-v",
     "error",
     "-protocol_whitelist",
@@ -332,9 +355,26 @@ _INPUT_OPTIONS = (
 )
 
 
+def is_matroska_format(name: str | None) -> bool:
+    return not {"matroska", "webm"}.isdisjoint((name or "").split(","))
+
+
 class _Container(BaseModel):
     format_name: str | None = None
+    start_time: float | None = None
     duration: float | None = None
+
+    def relative_duration_ms(self) -> int | None:
+        seconds = self.duration
+        if seconds is None:
+            return None
+        if is_matroska_format(self.format_name):
+            if self.start_time is None:
+                return None
+            seconds -= self.start_time
+        if not 0 <= seconds <= 2**53 / 1000:
+            return None
+        return round(seconds * 1000)
 
 
 class _ProbeDocument(BaseModel):
@@ -342,17 +382,20 @@ class _ProbeDocument(BaseModel):
     streams: list[VideoStreamInfo] = Field(max_length=256)
 
 
-def inspect_video(settings: MediaToolSettings, path: Path, stopped: Event) -> VideoProbeInfo:
-    deadline = monotonic() + _PROBE_TIMEOUT
+def inspect_video(
+    settings: MediaToolSettings, path: Path, stopped: Event, *, deadline: float = math.inf
+) -> VideoProbeInfo:
+    deadline = min(deadline, monotonic() + _PROBE_TIMEOUT)
     tool = _probe_tool("ffprobe", settings.ffprobe_path, settings.ffmpeg_path, deadline, stopped)
     if tool.status != "available" or not tool.path:
-        return VideoProbeInfo(status="unavailable" if tool.status == "missing" else "failed")
+        unavailable = tool.status in ("missing", "not_executable")
+        return VideoProbeInfo(status="unavailable" if unavailable else "failed")
     result = _run_command(
         tool.path,
         (
-            *_INPUT_OPTIONS,
+            *LOCAL_INPUT_OPTIONS,
             "-show_entries",
-            "format=format_name,duration"
+            "format=format_name,start_time,duration"
             ":stream=index,codec_type,codec_name,width,height,channels,pix_fmt,profile"
             ":stream_tags=language,title:stream_disposition=default,attached_pic",
             "-of",
@@ -366,21 +409,82 @@ def inspect_video(settings: MediaToolSettings, path: Path, stopped: Event) -> Vi
     if result.status == "available":
         try:
             doc = _ProbeDocument.model_validate_json(result.output)
-            seconds = doc.format.duration
-            duration_ms = (
-                round(seconds * 1000)
-                if seconds is not None and math.isfinite(seconds) and 0 <= seconds <= 2**53 / 1000
-                else None
-            )
+            start = doc.format.start_time
             return VideoProbeInfo(
                 status="available",
                 format_name=doc.format.format_name,
                 streams=doc.streams,
-                duration_ms=duration_ms,
+                start_time_ms=round(start * 1000)
+                if start is not None and abs(start) <= 2**53 / 1000
+                else None,
+                duration_ms=doc.format.relative_duration_ms(),
             )
         except ValidationError:
             pass
     return VideoProbeInfo(status="failed")
+
+
+class _ClipTiming(BaseModel):
+    start_time: Decimal
+    duration: Decimal
+
+
+class _DecodedTrack(_ClipTiming):
+    codec_type: Literal["video", "audio"]
+    nb_read_frames: int = Field(gt=0)
+
+
+class _DecodedClip(BaseModel):
+    format: _ClipTiming
+    streams: list[_DecodedTrack] = Field(min_length=1, max_length=2)
+
+
+def verify_clip(
+    settings: MediaToolSettings,
+    path: Path,
+    duration_ms: int,
+    has_audio: bool,
+    stopped: Event,
+    deadline: float,
+) -> bool:
+    tool, _ = _locate_tool("ffprobe", settings.ffprobe_path, settings.ffmpeg_path)
+    if tool is None or not _is_local_path(tool) or not _is_executable(tool):
+        raise FileNotFoundError
+    result = _run_command(
+        str(tool),
+        (
+            *LOCAL_INPUT_OPTIONS,
+            "-threads",
+            "2",
+            "-read_intervals",
+            "%+1",
+            "-count_frames",
+            "-show_entries",
+            "format=start_time,duration:stream=codec_type,start_time,duration,nb_read_frames",
+            "-of",
+            "json",
+            "-i",
+            str(path),
+        ),
+        deadline,
+        stopped,
+    )
+    if result.status == "timed_out":
+        raise TimeoutError
+    if result.status != "available":
+        return False
+    try:
+        clip = _DecodedClip.model_validate_json(result.output)
+    except ValidationError:
+        return False
+    expected = Decimal(duration_ms) / 1000
+    if clip.format.start_time != 0 or clip.format.duration != expected:
+        return False
+    if [track.codec_type for track in clip.streams] != (
+        ["video", "audio"] if has_audio else ["video"]
+    ):
+        return False
+    return all(track.start_time == 0 and track.duration == expected for track in clip.streams)
 
 
 def video_thumbnail(settings: MediaToolSettings, path: Path, stopped: Event) -> bytes | None:
@@ -391,7 +495,7 @@ def video_thumbnail(settings: MediaToolSettings, path: Path, stopped: Event) -> 
     result = _run_command(
         tool.path,
         (
-            *_INPUT_OPTIONS,
+            *LOCAL_INPUT_OPTIONS,
             "-nostdin",
             "-threads",
             "1",

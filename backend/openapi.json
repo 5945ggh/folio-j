@@ -11039,6 +11039,111 @@
         "title": "VerificationSummary",
         "type": "object"
       },
+      "VideoAnkiFrameInput": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_binding_revision": {
+            "minimum": 1.0,
+            "title": "Expected Binding Revision",
+            "type": "integer"
+          },
+          "timestamp_ms": {
+            "maximum": 86400000.0,
+            "minimum": -3600000.0,
+            "title": "Timestamp Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "timestamp_ms",
+          "expected_binding_revision"
+        ],
+        "title": "VideoAnkiFrameInput",
+        "type": "object"
+      },
+      "VideoAnkiMediaErrorResponse": {
+        "properties": {
+          "code": {
+            "enum": [
+              "media_invalid_json",
+              "media_request_too_large",
+              "local_access_denied",
+              "not_found",
+              "not_video",
+              "video_unbound",
+              "binding_revision_conflict",
+              "video_file_missing",
+              "video_file_changed",
+              "media_range_invalid",
+              "media_duration_exceeded",
+              "media_size_exceeded",
+              "audio_stream_missing",
+              "video_stream_missing",
+              "invalid_audio_stream",
+              "media_cancelled",
+              "media_extract_failed",
+              "media_tool_unavailable",
+              "media_encoder_unavailable",
+              "media_probe_failed",
+              "media_extract_busy",
+              "media_extract_timeout"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "title": "VideoAnkiMediaErrorResponse",
+        "type": "object"
+      },
+      "VideoAnkiRangeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "audio_stream_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Stream Index"
+          },
+          "end_ms": {
+            "maximum": 86400000.0,
+            "minimum": -3600000.0,
+            "title": "End Ms",
+            "type": "integer"
+          },
+          "expected_binding_revision": {
+            "minimum": 1.0,
+            "title": "Expected Binding Revision",
+            "type": "integer"
+          },
+          "start_ms": {
+            "maximum": 86400000.0,
+            "minimum": -3600000.0,
+            "title": "Start Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_ms",
+          "end_ms",
+          "expected_binding_revision"
+        ],
+        "title": "VideoAnkiRangeInput",
+        "type": "object"
+      },
       "VideoBindingDetails": {
         "properties": {
           "binding_revision": {
@@ -11523,6 +11628,17 @@
               }
             ],
             "title": "Format Name"
+          },
+          "start_time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time Ms"
           },
           "status": {
             "default": "unavailable",
@@ -18421,6 +18537,529 @@
           }
         },
         "summary": "Preview"
+      }
+    },
+    "/api/videos/{material_id}/anki-media/audio": {
+      "post": {
+        "operationId": "extractVideoAnkiAudio",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoAnkiRangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Media-End-Ms": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Media-Start-Ms": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Video-Binding-Revision": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnalysisValidationErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Extractvideoankiaudio"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "499": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Additional Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "summary": "Extract Audio"
+      }
+    },
+    "/api/videos/{material_id}/anki-media/clip": {
+      "post": {
+        "operationId": "extractVideoAnkiClip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoAnkiRangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Media-End-Ms": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Media-Start-Ms": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Video-Binding-Revision": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnalysisValidationErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Extractvideoankiclip"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "499": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Additional Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "summary": "Extract Clip"
+      }
+    },
+    "/api/videos/{material_id}/anki-media/frame": {
+      "post": {
+        "operationId": "extractVideoAnkiFrame",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoAnkiFrameInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Media-Timestamp-Ms": {
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Video-Binding-Revision": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnalysisValidationErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Extractvideoankiframe"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "499": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Additional Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoAnkiMediaErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "summary": "Extract Frame"
       }
     },
     "/api/videos/{material_id}/binding": {

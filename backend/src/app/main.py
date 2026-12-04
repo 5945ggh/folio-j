@@ -39,6 +39,7 @@ from app.services.reader_views import ReaderViews
 from app.services.settings import interrupt_unfinished
 from app.services.startup import ApplicationStartupError
 from app.services.statistics_runtime import StatisticsRuntime
+from app.services.video_anki_media import ExtractionSlots, MediaError
 
 
 def _open_worker_database(
@@ -107,6 +108,7 @@ def create_app(
             resources.push_async_callback(video_playback.close)
             await video_playback.start()
             application.state.video_playback = video_playback
+            application.state.anki_media_slots = ExtractionSlots()
             reader_views = ReaderViews(application.state.session_factory)
             application.state.reader_views = reader_views
             statistics_runtime = StatisticsRuntime()
@@ -195,6 +197,14 @@ def create_app(
     async def analysis_write_error(_request: Request, exc: AnalysisWriteError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
+            content={"detail": exc.detail, "code": exc.code},
+        )
+
+    @application.exception_handler(MediaError)
+    async def media_error(_request: Request, exc: MediaError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            headers={"Cache-Control": "no-store"},
             content={"detail": exc.detail, "code": exc.code},
         )
 

@@ -1,17 +1,20 @@
 """Video subtitle import, preview and local media binding routes."""
 
+import json
 from collections.abc import Callable, Coroutine
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Never
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import ClientDisconnect
 from starlette.types import Message
 
+from app.analysis_schemas import AnalysisValidationErrorResponse
 from app.api.local_access import require_local_request
 from app.db import get_session
 from app.readings_schemas import MaterialReadingsResponse
-from app.services import video_playback, video_player, videos
+from app.services import video_anki_media, video_playback, video_player, videos
 from app.services.subtitles import SubtitlePreview
 from app.video_player_schemas import (
     VideoBindingPreferencesUpdate,
@@ -27,6 +30,9 @@ from app.video_schemas import (
     PlaybackPlanRequest,
     PlaybackPlanResponse,
     SubtitlePreviewInput,
+    VideoAnkiFrameInput,
+    VideoAnkiMediaErrorResponse,
+    VideoAnkiRangeInput,
     VideoBindingInput,
     VideoImportInput,
     VideoImportReceipt,
@@ -57,6 +63,133 @@ class _VideoRoute(APIRoute):
 
 router = APIRouter(prefix="/api", route_class=_VideoRoute)
 Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+MAX_ANKI_SLICE_REQUEST_BYTES = 16 * 1024
+
+
+def _reject_json_constant(token: str) -> Never:
+    raise ValueError(f"Unsupported JSON constant: {token}")
+
+
+class _AnkiMediaRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handle = super().get_route_handler()
+
+        async def handle_local(request: Request) -> Response:
+            try:
+                await require_local_request(request)
+            except HTTPException as exc:
+                raise video_anki_media.MediaError("local_access_denied") from exc
+            remaining = MAX_ANKI_SLICE_REQUEST_BYTES
+
+            async def receive() -> Message:
+                nonlocal remaining
+                message = await request.receive()
+                remaining -= len(message.get("body", b""))
+                if remaining < 0:
+                    raise video_anki_media.MediaError("media_request_too_large")
+                return message
+
+            bounded = Request(request.scope, receive)
+            try:
+                raw_body = await bounded.body()
+                json.loads(raw_body.decode("utf-8"), parse_constant=_reject_json_constant)
+            except (ValueError, RecursionError) as exc:
+                raise video_anki_media.MediaError("media_invalid_json") from exc
+            except ClientDisconnect as exc:
+                raise video_anki_media.MediaError("media_cancelled") from exc
+            return await handle(bounded)
+
+        return handle_local
+
+
+_anki_media = APIRouter(
+    prefix="/videos/{material_id}/anki-media",
+    route_class=_AnkiMediaRoute,
+)
+
+
+def _media_responses(kind: video_anki_media.Kind) -> dict[int | str, dict[str, Any]]:
+    _, mime = video_anki_media.FORMATS[kind]
+    times = ["X-Media-Timestamp-Ms"] if kind == "frame" else ["X-Media-Start-Ms", "X-Media-End-Ms"]
+    responses: dict[int | str, dict[str, Any]] = {
+        status: {"model": VideoAnkiMediaErrorResponse}
+        for status in (400, 403, 404, 409, 413, 499, 502, 503, 504)
+    }
+    responses[422] = {"model": VideoAnkiMediaErrorResponse | AnalysisValidationErrorResponse}
+    responses[200] = {
+        "content": {mime: {"schema": {"type": "string", "format": "binary"}}},
+        "headers": {
+            "Content-Disposition": {"schema": {"type": "string"}},
+            "Cache-Control": {"schema": {"type": "string", "const": "no-store"}},
+            **{
+                name: {"schema": {"type": "integer"}}
+                for name in ["X-Video-Binding-Revision", *times]
+            },
+        },
+    }
+    return responses
+
+
+@_anki_media.post(
+    "/audio",
+    operation_id="extractVideoAnkiAudio",
+    response_class=Response,
+    responses=_media_responses("audio"),
+)
+async def extract_audio(
+    material_id: str, data: VideoAnkiRangeInput, request: Request, session: Session
+) -> Response:
+    return await video_anki_media.extract(
+        session,
+        request.app.state.anki_media_slots,
+        request.is_disconnected,
+        material_id,
+        "audio",
+        data,
+    )
+
+
+@_anki_media.post(
+    "/frame",
+    operation_id="extractVideoAnkiFrame",
+    response_class=Response,
+    responses=_media_responses("frame"),
+)
+async def extract_frame(
+    material_id: str, data: VideoAnkiFrameInput, request: Request, session: Session
+) -> Response:
+    return await video_anki_media.extract(
+        session,
+        request.app.state.anki_media_slots,
+        request.is_disconnected,
+        material_id,
+        "frame",
+        data,
+    )
+
+
+@_anki_media.post(
+    "/clip",
+    operation_id="extractVideoAnkiClip",
+    response_class=Response,
+    responses=_media_responses("clip"),
+)
+async def extract_clip(
+    material_id: str, data: VideoAnkiRangeInput, request: Request, session: Session
+) -> Response:
+    return await video_anki_media.extract(
+        session,
+        request.app.state.anki_media_slots,
+        request.is_disconnected,
+        material_id,
+        "clip",
+        data,
+    )
+
+
+router.include_router(_anki_media)
 
 
 @router.post("/videos/subtitle-preview", operation_id="previewVideoSubtitles")

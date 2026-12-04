@@ -180,7 +180,7 @@ def _is_mp4(data: bytes) -> bool:
     )
 
 
-def _matches_format(extension: str, data: bytes) -> bool:
+def matches_media_format(extension: str, data: bytes) -> bool:
     if extension == "mp3":
         return _is_mp3(data)
     if extension == "mp4":
@@ -216,7 +216,7 @@ def _attachment(
         data = base64.b64decode(encoded, validate=True)
     except (ValueError, binascii.Error) as error:
         raise _ExportError("invalid", "无法读取附件，请重新选择文件。", field.id) from error
-    if not _matches_format(extension, data):
+    if not matches_media_format(extension, data):
         raise _ExportError("invalid", "文件内容与所选格式不符，请重新选择文件。", field.id)
 
     # A retry with the same bytes asks Anki for the same name using its keep/rename behavior.

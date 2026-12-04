@@ -9,6 +9,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     ValidationInfo,
     field_validator,
 )
@@ -60,6 +61,52 @@ class VideoBindingInput(StrictInput):
     media_path: LocalPath | None
 
 
+_MediaTime = Annotated[StrictInt, Field(ge=-3_600_000, le=86_400_000)]
+
+
+class VideoAnkiRangeInput(StrictInput):
+    start_ms: _MediaTime
+    end_ms: _MediaTime
+    expected_binding_revision: StrictInt = Field(ge=1)
+    audio_stream_index: Annotated[StrictInt, Field(ge=0)] | None = None
+
+
+class VideoAnkiFrameInput(StrictInput):
+    timestamp_ms: _MediaTime
+    expected_binding_revision: StrictInt = Field(ge=1)
+
+
+VideoAnkiErrorCode = Literal[
+    "media_invalid_json",
+    "media_request_too_large",
+    "local_access_denied",
+    "not_found",
+    "not_video",
+    "video_unbound",
+    "binding_revision_conflict",
+    "video_file_missing",
+    "video_file_changed",
+    "media_range_invalid",
+    "media_duration_exceeded",
+    "media_size_exceeded",
+    "audio_stream_missing",
+    "video_stream_missing",
+    "invalid_audio_stream",
+    "media_cancelled",
+    "media_extract_failed",
+    "media_tool_unavailable",
+    "media_encoder_unavailable",
+    "media_probe_failed",
+    "media_extract_busy",
+    "media_extract_timeout",
+]
+
+
+class VideoAnkiMediaErrorResponse(BaseModel):
+    code: VideoAnkiErrorCode
+    detail: str
+
+
 class VideoStreamInfo(BaseModel):
     index: int = Field(ge=0)
     codec_type: str
@@ -105,6 +152,7 @@ class VideoStreamInfo(BaseModel):
 class VideoProbeInfo(BaseModel):
     status: Literal["available", "unavailable", "failed"] = "unavailable"
     format_name: str | None = None
+    start_time_ms: int | None = None
     duration_ms: int | None = Field(default=None, ge=0)
     streams: list[VideoStreamInfo] = Field(default_factory=list[VideoStreamInfo])
 

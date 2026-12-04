@@ -74,6 +74,24 @@ def _video_tier(stream: VideoStreamInfo) -> VideoCodecTier | None:
     return "hevc_10bit"
 
 
+def select_media_streams(
+    probe: VideoProbeInfo, preferred_audio: int | None
+) -> tuple[VideoStreamInfo | None, VideoStreamInfo | None, VideoStreamInfo | None]:
+    """Return the main picture, default audio and preferred-or-default audio."""
+    video = next(
+        (
+            stream
+            for stream in probe.streams
+            if stream.codec_type == "video" and not stream.attached_pic
+        ),
+        None,
+    )
+    audio = [stream for stream in probe.streams if stream.codec_type == "audio"]
+    default = next((stream for stream in audio if stream.is_default), audio[0] if audio else None)
+    selected = next((stream for stream in audio if stream.index == preferred_audio), default)
+    return video, default, selected
+
+
 def decide_playback(
     probe: VideoProbeInfo,
     suffix: str,
@@ -97,23 +115,8 @@ def decide_playback(
         for stream in probe.streams
         if stream.codec_type == "audio"
     ]
-    default_audio = next(
-        (stream for stream in audio_streams if stream.is_default),
-        audio_streams[0] if audio_streams else None,
-    )
-    selected_audio = next(
-        (stream for stream in audio_streams if stream.index == preferred_audio_stream_index),
-        default_audio,
-    )
+    video, default_audio, selected_audio = select_media_streams(probe, preferred_audio_stream_index)
     selected_index = selected_audio.index if selected_audio is not None else None
-    video = next(
-        (
-            stream
-            for stream in probe.streams
-            if stream.codec_type == "video" and not stream.attached_pic
-        ),
-        None,
-    )
     suffix = suffix.lower()
     if probe.status != "available" or video is None or suffix not in _CONTENT_TYPES:
         return PlaybackDecision(

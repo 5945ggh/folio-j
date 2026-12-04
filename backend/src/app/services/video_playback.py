@@ -5,8 +5,6 @@ import hashlib
 import hmac
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from pathlib import Path
 from threading import Event
 from typing import Literal
 from urllib.parse import urlencode
@@ -18,7 +16,6 @@ from starlette.responses import Response
 from app.material_models import MediaFileBinding
 from app.media_tools_schemas import MediaToolSettings
 from app.services import media_tools, video_files
-from app.services.material_content import require_material
 from app.services.playback_decision import PlaybackDecision, decide_playback
 from app.services.playback_runtime import (
     PlaybackJobSnapshot,
@@ -27,6 +24,7 @@ from app.services.playback_runtime import (
 )
 from app.services.sources import begin_write
 from app.services.video_streaming import stream_file
+from app.services.videos import VideoBindingSnapshot, read_video_binding
 from app.video_schemas import (
     BrowserPlaybackCapabilities,
     PlaybackJobResponse,
@@ -44,47 +42,7 @@ _CONTENT_TYPES = {".mp4": "video/mp4", ".mkv": "video/x-matroska", ".webm": "vid
 _ALL_ENCODERS = frozenset({"libx264", "aac"})
 
 
-@dataclass(frozen=True)
-class _Binding:
-    path: Path
-    fingerprint: str
-    revision: int
-    preferred_audio_stream: int | None
-    probe: VideoProbeInfo
-    needs_probe: bool
-
-
-async def _binding(session: AsyncSession, material_id: str) -> _Binding | None:
-    material = await require_material(session, material_id)
-    if material.material_type != "video":
-        raise HTTPException(422, "请选择视频素材")
-    row = await session.get(MediaFileBinding, material_id, populate_existing=True)
-    if row is None:
-        return None
-    probe = VideoProbeInfo.model_validate(row.probe_json)
-    needs_probe = (
-        probe.status != "available"
-        or any(
-            stream.codec_type == "video"
-            and not {"pix_fmt", "attached_pic", "profile"}.issubset(stream.model_fields_set)
-            for stream in probe.streams
-        )
-        or any(
-            stream.codec_type == "audio" and "is_default" not in stream.model_fields_set
-            for stream in probe.streams
-        )
-    )
-    return _Binding(
-        Path(row.media_path),
-        row.media_fingerprint,
-        row.binding_revision,
-        row.preferred_audio_stream,
-        probe,
-        needs_probe,
-    )
-
-
-def _inspect_file(binding: _Binding) -> SubtitleOnlyReason | None:
+def _inspect_file(binding: VideoBindingSnapshot) -> SubtitleOnlyReason | None:
     try:
         with video_files.open_bound_video(binding.path, binding.fingerprint):
             pass
@@ -95,7 +53,9 @@ def _inspect_file(binding: _Binding) -> SubtitleOnlyReason | None:
     return None
 
 
-def _reprobe(binding: _Binding, settings: MediaToolSettings, stopped: Event) -> VideoProbeInfo:
+def _reprobe(
+    binding: VideoBindingSnapshot, settings: MediaToolSettings, stopped: Event
+) -> VideoProbeInfo:
     with video_files.stable_video_file(binding.path) as fingerprint:
         if fingerprint != binding.fingerprint:
             raise HTTPException(409, "本机视频指纹已变化，请重新绑定")
@@ -105,10 +65,10 @@ def _reprobe(binding: _Binding, settings: MediaToolSettings, stopped: Event) -> 
 async def _refresh_probe(
     session: AsyncSession,
     material_id: str,
-    binding: _Binding,
+    binding: VideoBindingSnapshot,
     settings: MediaToolSettings,
     disconnected: Callable[[], Awaitable[bool]],
-) -> _Binding:
+) -> VideoBindingSnapshot:
     probe = await media_tools.media_work(
         lambda stopped: _reprobe(binding, settings, stopped), disconnected
     )
@@ -118,7 +78,7 @@ async def _refresh_probe(
         return binding
     try:
         await begin_write(session)
-        current = await _binding(session, material_id)
+        current = await read_video_binding(session, material_id)
         if current is None or (current.path, current.fingerprint) != (
             binding.path,
             binding.fingerprint,
@@ -131,7 +91,7 @@ async def _refresh_probe(
             stream.index for stream in probe.streams if stream.codec_type == "audio"
         }:
             row.preferred_audio_stream = None
-        result = _Binding(
+        result = VideoBindingSnapshot(
             current.path,
             current.fingerprint,
             current.revision,
@@ -146,7 +106,7 @@ async def _refresh_probe(
         raise
 
 
-def _decision(binding: _Binding, data: PlaybackPlanRequest) -> PlaybackDecision:
+def _decision(binding: VideoBindingSnapshot, data: PlaybackPlanRequest) -> PlaybackDecision:
     # Evaluate direct first without running FFmpeg, even to probe its version.
     return decide_playback(
         binding.probe,
@@ -158,7 +118,7 @@ def _decision(binding: _Binding, data: PlaybackPlanRequest) -> PlaybackDecision:
     )
 
 
-def _same_stream_target(first: _Binding, second: _Binding) -> bool:
+def _same_stream_target(first: VideoBindingSnapshot, second: VideoBindingSnapshot) -> bool:
     return (first.path, first.fingerprint, first.preferred_audio_stream) == (
         second.path,
         second.fingerprint,
@@ -166,7 +126,7 @@ def _same_stream_target(first: _Binding, second: _Binding) -> bool:
     )
 
 
-def _stream_token(material_id: str, binding: _Binding) -> str:
+def _stream_token(material_id: str, binding: VideoBindingSnapshot) -> str:
     # Scope the stream URL to the bound file and audio track so sync_offset_ms
     # edits never interrupt active Range buffering or seeking.
     payload = json.dumps(
@@ -183,7 +143,7 @@ def _stream_token(material_id: str, binding: _Binding) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def _url(material_id: str, binding: _Binding, cache_key: str | None = None) -> str:
+def _url(material_id: str, binding: VideoBindingSnapshot, cache_key: str | None = None) -> str:
     query: dict[str, str] = {
         "mode": "cached_mp4" if cache_key else "direct",
         "stream_token": _stream_token(material_id, binding),
@@ -194,7 +154,7 @@ def _url(material_id: str, binding: _Binding, cache_key: str | None = None) -> s
 
 
 def _subtitle(
-    binding: _Binding | None,
+    binding: VideoBindingSnapshot | None,
     reason: SubtitleOnlyReason,
     *,
     decision: PlaybackDecision | None = None,
@@ -219,7 +179,10 @@ def _subtitle(
 
 
 def _ready(
-    material_id: str, binding: _Binding, decision: PlaybackDecision, cache_key: str | None = None
+    material_id: str,
+    binding: VideoBindingSnapshot,
+    decision: PlaybackDecision,
+    cache_key: str | None = None,
 ) -> PlaybackReady:
     return PlaybackReady(
         mode="cached_mp4" if cache_key else "direct",
@@ -241,7 +204,7 @@ async def create_plan(
     disconnected: Callable[[], Awaitable[bool]],
 ) -> PlaybackPlanResponse:
     await _require_connected(disconnected)
-    binding = await _binding(session, material_id)
+    binding = await read_video_binding(session, material_id)
     settings = await media_tools.get_settings(session)
     await session.rollback()
     if binding is None:
@@ -281,7 +244,7 @@ async def create_plan(
         ffmpeg_path = tools.ffmpeg.path
     async with runtime.material_lock(material_id):
         await session.rollback()
-        current = await _binding(session, material_id)
+        current = await read_video_binding(session, material_id)
         if (
             current is None
             or not _same_stream_target(current, binding)
@@ -338,7 +301,7 @@ async def _require_connected(disconnected: Callable[[], Awaitable[bool]]) -> Non
         raise HTTPException(499, "请求已断开")
 
 
-def _valid_keys(material_id: str, binding: _Binding) -> set[str]:
+def _valid_keys(material_id: str, binding: VideoBindingSnapshot) -> set[str]:
     capabilities = BrowserPlaybackCapabilities.model_validate(
         {
             container: {
@@ -365,7 +328,7 @@ def _valid_keys(material_id: str, binding: _Binding) -> set[str]:
 
 
 def _job_response(
-    material_id: str, binding: _Binding, job: PlaybackJobSnapshot
+    material_id: str, binding: VideoBindingSnapshot, job: PlaybackJobSnapshot
 ) -> PlaybackJobResponse:
     errors = {
         "source_changed": "原视频已变化，请重新绑定后准备播放。",
@@ -393,7 +356,7 @@ async def playback_job(
     *,
     cancel: bool = False,
 ) -> PlaybackJobResponse:
-    binding = await _binding(session, material_id)
+    binding = await read_video_binding(session, material_id)
     if binding is None:
         raise HTTPException(404, "视频未绑定")
     job = runtime.snapshot(material_id, job_id)
@@ -420,7 +383,7 @@ async def stream(
     range_header: str | None,
     head: bool,
 ) -> Response:
-    binding = await _binding(session, material_id)
+    binding = await read_video_binding(session, material_id)
     if binding is None:
         raise HTTPException(404, "视频未绑定")
     if not hmac.compare_digest(_stream_token(material_id, binding), stream_token):
@@ -429,7 +392,7 @@ async def stream(
 
     async def validate() -> None:
         await session.rollback()
-        current = await _binding(session, material_id)
+        current = await read_video_binding(session, material_id)
         if current is None:
             raise HTTPException(404, "视频未绑定")
         if not _same_stream_target(current, binding):

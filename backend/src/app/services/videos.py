@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Event
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -229,6 +230,50 @@ async def import_video(
     except BaseException:
         await session.rollback()
         raise
+
+
+@dataclass(frozen=True)
+class VideoBindingSnapshot:
+    path: Path
+    fingerprint: str
+    revision: int
+    preferred_audio_stream: int | None
+    probe: VideoProbeInfo
+    needs_probe: bool
+
+
+async def read_video_binding(
+    session: AsyncSession, material_id: str
+) -> VideoBindingSnapshot | None:
+    await _require_video(session, material_id)
+    row = await session.get(MediaFileBinding, material_id, populate_existing=True)
+    if row is None:
+        return None
+    try:
+        probe = VideoProbeInfo.model_validate(row.probe_json)
+    except ValidationError:
+        probe = VideoProbeInfo()
+    needs_probe = (
+        probe.status != "available"
+        or not probe.streams
+        or any(
+            stream.codec_type == "video"
+            and not {"pix_fmt", "attached_pic", "profile"}.issubset(stream.model_fields_set)
+            for stream in probe.streams
+        )
+        or any(
+            stream.codec_type == "audio" and "is_default" not in stream.model_fields_set
+            for stream in probe.streams
+        )
+    )
+    return VideoBindingSnapshot(
+        Path(row.media_path),
+        row.media_fingerprint,
+        row.binding_revision,
+        row.preferred_audio_stream,
+        probe,
+        needs_probe,
+    )
 
 
 async def _require_video(session: AsyncSession, material_id: str) -> None:
