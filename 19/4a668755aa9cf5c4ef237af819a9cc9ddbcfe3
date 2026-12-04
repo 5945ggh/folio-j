@@ -1,0 +1,77 @@
+frontend/src/translation/translation.css
+  s_24ed50bf9ab126::t_767ff39a238e14 245-247
+  s_24ed50bf9ab126::t_6f3c75d51b8845 248-250
+frontend/browser-tests/chapter-records.tsx
+  s_24ed50bf9ab126::t_419cc858e697e0 658-660,681-683,695-697,703-710,717-718,721,738-739
+  s_24ed50bf9ab126::t_767ff39a238e14 4,120,423-451,655-657,661-680,684-694,698-702,711-716,719-720,722-737,740-753
+  s_24ed50bf9ab126::t_db1821f5398e3d 754-755
+frontend/browser-tests/video-origin.tsx
+  s_24ed50bf9ab126::t_767ff39a238e14 357-420,422-423
+  s_24ed50bf9ab126::t_519e964db01284 161,164-168,356,421,424
+frontend/browser-tests/video-anki.ts
+  s_24ed50bf9ab126::t_767ff39a238e14 12-217,221-282,285-524,543-598,600-603,605-619,628-630,633-637,642-661,665-687
+  s_24ed50bf9ab126::t_419cc858e697e0 218-220,283-284,599,604,632,638-641
+  s_24ed50bf9ab126::t_2e6ca375c576e7 9-11
+  s_24ed50bf9ab126::t_b43eaf2c702736 525-527,540-542
+  s_24ed50bf9ab126::t_3dfd4ec191e7b2 620-622,625-627
+  s_24ed50bf9ab126::t_d12a3c465f315b 631
+  s_24ed50bf9ab126::t_353c463d4f223b 662-664
+  s_24ed50bf9ab126::t_8d8346c3380440 688
+frontend/scripts/test-browser.mjs
+  s_24ed50bf9ab126::t_419cc858e697e0 37
+  s_24ed50bf9ab126::t_767ff39a238e14 22-36,38-49
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_24ed50bf9ab126::t_3142d952ffeaea 3,13-14
+frontend/browser-tests/anki-route-fixture.ts
+  s_24ed50bf9ab126::t_767ff39a238e14 11-14,22-154,156-158
+  s_24ed50bf9ab126::t_b9e8e05c5e1495 8-10
+  s_24ed50bf9ab126::t_031652964ccb41 15-17,19-21
+  s_24ed50bf9ab126::t_957ca00f68033a 155
+  s_24ed50bf9ab126::t_122420e9f5b02d 159-161
+frontend/browser-tests/video-player.tsx
+  s_24ed50bf9ab126::t_767ff39a238e14 539-572
+  s_24ed50bf9ab126::t_8355de4ff40f5f 536-538,573
+docs/handovers/README.md
+  s_24ed50bf9ab126::t_3142d952ffeaea 11
+docs/handovers/video-modality/PLAN.md
+  s_24ed50bf9ab126::t_3142d952ffeaea 3,9,11
+frontend/browser-tests/reader-dictionary.tsx
+  s_24ed50bf9ab126::t_767ff39a238e14 5,20,24,39-41,45,200-201,357,367-368,373-374,376-383,1276,1278,1281-1289,1292-1294,1298-1301
+  s_24ed50bf9ab126::t_419cc858e697e0 1290-1291
+  s_24ed50bf9ab126::t_a52c9f57972097 1295-1297,1302
+frontend/browser-tests/video-translation.ts
+  s_24ed50bf9ab126::t_419cc858e697e0 608-610,615,634-637,639-641,646-648
+  s_24ed50bf9ab126::t_767ff39a238e14 606,611-614,616-633,638,642-645,649-661,882-883
+  s_24ed50bf9ab126::t_c6d320ef145b2a 603-605
+  s_24ed50bf9ab126::t_5ad893a8fa9dc3 607
+docs/ARCHITECTURE.md
+  s_24ed50bf9ab126::t_568502bf6c31fa 80,158-159,773-779
+docs/INFORMATION_ARCHITECTURE.md
+  s_24ed50bf9ab126::t_c4923f99c212ac 445-448
+docs/PRD.md
+  s_24ed50bf9ab126::t_e914c0b56ecd13 341,343-347,429
+docs/README.md
+  s_24ed50bf9ab126::t_03137232411c48 14
+docs/USAGE.md
+  s_24ed50bf9ab126::t_a2eec3a382019d 32-33,95-102
+docs/handovers/anki/READER_EXPORT.md
+  s_24ed50bf9ab126::t_ed4b5456c2e9fe 18-19
+frontend/browser-tests/main.tsx
+  s_24ed50bf9ab126::t_0e0da4ca9d2344 470
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "194a668755aa9cf5c4ef237af819a9cc9ddbcfe3",
+  "prompts": {},
+  "sessions": {
+    "s_24ed50bf9ab126": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f9b-99a3-7cc0-9b01-87d2a1aa2b34",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
