@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createAutosaveQueue } from "../settings/autosave-queue";
 import {
 	type ContextCopySettings,
@@ -23,7 +23,13 @@ import {
 } from "../settings/draft";
 import { DEFAULT_CONTEXT_COPY } from "./context-copy";
 
-// One window keeps writes ordered even when a new book replaces the old Reader.
+// A newly activated editor starts from the latest submitted fields while the
+// serial queue drains. The copy action itself still reads only saved preferences.
+let latestSubmission: {
+	client: QueryClient;
+	fields: ContextCopyFields;
+	done: Promise<void>;
+} | null = null;
 const enqueueCopySave = createAutosaveQueue<{
 	client: QueryClient;
 	body: ContextCopySettingsUpdate;
@@ -42,13 +48,25 @@ export function useReaderCopyEditor(active: boolean) {
 	);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState(false);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!query.data) return;
-		const fields = copyFields(query.data);
+		const incoming =
+			active && !pending && latestSubmission?.client === client
+				? latestSubmission
+				: null;
+		const fields = incoming?.fields ?? copyFields(query.data);
 		setDraft((current) =>
 			current ? receiveDraft(current, fields, pending) : createDraft(fields),
 		);
-	}, [query.data, pending]);
+		if (!incoming) return;
+		let current = true;
+		void incoming.done.catch(() => {
+			if (current) setError(true);
+		});
+		return () => {
+			current = false;
+		};
+	}, [query.data, pending, active, client]);
 	async function save(value = draft?.value) {
 		if (!active || !value) return false;
 		const submitted = { ...value };
@@ -57,7 +75,7 @@ export function useReaderCopyEditor(active: boolean) {
 		setPending(true);
 		setError(false);
 		try {
-			await enqueueCopySave({
+			const done = enqueueCopySave({
 				client,
 				body,
 				accept: (saved) => {
@@ -68,11 +86,14 @@ export function useReaderCopyEditor(active: boolean) {
 					);
 				},
 			});
+			latestSubmission = { client, fields: submitted, done };
+			await done;
 			return true;
 		} catch {
 			setError(true);
 			return false;
 		} finally {
+			if (latestSubmission?.fields === submitted) latestSubmission = null;
 			setPending(false);
 		}
 	}

@@ -141,7 +141,6 @@ async def ensure_settings(
             insert(Defaults)
             .values(
                 id=1,
-                analysis_model_id=None,
                 chat_model_id=None,
                 extraction_model_id=None,
                 style_id=DEFAULT_STYLE_ID,
@@ -170,7 +169,6 @@ def style_response(style: Style) -> StyleResponse:
 
 def defaults_response(value: Defaults) -> DefaultsResponse:
     return DefaultsResponse(
-        analysis_model_id=value.analysis_model_id,
         chat_model_id=value.chat_model_id,
         extraction_model_id=value.extraction_model_id,
         style_id=value.style_id,
@@ -254,7 +252,7 @@ async def delete_style(session: AsyncSession, style_id: str) -> None:
 async def validate_defaults(session: AsyncSession, data: DefaultsInput | DefaultsPatch) -> None:
     if data.style_id is not None and await session.get(Style, data.style_id) is None:
         fail(422, "讲解预设不存在")
-    for model_id in (data.analysis_model_id, data.chat_model_id, data.extraction_model_id):
+    for model_id in (data.chat_model_id, data.extraction_model_id):
         if model_id is None:
             continue
         model = await session.get(ProviderModel, model_id)

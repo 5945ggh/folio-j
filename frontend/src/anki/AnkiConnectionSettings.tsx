@@ -35,10 +35,15 @@ export function AnkiConnectionSettings() {
 	const form = useSettingsFields(initial);
 	const { url: urlInput, key: apiKeyInput, clear: clearApiKey } = form.fields;
 	const connectionDirty = form.dirty;
+	const [editingKey, setEditingKey] = useState(false);
+	const hasKey = connectionQuery.data?.has_api_key;
+	const addressChanged = urlInput.trim() !== initial.url;
+	const showKey = editingKey || !!apiKeyInput || clearApiKey;
 	const saveConnectionMutation = useMutation({
 		mutationFn: (fields: Fields) =>
 			saveAnkiConnection(connectionPayload(fields)),
 		onSuccess: (saved, submitted) => {
+			setEditingKey(false);
 			form.accept(submitted, { url: saved.url, key: "", clear: false });
 			queryClient.setQueryData(ankiKeys.connection, saved);
 			void queryClient.invalidateQueries({ queryKey: ankiKeys.catalog });
@@ -90,20 +95,11 @@ export function AnkiConnectionSettings() {
 								? ("checking" as const)
 								: ("idle" as const),
 					};
-	const connectionNotice = form.saved ? "连接设置已保存。" : null;
+
 	function change(patch: Partial<Fields>) {
 		form.change({ ...form.fields, ...patch });
 		setProbeGeneration((n) => n + 1);
 	}
-	const probeLabel =
-		probeState.status === "checking"
-			? "正在测试…"
-			: probeState.status === "connected"
-				? `已连接 · ${probeState.info.profile}`
-				: probeState.status === "error"
-					? "未连接"
-					: "未测试";
-
 	return (
 		<>
 			{connectionQuery.isError && (
@@ -122,36 +118,30 @@ export function AnkiConnectionSettings() {
 			<section className="settings-section">
 				<div className="settings-section-heading">
 					<h3>连接</h3>
-					<span className="anki-settings-status" role="status">
-						<span
-							className="anki-status-dot"
-							data-state={probeState.status}
-							aria-hidden="true"
-						/>
-						{probeLabel}
-					</span>
 				</div>
-
+				<p className="anki-section-intro">
+					请打开 Anki 桌面端，并确认已安装 AnkiConnect 插件。
+				</p>
 				<div className="anki-card">
-					<div className="anki-card-row">
-						<div className="anki-row-meta">
+					<div className="anki-connect-body">
+						<div className="anki-connect-label">
 							<label className="anki-row-title" htmlFor="anki-connect-url">
 								AnkiConnect 地址
 							</label>
-							<p className="anki-row-desc">
-								连接本机运行的 Anki 桌面端与 AnkiConnect 插件（默认
-								http://127.0.0.1:8765）。
-							</p>
+							<span role="status" className="anki-probe-result">
+								{probeState.status === "connected" && (
+									<>测试通过 · {probeState.info.profile}</>
+								)}
+							</span>
 						</div>
 						<div className="anki-row-control">
 							<input
 								id="anki-connect-url"
+								className="settings-control"
 								type="url"
 								value={urlInput}
 								placeholder="http://127.0.0.1:8765"
-								onChange={(event) => {
-									change({ url: event.target.value });
-								}}
+								onChange={(event) => change({ url: event.target.value })}
 							/>
 							<button
 								type="button"
@@ -162,83 +152,106 @@ export function AnkiConnectionSettings() {
 								{probeMutation.isPending ? "正在测试…" : "测试连接"}
 							</button>
 						</div>
-					</div>
-
-					<div className="anki-card-row">
-						<div className="anki-row-meta">
-							<label className="anki-row-title" htmlFor="anki-connect-key">
-								API 密钥
-								<span className="anki-badge" data-tone="muted">
-									可选
-								</span>
-							</label>
-							<p className="anki-row-desc">
-								{connectionQuery.data?.has_api_key && !clearApiKey
-									? "已保存密钥。更改地址后需重新填写密钥。"
-									: "如果 AnkiConnect 设置了 API 密钥，请在此填写。"}
+						{probeState.status === "error" && (
+							<p
+								className="anki-connection-note"
+								role="alert"
+								data-tone="error"
+							>
+								{probeState.message}
 							</p>
-						</div>
-						<div className="anki-row-control">
-							<input
-								id="anki-connect-key"
-								type="password"
-								autoComplete="off"
-								value={apiKeyInput}
-								placeholder={
-									connectionQuery.data?.has_api_key && !clearApiKey
-										? "已配置（留空保持不变）"
-										: "输入 API 密钥"
-								}
-								onChange={(event) => {
-									change({ key: event.target.value, clear: false });
-								}}
-							/>
-							{connectionQuery.data?.has_api_key && !clearApiKey && (
-								<button
-									type="button"
-									className="anki-text-action"
-									data-tone="danger"
-									onClick={() => {
-										change({ key: "", clear: true });
-									}}
-								>
-									清除
-								</button>
+						)}
+						<div className="anki-connect-label">
+							{showKey ? (
+								<>
+									<label className="anki-row-title" htmlFor="anki-connect-key">
+										API 密钥
+									</label>
+									<button
+										className="anki-text-action"
+										type="button"
+										disabled={saveConnectionMutation.isPending}
+										onClick={() => {
+											if (apiKeyInput || clearApiKey)
+												change({ key: "", clear: false });
+											setEditingKey(false);
+										}}
+									>
+										取消
+									</button>
+								</>
+							) : (
+								<>
+									<div className="anki-key-summary">
+										{hasKey && !addressChanged && <span>密钥已设置 · </span>}
+										<button
+											className="anki-text-action"
+											type="button"
+											onClick={() => setEditingKey(true)}
+										>
+											{hasKey && !addressChanged ? "更改" : "设置 API 密钥"}
+										</button>
+									</div>
+									{form.saved && !connectionDirty && (
+										<span role="status" className="anki-probe-result">
+											连接设置已保存
+										</span>
+									)}
+								</>
 							)}
 						</div>
+						{showKey && (
+							<div className="anki-row-control">
+								<input
+									className="settings-control"
+									id="anki-connect-key"
+									type="password"
+									autoComplete="off"
+									value={apiKeyInput}
+									placeholder={
+										hasKey && !addressChanged && !clearApiKey
+											? "留空保留已保存的密钥"
+											: "仅在 AnkiConnect 要求时填写"
+									}
+									onChange={(event) =>
+										change({ key: event.target.value, clear: false })
+									}
+								/>
+								{hasKey && !addressChanged && !clearApiKey && (
+									<button
+										className="anki-text-action"
+										type="button"
+										data-tone="danger"
+										onClick={() => change({ key: "", clear: true })}
+									>
+										清除
+									</button>
+								)}
+							</div>
+						)}
+						{hasKey && !apiKeyInput && (clearApiKey || addressChanged) && (
+							<p className="anki-connection-note" role="status">
+								{addressChanged
+									? "保存新地址将清除原密钥。如需密钥，请重新填写。"
+									: "保存后将清除密钥。"}
+							</p>
+						)}
 					</div>
-
-					<div className="anki-connection-footer">
-						<p
-							className="anki-connection-note"
-							role="status"
-							data-tone={
-								probeState.status === "error"
-									? "error"
-									: probeState.status === "connected" || connectionNotice
-										? "success"
-										: undefined
-							}
-						>
-							{probeState.status === "error"
-								? probeState.message
-								: probeState.status === "connected"
-									? `已连接 ${probeState.info.endpoint}（Anki 用户：${probeState.info.profile}）。`
-									: connectionNotice
-										? connectionNotice
-										: connectionDirty
-											? "有未保存的修改，可先测试连接，或直接保存。"
-											: "所有素材共用这套连接设置。"}
-						</p>
-						<button
-							type="button"
-							className="settings-button primary"
-							disabled={!connectionDirty || saveConnectionMutation.isPending}
-							onClick={() => void handleSaveConnection()}
-						>
-							{saveConnectionMutation.isPending ? "保存中…" : "保存连接"}
-						</button>
-					</div>
+					{(connectionDirty || saveConnectionMutation.isPending) && (
+						<div className="anki-connection-footer">
+							<p className="anki-connection-note" role="status">
+								有未保存的修改
+							</p>
+							<button
+								type="button"
+								className="settings-button primary"
+								disabled={saveConnectionMutation.isPending}
+								onClick={() => void handleSaveConnection()}
+							>
+								{saveConnectionMutation.isPending ? "保存中…" : "保存连接"}
+							</button>
+						</div>
+					)}
 				</div>
 				{saveConnectionMutation.isError && (
 					<div style={{ marginTop: 10 }}>

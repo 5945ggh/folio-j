@@ -388,6 +388,13 @@ export async function settingsReturn(h: BrowserHarness): Promise<string> {
 			"#settings-reading-return",
 		);
 		check(notice && headerReturn, "Both return paths must be available");
+		const narrow = innerWidth <= 720;
+		check(
+			headerReturn.checkVisibility() &&
+				headerReturn.getBoundingClientRect().right <= innerWidth &&
+				notice.checkVisibility() === !narrow,
+			"Only the header return is visible on narrow screens",
+		);
 		const bounds = notice.getBoundingClientRect();
 		check(
 			bounds.left >= 0 &&
@@ -405,8 +412,10 @@ export async function settingsReturn(h: BrowserHarness): Promise<string> {
 		);
 		check(
 			pageContent &&
-				Number.parseFloat(getComputedStyle(pageContent).paddingBottom) >=
-					bounds.height + 24,
+				(narrow
+					? Number.parseFloat(getComputedStyle(pageContent).paddingBottom) < 224
+					: Number.parseFloat(getComputedStyle(pageContent).paddingBottom) >=
+						bounds.height + 24),
 			"Bottom settings controls must scroll clear of the floating notice",
 		);
 		check(
@@ -426,19 +435,21 @@ export async function settingsReturn(h: BrowserHarness): Promise<string> {
 		);
 		if (preview)
 			return "settings return preview: contextual return notice and header action";
-		button("关闭阅读返回提示").click();
-		await until(
-			() => !container.querySelector(".settings-reading-notice"),
-			"Closing the notice must hide only its presentation",
-		);
-		check(
-			document.activeElement === headerReturn,
-			"Closing the notice must focus the persistent header return",
-		);
-		check(
-			frames.every((frame) => frame.isConnected),
-			"Closing a notice must retain the reading session",
-		);
+		if (!narrow) {
+			button("关闭阅读返回提示").click();
+			await until(
+				() => !container.querySelector(".settings-reading-notice"),
+				"Closing the notice must hide only its presentation",
+			);
+			check(
+				document.activeElement === headerReturn,
+				"Closing the notice must focus the persistent header return",
+			);
+			check(
+				frames.every((frame) => frame.isConnected),
+				"Closing a notice must retain the reading session",
+			);
+		}
 		await until(
 			() =>
 				!!container.querySelector('#translation-model option[value="model"]'),
@@ -468,7 +479,7 @@ export async function settingsReturn(h: BrowserHarness): Promise<string> {
 			"Service settings must open",
 		);
 		check(
-			!container.querySelector(".settings-reading-notice"),
+			!container.querySelector(".settings-reading-notice")?.checkVisibility(),
 			"Dismissed notice must not reappear when changing settings sections",
 		);
 		await returnToReader();
@@ -482,7 +493,7 @@ export async function settingsReturn(h: BrowserHarness): Promise<string> {
 			"A new reader-to-settings trip must show a new notice",
 		);
 		failTranslations = true;
-		await returnToReader(true);
+		await returnToReader(!narrow);
 		await until(
 			() => container.textContent?.includes("记录暂时读取失败") ?? false,
 			"Failed refresh must show a retryable record error",

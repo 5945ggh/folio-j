@@ -153,9 +153,9 @@ export function ReaderCopySettings({
 						</span>
 						<span
 							className="reader-settings-scope"
-							data-tooltip="对所有书籍生效，同步到素材库。"
+							data-tooltip="对书籍和视频生效，同步到素材库。"
 						>
-							所有书籍 · 同步
+							书籍和视频 · 同步
 						</span>
 					</span>
 					<span className="reader-settings-summary">
@@ -165,7 +165,7 @@ export function ReaderCopySettings({
 					</span>
 				</summary>
 				<div className="reader-settings-more">
-					<p>修改后自动保存，对所有书籍生效。</p>
+					<p>修改后自动保存，对书籍和视频生效。</p>
 					{fields && (
 						<form
 							onSubmit={(event) => {

@@ -36,7 +36,6 @@ async def test_patch_saves_only_submitted_fields_and_supports_explicit_clears(
         ).json()
         defaults = {
             **initial["defaults"],
-            "analysis_model_id": model["id"],
             "chat_model_id": model["id"],
             "extraction_model_id": model["id"],
         }
@@ -53,10 +52,10 @@ async def test_patch_saves_only_submitted_fields_and_supports_explicit_clears(
         assert saved.json() == expected
         changed = await client.patch(
             "/api/settings",
-            json={"defaults": {"analysis_model_id": None, "permission_mode": "full_access"}},
+            json={"defaults": {"extraction_model_id": None, "permission_mode": "full_access"}},
         )
         assert changed.status_code == 200, changed.text
-        expected["defaults"].update(analysis_model_id=None, permission_mode="full_access")
+        expected["defaults"].update(extraction_model_id=None, permission_mode="full_access")
         assert changed.json() == expected
         noop_payloads: list[dict[str, Any]] = [{}, {"defaults": {}}]
         for payload in noop_payloads:
@@ -148,7 +147,6 @@ async def test_default_style_remains_valid_across_competing_writes(
     "defaults",
     [
         {"style_id": "missing-style"},
-        {"analysis_model_id": "missing-model"},
         {"chat_model_id": "missing-model"},
         {"extraction_model_id": "missing-model"},
         {"permission_mode": "unsupported"},
@@ -213,7 +211,7 @@ async def test_unsubmitted_unavailable_model_does_not_block_other_groups(
         model = (
             await client.post(f"/api/providers/{provider['id']}/models", json={"model_id": "demo"})
         ).json()
-        defaults = {**initial["defaults"], "analysis_model_id": model["id"]}
+        defaults = {**initial["defaults"], "chat_model_id": model["id"]}
         assert (await client.put("/api/settings/defaults", json=defaults)).status_code == 200
         target = (
             f"/api/providers/{provider['id']}"
@@ -233,22 +231,20 @@ async def test_unsubmitted_unavailable_model_does_not_block_other_groups(
         ):
             response = await client.patch("/api/settings", json=payload)
             assert response.status_code == 200, response.text
-            assert response.json()["defaults"]["analysis_model_id"] == model["id"]
+            assert response.json()["defaults"]["chat_model_id"] == model["id"]
         before_invalid = (await client.get("/api/settings")).json()
         invalid = await client.patch(
             "/api/settings",
             json={
                 "profile": {**PROFILE, "level_note": "changed"},
-                "defaults": {"analysis_model_id": model["id"]},
+                "defaults": {"chat_model_id": model["id"]},
             },
         )
         assert invalid.status_code == 422
         assert (await client.get("/api/settings")).json() == before_invalid
-        cleared = await client.patch(
-            "/api/settings", json={"defaults": {"analysis_model_id": None}}
-        )
+        cleared = await client.patch("/api/settings", json={"defaults": {"chat_model_id": None}})
         assert cleared.status_code == 200, cleared.text
-        assert cleared.json()["defaults"]["analysis_model_id"] is None
+        assert cleared.json()["defaults"]["chat_model_id"] is None
 
 
 @pytest.mark.asyncio

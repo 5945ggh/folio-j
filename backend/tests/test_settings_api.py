@@ -67,7 +67,6 @@ async def test_settings_profile_styles_and_defaults_roundtrip(tmp_path: Path) ->
         assert edited.status_code == 200, edited.text
         assert edited.json()["body_md"] == "说明活用。"
         defaults = {
-            "analysis_model_id": None,
             "chat_model_id": None,
             "extraction_model_id": None,
             "style_id": style["id"],
@@ -161,7 +160,6 @@ async def test_models_protocol_defaults_and_provider_disable(tmp_path: Path) -> 
         assert changed.status_code == 200, changed.text
         assert changed.json()["effective_protocol"] == "responses"
         defaults = {
-            "analysis_model_id": model_id,
             "chat_model_id": model_id,
             "extraction_model_id": model_id,
             "style_id": None,
@@ -177,7 +175,7 @@ async def test_models_protocol_defaults_and_provider_disable(tmp_path: Path) -> 
             )
         ).status_code == 409
         current = (await client.get("/api/settings")).json()
-        assert current["defaults"]["analysis_model_id"] == model_id
+        assert current["defaults"]["chat_model_id"] == model_id
 
 
 @pytest.mark.asyncio
@@ -586,8 +584,7 @@ async def test_delete_model_preserves_run_and_default_then_allows_new_identity(
         model = model_response.json()
         settings = (await client.get("/api/settings")).json()
         defaults = {
-            "analysis_model_id": model["id"],
-            "chat_model_id": None,
+            "chat_model_id": model["id"],
             "extraction_model_id": None,
             "style_id": settings["defaults"]["style_id"],
             "permission_mode": "review",
@@ -607,7 +604,7 @@ async def test_delete_model_preserves_run_and_default_then_allows_new_identity(
         assert (await client.delete(delete_url)).status_code == 204
         assert (await client.delete(delete_url)).status_code == 404
         assert (await client.patch(delete_url, json={"enabled": True})).status_code == 404
-        assert (await client.get("/api/settings")).json()["defaults"]["analysis_model_id"] == model[
+        assert (await client.get("/api/settings")).json()["defaults"]["chat_model_id"] == model[
             "id"
         ]
         assert (await client.get(f"/api/runs/{run_id}")).json()["model_id"] == "demo"
@@ -616,7 +613,7 @@ async def test_delete_model_preserves_run_and_default_then_allows_new_identity(
         replacement = replacement_response.json()
         assert replacement["id"] != model["id"]
         assert replacement["text_status"] == "unknown"
-        assert (await client.get("/api/settings")).json()["defaults"]["analysis_model_id"] == model[
+        assert (await client.get("/api/settings")).json()["defaults"]["chat_model_id"] == model[
             "id"
         ]
 

@@ -70,9 +70,6 @@ export function ProviderSettings({ providers }: { providers: Provider[] }) {
 				{providers.length === 0 && (
 					<div className="provider-empty">
 						<p>还没有模型服务。</p>
-						<p className="settings-hint">
-							添加 API 地址和 API 密钥后，可获取模型列表或手动添加模型。
-						</p>
 					</div>
 				)}
 			</div>

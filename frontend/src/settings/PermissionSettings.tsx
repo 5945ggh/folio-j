@@ -71,7 +71,7 @@ export function PermissionSettings({ settings }: { settings: Settings }) {
 					</label>
 				</fieldset>
 				<p className="settings-hint settings-section-note">
-					仅对之后新建的对话生效，已有对话不受影响。
+					仅应用于之后新建的对话。
 				</p>
 			</section>
 			{draft.feedback}

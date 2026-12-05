@@ -131,11 +131,22 @@
 .settings-page .settings-reading-notice-action:hover {
 	background: var(--color-accent-hover);
 }
-.app-shell.library-a1.settings-page:has(.settings-reading-notice)
-	> .page-content {
-	padding-bottom: 224px;
+@media (width > 720px) {
+	.app-shell.library-a1.settings-page:has(.settings-reading-notice)
+		> .page-content {
+		padding-bottom: 224px;
+	}
 }
 @media (max-width: 720px) {
+	.settings-page .settings-reading-notice[data-origin="material"] {
+		display: none;
+	}
+	.app-shell.library-a1.settings-page:has(
+			.settings-reading-notice[data-origin="segment"]
+		)
+		> .page-content {
+		padding-bottom: 224px;
+	}
 	.settings-page .settings-reading-notice {
 		right: 16px;
 		bottom: calc(16px + env(safe-area-inset-bottom));

@@ -54,7 +54,6 @@ class StyleResponse(StyleInput):
 
 
 class DefaultsInput(Input):
-    analysis_model_id: str | None
     chat_model_id: str | None
     extraction_model_id: str | None
     style_id: str | None
@@ -66,7 +65,6 @@ class DefaultsResponse(DefaultsInput):
 
 
 class DefaultsPatch(Input):
-    analysis_model_id: str | None = None
     chat_model_id: str | None = None
     extraction_model_id: str | None = None
     style_id: str | None = None

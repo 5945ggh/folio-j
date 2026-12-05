@@ -60,7 +60,8 @@ ANKI_SETTINGS = "0005_anki_settings"
 MULTIMODAL = "0006_multimodal_materials"
 MEDIA_TOOLS = "0007_media_tool_settings"
 BINDING_REVISIONS = "0008_media_binding_revisions"
-HEAD = "0009_video_catalog_subtitles"
+VIDEO_CATALOG = "0009_video_catalog_subtitles"
+HEAD = "0010_remove_analysis_model"
 SCRIPTS = Path(__file__).resolve().parents[1] / "alembic"
 EPUB = Path(__file__).with_name("fixtures") / "epub" / "synthetic-reading.epub"
 
@@ -157,6 +158,7 @@ def test_empty_database_rebuilds_current_schema(
     revisions = list(scripts.walk_revisions())
     assert [revision.revision for revision in revisions] == [
         HEAD,
+        VIDEO_CATALOG,
         BINDING_REVISIONS,
         MEDIA_TOOLS,
         MULTIMODAL,
@@ -167,6 +169,7 @@ def test_empty_database_rebuilds_current_schema(
         BASELINE,
     ]
     assert [revision.down_revision for revision in revisions] == [
+        VIDEO_CATALOG,
         BINDING_REVISIONS,
         MEDIA_TOOLS,
         MULTIMODAL,
@@ -713,9 +716,68 @@ def test_video_catalog_subtitle_backfill_preserves_old_bundles(
                 (material_id, b"raw", stored_payload, stored_duration),
             )
     before = _rows(database)
-    command.upgrade(config, HEAD)
+    command.upgrade(config, VIDEO_CATALOG)
     after = _rows(database)
     assert [row[-1] for row in after["timed_text_materials"]] == [1, 2, None, None, None, None]
     assert [row[:-1] for row in after["timed_text_materials"]] == before["timed_text_materials"]
     command.downgrade(config, BINDING_REVISIONS)
     assert _rows(database) == before
+
+
+def test_remove_analysis_model_migration_preserves_settings_and_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "analysis-model-upgrade.db"
+    config = _config(database, monkeypatch)
+    command.upgrade(config, ANKI_SETTINGS)
+    _seed_history(database)
+    command.upgrade(config, VIDEO_CATALOG)
+    with sqlite3.connect(database) as connection:
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute(
+            "INSERT INTO providers (id,name,base_url,protocol,enabled,discovered_models,"
+            "discovery_status,revision,created_at,updated_at) "
+            "VALUES ('provider','Local','https://example.invalid/v1','chat_completions',1,"
+            "'[]','idle',1,'2020-01-01','2020-01-01')"
+        )
+        connection.executemany(
+            "INSERT INTO provider_models (id,provider_id,model_id,enabled,revision,"
+            "text_status,stream_status) VALUES (?,'provider',?,1,1,'unverified','unverified')",
+            [("analysis-model", "legacy"), ("chat-model", "chat"), ("extract-model", "extract")],
+        )
+        connection.execute(
+            "INSERT INTO settings_defaults (id,analysis_model_id,chat_model_id,"
+            "extraction_model_id,style_id,permission_mode) "
+            "VALUES (1,'analysis-model','chat-model','extract-model','style','full_access')"
+        )
+        connection.execute(
+            "INSERT INTO runs (id,provider_id,provider_name,provider_revision,provider_model_id,"
+            "model_revision,model_id,protocol,stream,status,output_text,prompt_version,prompt_text,"
+            "base_url,created_at,purpose) VALUES ('run','provider','Local',1,'analysis-model',1,"
+            "'legacy','chat_completions',0,'succeeded','不変の講解𠮷','v1','prompt',"
+            "'https://example.invalid/v1','2020-01-01','analysis')"
+        )
+        connection.execute("UPDATE analysis_revisions SET run_id='run' WHERE id='child'")
+    before, schema = _rows(database), _schema(database)
+    preserved_defaults = [(1, "chat-model", "extract-model", "style", "full_access")]
+
+    command.upgrade(config, HEAD)
+    assert _rows(database) == {
+        **before,
+        "alembic_version": [(HEAD,)],
+        "settings_defaults": preserved_defaults,
+    }
+    assert [row for row in _schema(database) if row[1] != "settings_defaults"] == [
+        row for row in schema if row[1] != "settings_defaults"
+    ]
+
+    command.downgrade(config, VIDEO_CATALOG)
+    assert _rows(database) == {
+        **before,
+        "settings_defaults": [(*preserved_defaults[0], None)],
+    }
+    with sqlite3.connect(database) as connection:
+        columns = connection.execute("PRAGMA table_info(settings_defaults)").fetchall()
+        assert [column[1:5] for column in columns if column[1] == "analysis_model_id"] == [
+            ("analysis_model_id", "VARCHAR(26)", 0, None)
+        ]

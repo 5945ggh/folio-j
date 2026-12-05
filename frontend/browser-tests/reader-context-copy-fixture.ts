@@ -14,6 +14,11 @@ export const defaultContextCopySettings: components["schemas"]["ContextCopySetti
 // mock is this exact read; PUT and every other request still reach their handler.
 const readerSuites = new Set([
 	"app-theme",
+	"video-study",
+	"video-anki",
+	"video-player-races",
+	"video-player",
+	"settings-models",
 	"reader-images",
 	"reader-image-performance",
 	"reader-layout-switch",

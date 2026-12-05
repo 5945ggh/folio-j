@@ -156,33 +156,20 @@ export function SettingsPage() {
 							</Link>
 							<div className="settings-page-head">
 								<h2>验证记录</h2>
-								<p>查看模型连接验证的运行状态与结果。</p>
 							</div>
 							<RunHistory providers={providers.data} />
 						</>
 					) : (
 						<>
-							{!learning && !translation && (
+							{!learning && !translation && !speech && (
 								<div className="settings-page-head">
 									<h2>
 										{appearance
 											? "外观"
-											: speech
-												? "朗读设置"
-												: permissions
-													? "对话与权限"
-													: "模型与服务"}
+											: permissions
+												? "对话与权限"
+												: "模型与服务"}
 									</h2>
-
-									<p>
-										{appearance
-											? "设置应用界面的浅色或深色外观。"
-											: speech
-												? "选择当前浏览器提供的日语语音。"
-												: permissions
-													? "设置新对话中 AI 修改讲解时的默认权限。"
-													: "选择默认模型并管理模型服务。"}
-									</p>
 								</div>
 							)}
 							{models && <ModelSettingsNavigation services={services} />}

@@ -67,7 +67,7 @@ flowchart LR
 
 Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在同一写事务中标记来源、所属材料及学习内容，并清理全部下属材料的托管副本与派生阅读数据，具体范围见第 3.1 节。独立材料删除保留 Material 身份墓碑并清理其托管副本及派生阅读数据，默认保留学习积累。显式选择一并删除时，同事务处理精确关联片段及其讲解、讨论和任务，具体规则见第 3.1 节。独立翻译任务按第 4.8 节撤销。接受问答、成功保存持久讲解或建立精确材料出处时，在对应短写事务中首次设置 `text_locked_at`；共同保护函数不提交事务、不递增片段记录 revision，也不重写已有锁定时间。原文编辑、来源／片段删除共用事务校验边界。
 
-数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，`0007_media_tool_settings` 新增媒体工具路径设置单例，`0008_media_binding_revisions` 保存解绑后的最后修订号，`0009_video_catalog_subtitles` 为目录保存字幕轨数，当前 head 共 38 张业务表。空库顺序执行九份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
+数据库生命周期由应用 lifespan 管理。`0001_schema_baseline` 以固定 Alembic DDL 建立原有 28 张业务表，包括材料软删除与活跃材料部分唯一索引、精确出处、语境设置及翻译表；`0002_context_copy_settings` 新增独立复制设置表，`0003_material_bookmarks` 新增位置书签表，`0004_translation_reader_removal` 为翻译任务新增可空的阅读移除时间，随后 `0005_anki_settings` 新增 Anki 连接设置和个人导出配置表，`0006_multimodal_materials` 拆出 EPUB 内容并新增时间轴文本、媒体绑定和播放进度表，`0007_media_tool_settings` 新增媒体工具路径设置单例，`0008_media_binding_revisions` 保存解绑后的最后修订号，`0009_video_catalog_subtitles` 为目录保存字幕轨数，`0010_remove_analysis_model` 删除已停用的默认讲解模型字段。当前 head 共 38 张业务表。空库顺序执行十份脚本，既有基线库只执行新增脚本；版本脚本不导入运行时 ORM，也不调用自动建表。旧开发阶段的回填、批量重建及中间 revision 已移除，历史编号与当时的数据保护事实保留在阶段验收中。
 
 迁移与应用读取同一配置的数据库路径，连接始终启用外键。迁移使用显式 `BEGIN IMMEDIATE` 与事务性 DDL，提交前执行全库 `foreign_key_check`；执行或校验失败会回滚 DDL、数据及版本记录。初始基线支持显式完整降级到 base，该操作删除全部应用表，包含自引用历史的降级回归已通过。`just dev`／`just start` 先执行迁移，不自动删库或修改版本标签。需保留日常数据或发布第一版后继续维护增量升级路径；旧开发库边界见[升级与备份](UPGRADING.md#当前迁移基线)，等价性及本机对齐证据见[迁移基线验收](handovers/archived/STORAGE_HISTORY.md#开发期迁移基线)。
 
@@ -97,7 +97,7 @@ Source、Segment、Material、Analysis 等独立记录使用 ULID 身份；Profi
 |---|---|---|
 | 学习背景（`Profile`） | `native_language`、`explain_language`、`level_note` | 单用户学习背景 |
 | 讲解预设（`Style`） | `name`、`body_md` | 命名预设，默认选择由 `Defaults.style_id` 维护 |
-| `Defaults` | 三种用途的模型 ID、`style_id`、`permission_mode` | 新操作与新线程采用的默认设置 |
+| `Defaults` | 对话与提取模型 ID、`style_id`、`permission_mode` | 新操作与新线程采用的默认设置 |
 | `SegmentContextSettings` | enabled、两侧句数／字符上限、revision | 独立单例，版本条件保存；读取缺省不写库 |
 | `ContextCopySettings` | include_source、两侧句数／字符上限、revision | 独立复制偏好单例，完整配置后写生效；revision 用于缓存排序，读取缺省不写库 |
 | `SegmentMaterialProvenance` | segment_id、material_id、version_id、范围 payload、请求身份及请求依据 | 一对一精确出处与创建凭据，材料删除后保留 |

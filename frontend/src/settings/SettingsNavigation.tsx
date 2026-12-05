@@ -144,6 +144,7 @@ function ReadingReturn({ reader }: { reader: ReturnDestination }) {
 			{!dismissed && (
 				<aside
 					className="settings-reading-notice"
+					data-origin={isReader ? "material" : "segment"}
 					aria-label={
 						isVideo
 							? "观看返回提示"

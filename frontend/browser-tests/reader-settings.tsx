@@ -981,6 +981,10 @@ export async function readerSettings(h: BrowserHarness, preview = false) {
 			releaseSave = resolve;
 		});
 		const beforeLeaving = saves.length;
+		h.inputValue(field("后文句数"), "17");
+		await new Promise<void>((resolve) =>
+			requestAnimationFrame(() => resolve()),
+		);
 		await edit("11");
 		await blurBudget();
 		await h.until(
@@ -1022,7 +1026,8 @@ export async function readerSettings(h: BrowserHarness, preview = false) {
 		);
 		check(
 			saves[beforeLeaving]?.before_sentences === 11 &&
-				saves[beforeLeaving + 1]?.before_sentences === 12,
+				saves[beforeLeaving + 1]?.before_sentences === 12 &&
+				stored.after_sentences === 17,
 			"Window queue must persist writes in submission order",
 		);
 		check(

@@ -132,6 +132,9 @@
 	font-weight: 600;
 	line-height: 1.4;
 }
+.settings-page .settings-section-heading > .learning-group-title {
+	margin: 0;
+}
 .settings-page .learning-group .settings-section-heading h3 {
 	margin: 0;
 	color: var(--color-text);
@@ -332,15 +335,6 @@
 	cursor: default;
 	opacity: 0.45;
 }
-.settings-page .settings-badge {
-	display: inline-block;
-	padding: 1px 5px;
-	margin-left: 6px;
-	border-radius: 4px;
-	background: var(--color-accent-soft);
-	color: var(--settings-blue);
-	font-size: 11px;
-}
 .settings-page .settings-preset,
 .settings-page .settings-preset-choice {
 	display: flex;
@@ -487,25 +481,48 @@
 	border-top: 1px solid var(--settings-line);
 }
 .settings-page .data-location-row dt {
-	margin-bottom: 8px;
-	font-size: 13px;
-	font-weight: 500;
+	margin-bottom: 2px;
+	font-size: 14px;
+	font-weight: 600;
 }
 .settings-page .data-location-row dd {
 	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
+	align-items: center;
+	justify-content: space-between;
 	gap: 12px;
-	min-width: 0;
 	margin: 0;
 }
-.settings-page .data-location-path {
-	max-width: 100%;
+.settings-page .settings-path {
+	min-width: 0;
+	color: var(--settings-muted);
+	font-family: inherit;
 	font-size: 13px;
 	line-height: 1.7;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	user-select: text;
+}
+.settings-path > span {
+	display: inline-block;
+	max-width: 100%;
+	vertical-align: top;
+}
+.settings-path > span:last-child {
+	color: var(--color-text);
+	font-weight: 500;
+}
+.settings-page .settings-button.path-copy {
+	flex: 0 0 34px;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+	color: var(--settings-muted);
+}
+.settings-page .path-copy:hover {
+	background: var(--color-surface-hover);
+}
+.settings-page .path-copy[data-copied="true"] {
+	color: var(--color-success);
 }
 @media (max-width: 620px) {
 	.settings-page .settings-topbar {

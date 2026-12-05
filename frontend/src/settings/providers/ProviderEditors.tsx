@@ -457,7 +457,6 @@ export function ModelEditor({
 												min="1"
 												step="1"
 												value={fields.max_output_tokens ?? ""}
-												placeholder="使用服务默认值"
 												onChange={(event) =>
 													setFields({
 														...fields,
@@ -468,10 +467,7 @@ export function ModelEditor({
 													})
 												}
 											/>
-											<small>
-												填写整数，如
-												131072；留空不发送此参数，实际可用上限由模型服务决定。
-											</small>
+											<small>可用上限由模型服务决定。</small>
 										</label>
 										<label className="settings-field">
 											<span>推理强度（可选）</span>

@@ -977,6 +977,14 @@ async function savedAnalysisFocus(h: BrowserHarness) {
 			request.method === "GET",
 			`Focus integration must not perform any other write or model operation: ${request.method} ${path}`,
 		);
+		if (path === "/api/dictionary")
+			return Response.json({
+				title: null,
+				dictionary_id: null,
+				revision: null,
+				entry_count: 0,
+				ready: false,
+			});
 		if (path === "/api/segments/focus-segment") return Response.json(segment);
 		if (path === "/api/sources/focus-source")
 			return Response.json({

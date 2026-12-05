@@ -221,7 +221,7 @@ export function DictionarySettings() {
 		<section className="dictionary-settings" aria-label="离线词典">
 			<div className="settings-page-head">
 				<h2>离线词典</h2>
-				<p>选择阅读时使用的离线词典，对所有素材生效。</p>
+				<p>当前词典适用于所有素材和学习片段。</p>
 			</div>
 			{!!items?.length && (
 				<div className="settings-section-heading">
@@ -355,8 +355,7 @@ export function DictionarySettings() {
 			)}
 			{!!items?.length && (
 				<p className="settings-hint dictionary-format">
-					支持 Yomitan 第 3 版词条词典（.zip，不超过 256
-					MB），导入后可在此切换。
+					支持 Yomitan 第 3 版词条词典（.zip，不超过 256 MB）。
 				</p>
 			)}
 			{deleting && (

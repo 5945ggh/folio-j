@@ -53,9 +53,9 @@ export function fakeSpeech() {
 	const latest = () => utterances.at(-1);
 	return {
 		utterances,
-		setVoiceReadFailure(failed: boolean) {
+		setVoiceReadFailure(failed: boolean, notify = true) {
 			voiceReadFails = failed;
-			synthesis.dispatchEvent(new Event("voiceschanged"));
+			if (notify) synthesis.dispatchEvent(new Event("voiceschanged"));
 		},
 		setVoicesAvailable(available: boolean) {
 			voices = available ? savedVoices : [];

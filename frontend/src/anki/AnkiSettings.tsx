@@ -243,10 +243,9 @@ export function AnkiSettings() {
 	}
 
 	return (
-		<div>
+		<div className="anki-settings-home">
 			<div className="settings-page-head">
 				<h2>Anki</h2>
-				<p>连接本机 AnkiConnect，管理跨素材复用的导出配置。</p>
 			</div>
 
 			<AnkiConnectionSettings />
@@ -270,6 +269,9 @@ export function AnkiSettings() {
 					</button>
 				</div>
 
+				<p className="anki-section-intro">
+					制卡时可直接选用系统预设。想固定卡组或调整字段，再创建个人配置。
+				</p>
 				{listNotice && (
 					<p
 						className="anki-connection-note"
@@ -290,133 +292,167 @@ export function AnkiSettings() {
 				{configsQuery.isError && <InlineError error={configsQuery.error} />}
 				{builtinsQuery.isError && <InlineError error={builtinsQuery.error} />}
 
-				{(builtinsQuery.data || configsQuery.data) && (
-					<div className="anki-card">
-						{builtinsQuery.data?.export_presets.map((preset) => {
-							const noteType = builtinsQuery.data?.note_types.find(
-								(item) =>
-									item.id === preset.note_type_ref.id &&
-									item.version === preset.note_type_ref.version,
-							);
-							return (
-								<div className="anki-card-row" key={preset.id}>
-									<div className="anki-row-meta">
-										<div className="anki-row-title">
-											<span>{preset.name}</span>
-											<span className="anki-badge">系统预设</span>
+				{!!builtinsQuery.data?.export_presets.length && (
+					<section className="anki-config-group">
+						<h4>系统预设</h4>
+						<div className="anki-card">
+							{builtinsQuery.data?.export_presets.map((preset) => {
+								const noteType = builtinsQuery.data?.note_types.find(
+									(item) =>
+										item.id === preset.note_type_ref.id &&
+										item.version === preset.note_type_ref.version,
+								);
+								return (
+									<div className="anki-card-row" key={preset.id}>
+										<div className="anki-row-meta">
+											<div className="anki-row-title">
+												<span>{preset.name}</span>
+											</div>
+											<p className="anki-row-desc">
+												{preset.id === "export.vocabulary"
+													? "通过选区、词典和原句回忆词义"
+													: "以完整原句为中心整理理解与说明"}{" "}
+												· {noteType?.name ?? "内置笔记类型"}
+											</p>
 										</div>
-										<p className="anki-row-desc">
-											{noteType?.name ?? "内置笔记类型"} ·{" "}
-											{preset.id === "export.vocabulary"
-												? "通过选区、词典和原句回忆词义"
-												: "以完整原句为中心整理理解与说明"}
-										</p>
-									</div>
-									<div className="anki-row-actions">
-										<button
-											type="button"
-											className="anki-text-action"
-											onClick={() =>
-												updateViewParams({
-													config: null,
-													preset: null,
-													viewPreset: preset.id,
-												})
-											}
-										>
-											查看
-										</button>
-										<button
-											type="button"
-											className="anki-text-action"
-											onClick={() => {
-												setCopySource(null);
-												updateViewParams({
-													config: "new",
-													preset: preset.id,
-													viewPreset: null,
-												});
-											}}
-										>
-											以此创建配置
-										</button>
-									</div>
-								</div>
-							);
-						})}
-
-						{configsQuery.data?.map((config) => {
-							const noteType = config.note_type ?? null;
-							const builtinType = findBuiltinNoteType(
-								builtinsQuery.data,
-								noteType,
-							);
-							const summaryParts = [
-								config.deck?.name || "未选默认卡组",
-								noteType?.name ||
-									builtinType?.name ||
-									(noteType?.kind === "builtin"
-										? "内置笔记类型"
-										: "未选笔记类型"),
-							];
-							return (
-								<div className="anki-card-row" key={config.id}>
-									<div className="anki-row-meta">
-										<div className="anki-row-title">
-											<span>{config.name}</span>
-											<span className="anki-badge" data-tone="muted">
-												个人配置
-											</span>
+										<div className="anki-row-actions">
+											<button
+												type="button"
+												className="anki-text-action"
+												onClick={() =>
+													updateViewParams({
+														config: null,
+														preset: null,
+														viewPreset: preset.id,
+													})
+												}
+											>
+												查看
+											</button>
+											<button
+												type="button"
+												className="anki-text-action"
+												onClick={() => {
+													setCopySource(null);
+													updateViewParams({
+														config: "new",
+														preset: preset.id,
+														viewPreset: null,
+													});
+												}}
+											>
+												以此创建配置
+											</button>
 										</div>
-										<p className="anki-row-desc">{summaryParts.join(" · ")}</p>
 									</div>
-									<div className="anki-row-actions">
-										<button
-											type="button"
-											className="anki-text-action"
-											onClick={() =>
-												updateViewParams({
-													config: config.id,
-													preset: null,
-													viewPreset: null,
-												})
-											}
-										>
-											编辑
-										</button>
-										<button
-											type="button"
-											className="anki-text-action"
-											onClick={() => {
-												setCopySource(config);
-												updateViewParams({
-													config: "new",
-													copy: config.id,
-													preset: null,
-													viewPreset: null,
-												});
-											}}
-										>
-											另存为
-										</button>
-										<button
-											type="button"
-											className="anki-text-action"
-											data-tone="danger"
-											onClick={() => setDeleting(config)}
-										>
-											删除
-										</button>
-									</div>
-								</div>
-							);
-						})}
-					</div>
+								);
+							})}
+						</div>
+					</section>
 				)}
-
-				<p className="anki-row-desc" style={{ marginTop: 10 }}>
-					配置决定制卡浮窗显示的字段、目标卡组和笔记类型。
-				</p>
+				{!!configsQuery.data?.length && (
+					<section className="anki-config-group">
+						<h4>个人配置</h4>
+						<div className="anki-card">
+							{configsQuery.data.map((config) => {
+								const menuId = `anki-actions-${config.id}`;
+								const noteType = config.note_type ?? null;
+								const builtinType = findBuiltinNoteType(
+									builtinsQuery.data,
+									noteType,
+								);
+								const summaryParts = [
+									config.deck?.name || "制卡时选择卡组",
+									noteType?.name ||
+										builtinType?.name ||
+										(noteType?.kind === "builtin"
+											? "内置笔记类型"
+											: "发送前需设置笔记类型"),
+								];
+								return (
+									<div className="anki-card-row" key={config.id}>
+										<div className="anki-row-meta">
+											<div className="anki-row-title">
+												<span>{config.name}</span>
+											</div>
+											<p className="anki-row-desc">
+												{summaryParts.join(" · ")}
+											</p>
+										</div>
+										<div className="anki-row-actions">
+											<button
+												type="button"
+												className="anki-text-action"
+												onClick={() =>
+													updateViewParams({
+														config: config.id,
+														preset: null,
+														viewPreset: null,
+													})
+												}
+											>
+												编辑
+											</button>
+											<button
+												type="button"
+												popoverTarget={menuId}
+												className="anki-more"
+												aria-label={`${config.name} 更多操作`}
+												title="更多操作"
+											>
+												···
+											</button>
+											<div
+												popover="auto"
+												id={menuId}
+												className="anki-config-menu popover-motion"
+												onToggle={(event) => {
+													if (
+														event.newState !== "open" ||
+														CSS.supports("position-area", "bottom span-left")
+													)
+														return;
+													const panel = event.currentTarget;
+													const trigger =
+														panel.previousElementSibling?.getBoundingClientRect();
+													if (!trigger) return;
+													panel.style.left = `${Math.max(8, trigger.right - panel.offsetWidth)}px`;
+													panel.style.top = `${trigger.bottom + panel.offsetHeight + 8 < innerHeight ? trigger.bottom + 4 : trigger.top - panel.offsetHeight - 4}px`;
+												}}
+											>
+												<button
+													type="button"
+													popoverTarget={menuId}
+													popoverTargetAction="hide"
+													onClick={() => {
+														setCopySource(config);
+														updateViewParams({
+															config: "new",
+															copy: config.id,
+															preset: null,
+															viewPreset: null,
+														});
+													}}
+												>
+													另存为
+												</button>
+												<button
+													type="button"
+													popoverTarget={menuId}
+													popoverTargetAction="hide"
+													data-tone="danger"
+													onClick={() => setDeleting(config)}
+												>
+													删除
+												</button>
+											</div>
+										</div>
+									</div>
+								);
+							})}
+						</div>
+					</section>
+				)}
 			</section>
 
 			{deleting && (

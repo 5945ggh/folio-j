@@ -3,6 +3,20 @@ import { InlineError } from "../Shared";
 import { createAutosaveQueue } from "./autosave-queue";
 import { useSettingsDraft, useSettingsFields } from "./SettingsForms";
 
+export function useSavedNotice(saved: boolean) {
+	const [showSaved, setShowSaved] = useState(false);
+	useEffect(() => {
+		if (!saved) {
+			setShowSaved(false);
+			return;
+		}
+		setShowSaved(true);
+		const timer = window.setTimeout(() => setShowSaved(false), 2500);
+		return () => window.clearTimeout(timer);
+	}, [saved]);
+	return saved && showSaved;
+}
+
 export function useAutosavingFields<T extends object>(
 	id: string,
 	label: string,
@@ -24,16 +38,7 @@ export function useAutosavingFields<T extends object>(
 	const fields = useSettingsFields(initial, pending);
 	const [error, setError] = useState<Error | null>(null);
 	const [invalid, setInvalid] = useState(false);
-	const [showSaved, setShowSaved] = useState(false);
-	useEffect(() => {
-		if (!fields.saved || fields.dirty || pending) {
-			setShowSaved(false);
-			return;
-		}
-		setShowSaved(true);
-		const timer = window.setTimeout(() => setShowSaved(false), 2500);
-		return () => window.clearTimeout(timer);
-	}, [fields.saved, fields.dirty, pending]);
+	const showSaved = useSavedNotice(fields.saved && !fields.dirty && !pending);
 	const commit = (value: T) =>
 		write(value, (persisted) => fields.accept(value, persisted));
 	const latestCommit = useRef(commit);

@@ -2150,17 +2150,6 @@
       "DefaultsInput": {
         "additionalProperties": false,
         "properties": {
-          "analysis_model_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Analysis Model Id"
-          },
           "chat_model_id": {
             "anyOf": [
               {
@@ -2204,7 +2193,6 @@
           }
         },
         "required": [
-          "analysis_model_id",
           "chat_model_id",
           "extraction_model_id",
           "style_id",
@@ -2216,17 +2204,6 @@
       "DefaultsPatch": {
         "additionalProperties": false,
         "properties": {
-          "analysis_model_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Analysis Model Id"
-          },
           "chat_model_id": {
             "anyOf": [
               {
@@ -2275,17 +2252,6 @@
       "DefaultsResponse": {
         "additionalProperties": false,
         "properties": {
-          "analysis_model_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Analysis Model Id"
-          },
           "chat_model_id": {
             "anyOf": [
               {
@@ -2329,7 +2295,6 @@
           }
         },
         "required": [
-          "analysis_model_id",
           "chat_model_id",
           "extraction_model_id",
           "style_id",

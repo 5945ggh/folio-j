@@ -14,6 +14,7 @@ import {
 	saveMediaTools,
 } from "./media-tools-api";
 import { useSettingsDraft, useSettingsFields } from "./SettingsForms";
+import { SettingsPath } from "./SettingsPath";
 import { commitVersionedSettings } from "./versioned-settings";
 import "./media-tools-settings.css";
 
@@ -31,8 +32,8 @@ const statusLabels: Record<MediaToolStatus["status"], string> = {
 };
 
 const sourceLabels: Record<NonNullable<MediaToolStatus["source"]>, string> = {
-	path: "PATH",
-	custom: "自定义路径",
+	path: "自动查找",
+	custom: "自定义",
 	sibling: "FFmpeg 同目录",
 };
 
@@ -61,7 +62,7 @@ export function MediaToolsSettings() {
 		<section aria-labelledby="media-tools-heading">
 			<div className="settings-page-head">
 				<h2 id="media-tools-heading">媒体工具</h2>
-				<p>查找本机的 FFmpeg 工具，并检查可用的媒体处理能力。</p>
+				<p>视频播放和 Anki 制卡共用本机的 FFmpeg／FFprobe。</p>
 			</div>
 			{query.isPending && (
 				<p className="settings-loading" role="status">
@@ -100,6 +101,9 @@ function MediaToolForm({
 	const initial = useMemo(() => toolFields(settings), [settings]);
 	const draft = useSettingsFields(initial);
 	const [probeGeneration, setProbeGeneration] = useState(0);
+	const [editing, setEditing] = useState<
+		Partial<Record<keyof MediaToolPaths, boolean>>
+	>({});
 	const [showSaved, setShowSaved] = useState(false);
 	const save = useMutation({
 		mutationFn: saveMediaTools,
@@ -110,6 +114,7 @@ function MediaToolForm({
 				response,
 			);
 			draft.accept(submitted, toolFields(persisted));
+			setEditing({});
 		},
 		onError: async (error) => {
 			if (error instanceof RequestError && error.status === 409) await reload();
@@ -160,6 +165,14 @@ function MediaToolForm({
 	});
 	const diagnosis = probe.isSuccess && !probe.isFetching ? probe.data : null;
 	useEffect(() => {
+		if (!diagnosis) return;
+		for (const { name, field } of tools) {
+			if (diagnosis[name].status !== "available") {
+				setEditing((current) => ({ ...current, [field]: true }));
+			}
+		}
+	}, [diagnosis]);
+	useEffect(() => {
 		if (!draft.saved || draft.dirty || save.isPending) {
 			setShowSaved(false);
 			return;
@@ -181,6 +194,7 @@ function MediaToolForm({
 	function discard() {
 		picker.cancel();
 		draft.reset();
+		setEditing({});
 		save.reset();
 		invalidateProbe();
 	}
@@ -225,13 +239,17 @@ function MediaToolForm({
 					void saveDraft();
 				}}
 			>
-				<p className="settings-hint settings-section-note">
-					留空时自动查找。自定义路径请填写可执行文件的绝对路径。
-				</p>
 				<div className="settings-group">
 					{tools.map((tool) => {
 						const { name, field } = tool;
 						const result = diagnosis?.[name];
+						const expanded = !!editing[field];
+						const version = result?.version
+							?.replace(/^ff(?:mpeg|probe)\s+version\s+/i, "")
+							.split(/\s+Copyright\b/i)[0];
+						const path = result?.path ?? draft.fields[field];
+						const source =
+							result?.source ?? (draft.fields[field] ? "custom" : "path");
 						return (
 							<section
 								className="media-tool"
@@ -239,7 +257,17 @@ function MediaToolForm({
 								aria-labelledby={`media-tool-${name}-heading`}
 							>
 								<header>
-									<h3 id={`media-tool-${name}-heading`}>{name}</h3>
+									<h3 id={`media-tool-${name}-heading`}>
+										{name === "ffmpeg" ? "FFmpeg" : "FFprobe"}
+									</h3>
+									{version && (
+										<span
+											className="media-tool-version"
+											title={result?.version ?? undefined}
+										>
+											{version}
+										</span>
+									)}
 									{result && (
 										<span
 											className="media-tool-status"
@@ -248,57 +276,89 @@ function MediaToolForm({
 											{statusLabels[result.status]}
 										</span>
 									)}
-								</header>
-								<div className="media-tool-field">
-									<input
-										className="settings-control"
-										aria-label={`${name} 可执行文件路径`}
-										dir="ltr"
-										autoComplete="off"
-										spellCheck={false}
-										placeholder="自动查找"
-										value={draft.fields[field] ?? ""}
-										disabled={save.isPending}
-										onChange={(event) => {
-											picker.cancel(field);
-											change(field, event.target.value || null);
-										}}
-									/>
 									<button
 										className="settings-button secondary"
 										type="button"
-										disabled={save.isPending || picker.pending}
-										aria-label={`选择文件…（${name}）`}
-										onClick={() =>
-											void picker.pick(field, {
-												mode: "file",
-												title: `选择 ${name} 可执行文件`,
-												initial_path: draft.fields[field],
-											})
-										}
-									>
-										选择文件…
-									</button>
-									{draft.fields[field] !== null && (
-										<button
-											className="settings-button secondary"
-											type="button"
-											disabled={save.isPending}
-											aria-label={`恢复自动探测（${name}）`}
-											onClick={() => {
+										aria-label={`${expanded ? "取消" : "更改路径"}（${name}）`}
+										aria-expanded={expanded}
+										disabled={save.isPending}
+										onClick={() => {
+											if (expanded) {
 												picker.cancel(field);
-												change(field, null);
-											}}
-										>
-											恢复自动探测
-										</button>
-									)}
-								</div>
-								<InlineError
-									error={picker.errorFor(field)}
-									hint="可在上方输入框粘贴完整路径。"
-								/>
-								{result && <ToolDiagnosis result={result} />}
+												change(field, draft.baseline[field]);
+											}
+											setEditing((current) => ({
+												...current,
+												[field]: !expanded,
+											}));
+										}}
+									>
+										{expanded ? "取消" : "更改路径"}
+									</button>
+								</header>
+								{(!expanded ||
+									(result?.path && result.path !== draft.fields[field])) && (
+									<div className="media-tool-location">
+										<span>{sourceLabels[source]}</span>
+										{path && <SettingsPath path={path} />}
+									</div>
+								)}
+								{expanded && (
+									<>
+										<div className="media-tool-field">
+											<input
+												className="settings-control"
+												aria-label={`${name} 可执行文件路径`}
+												dir="ltr"
+												autoComplete="off"
+												spellCheck={false}
+												placeholder="可执行文件的绝对路径，留空自动查找"
+												value={draft.fields[field] ?? ""}
+												disabled={save.isPending}
+												onChange={(event) => {
+													picker.cancel(field);
+													change(field, event.target.value || null);
+												}}
+											/>
+											<button
+												className="settings-button secondary"
+												type="button"
+												disabled={save.isPending || picker.pending}
+												aria-label={`选择文件…（${name}）`}
+												onClick={() =>
+													void picker.pick(field, {
+														mode: "file",
+														title: `选择 ${name} 可执行文件`,
+														initial_path: draft.fields[field],
+													})
+												}
+											>
+												选择文件…
+											</button>
+											{draft.fields[field] !== null && (
+												<button
+													className="settings-button secondary"
+													type="button"
+													disabled={save.isPending}
+													aria-label={`恢复自动探测（${name}）`}
+													onClick={() => {
+														picker.cancel(field);
+														change(field, null);
+													}}
+												>
+													恢复自动探测
+												</button>
+											)}
+										</div>
+										<InlineError
+											error={picker.errorFor(field)}
+											hint="可在上方输入框粘贴完整路径。"
+										/>
+									</>
+								)}
+								{result?.message && (
+									<div className="media-tool-diagnosis">{result.message}</div>
+								)}
 							</section>
 						);
 					})}
@@ -342,18 +402,22 @@ function MediaToolForm({
 					</div>
 				)}
 				{!saveConflict && <InlineError error={save.error} />}
-				<div className="settings-actions media-tool-actions">
-					<button
-						className="settings-button primary"
-						type="submit"
-						disabled={!draft.dirty || save.isPending || blocked}
-					>
-						{save.isPending ? "保存中…" : "保存路径"}
-					</button>
-					<span className="settings-hint" role="status">
-						{draft.dirty ? "有未保存的修改" : showSaved ? "路径已保存" : ""}
-					</span>
-				</div>
+				{(draft.dirty || save.isPending || showSaved) && (
+					<div className="settings-actions media-tool-actions">
+						{(draft.dirty || save.isPending) && (
+							<button
+								className="settings-button primary"
+								type="submit"
+								disabled={!draft.dirty || save.isPending || blocked}
+							>
+								{save.isPending ? "保存中…" : "保存路径"}
+							</button>
+						)}
+						<span className="settings-hint" role="status">
+							{draft.dirty ? "有未保存的修改" : showSaved ? "路径已保存" : ""}
+						</span>
+					</div>
+				)}
 			</form>
 			<section
 				className="settings-section media-capabilities"
@@ -379,21 +443,6 @@ function MediaToolForm({
 				{diagnosis && <MediaCapabilities result={diagnosis} />}
 			</section>
 		</>
-	);
-}
-
-function ToolDiagnosis({ result }: { result: MediaToolStatus }) {
-	return (
-		<div className="media-tool-diagnosis">
-			{result.path && (
-				<div>
-					{result.source && <span>{sourceLabels[result.source]} · </span>}
-					<code dir="ltr">{result.path}</code>
-				</div>
-			)}
-			{result.version && <div>{result.version}</div>}
-			{result.message && <div>{result.message}</div>}
-		</div>
 	);
 }
 

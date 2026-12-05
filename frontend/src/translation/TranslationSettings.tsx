@@ -227,7 +227,7 @@ function SettingsForm({ initial }: { initial: TranslationSettings }) {
 					翻译
 				</h2>
 				<p className="settings-hint settings-section-note">
-					在书中选中文字并翻译时，使用这里的语言和模型。
+					翻译书籍原文或视频主字幕时，使用这里的语言和模型。
 				</p>
 				<div className="settings-group">
 					<label className="settings-preference-row">

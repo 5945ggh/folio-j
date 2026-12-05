@@ -164,6 +164,9 @@ export async function settingsModels(h: BrowserHarness) {
 		);
 		check(
 			tab("默认模型").getAttribute("aria-current") === "page" &&
+				h.container.querySelectorAll("#model-defaults-form select").length ===
+					1 &&
+				!h.container.textContent?.includes("讲解模型（旧版）") &&
 				!h.container.querySelector(".provider-settings") &&
 				!h.container.querySelector('a[href="/settings?section=history"]'),
 			"Defaults must be active and show neither service management nor its history tools",
@@ -759,7 +762,6 @@ export async function settingsModels(h: BrowserHarness) {
 		...persisted,
 		defaults: {
 			...persisted.defaults,
-			analysis_model_id: "model",
 			chat_model_id: "model",
 		},
 	};
@@ -787,7 +789,7 @@ export async function settingsModels(h: BrowserHarness) {
 		);
 		persisted = {
 			...persisted,
-			defaults: { ...persisted.defaults, analysis_model_id: "model-two" },
+			defaults: { ...persisted.defaults, extraction_model_id: "model-two" },
 		};
 		modelClient.setQueryData(settingsKeys.settings, persisted);
 		const selections = () =>
@@ -795,8 +797,7 @@ export async function settingsModels(h: BrowserHarness) {
 				"#model-defaults-form select",
 			);
 		check(
-			selections()[0]?.value === "model-two" &&
-				selections()[1]?.value === "model",
+			selections().length === 1 && selections()[0]?.value === "model-two",
 			"A settings refresh must preserve the unsaved model draft",
 		);
 		const retryPatchStart = patches.length;
@@ -811,9 +812,9 @@ export async function settingsModels(h: BrowserHarness) {
 		check(
 			Object.keys(patches[retryPatchStart]?.defaults ?? {}).join() ===
 				"chat_model_id" &&
-				persisted.defaults.analysis_model_id === "model-two" &&
-				selections()[1]?.value === "model-two",
-			"Retry must save only the edited purpose and adopt the other purpose's newer value",
+				persisted.defaults.extraction_model_id === "model-two" &&
+				selections()[0]?.value === "model-two",
+			"Retry must save only the discussion model and preserve other settings' newer values",
 		);
 		let finishQueuedModels!: () => void;
 		holdPatch = new Promise((resolve) => {
@@ -824,10 +825,6 @@ export async function settingsModels(h: BrowserHarness) {
 			() => h.container.textContent?.includes("正在保存…") === true,
 			"The first model selection must enter the save queue",
 		);
-		const analysis = selections()[1];
-		check(analysis, "Legacy model selection must remain available");
-		analysis.value = "model";
-		analysis.dispatchEvent(new Event("change", { bubbles: true }));
 		choose("model-two");
 		finishQueuedModels();
 		holdPatch = undefined;
@@ -839,10 +836,9 @@ export async function settingsModels(h: BrowserHarness) {
 		);
 		check(
 			persisted.defaults.chat_model_id === "model-two" &&
-				String(persisted.defaults.analysis_model_id) === "model" &&
 				selections()[0]?.value === "model-two" &&
-				selections()[1]?.value === "model",
-			"The queue must retain both purposes and the latest discussion selection",
+				persisted.defaults.extraction_model_id === "model-two",
+			"The queue must retain the latest discussion selection and preserve other settings",
 		);
 		failModelSave = true;
 		choose("model");

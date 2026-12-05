@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api } from "../api/client";
 import { requireData } from "../content";
 import { ConfirmDialog, InlineError } from "../Shared";
@@ -12,6 +13,7 @@ import {
 	type StyleInput,
 	settingsKeys,
 } from "./api";
+import { ContextCopySettingsGroup } from "./ContextCopySettings";
 import { SegmentContextSettingsGroup } from "./SegmentContextSettings";
 import { SettingsEditorDialog, useSettingsFields } from "./SettingsForms";
 import { commitSettingsResponse } from "./settings-cache";
@@ -44,8 +46,17 @@ export function LearningSettings({ settings }: { settings: Settings }) {
 		"请填写母语和讲解语言。",
 	);
 	const { profile } = draft.fields;
+	const [params] = useSearchParams();
+	const copyFirst = params.get("focus") === "copy";
+	const selectionSettings = (
+		<Fragment key="selection">
+			<ContextCopySettingsGroup />
+			<SegmentContextSettingsGroup />
+		</Fragment>
+	);
 	return (
 		<div className="settings-page-form">
+			{copyFirst && selectionSettings}
 			<section
 				className="learning-group"
 				aria-labelledby="learning-preferences-heading"
@@ -103,7 +114,6 @@ export function LearningSettings({ settings }: { settings: Settings }) {
 								<label className="settings-preference-row">
 									<span className="settings-row-copy">
 										<strong>讲解语言</strong>
-										<small>讲解时优先使用的语言。</small>
 									</span>
 									<input
 										className="settings-control"
@@ -135,7 +145,6 @@ export function LearningSettings({ settings }: { settings: Settings }) {
 										className="settings-control"
 										rows={4}
 										value={profile.level_note}
-										placeholder="写下你希望 AI 了解的学习情况"
 										onChange={(event) =>
 											draft.change({
 												...draft.fields,
@@ -164,7 +173,6 @@ export function LearningSettings({ settings }: { settings: Settings }) {
 												我不太了解日本职场文化，希望读懂人物之间的关系和说话语气。
 											</dd>
 										</dl>
-										<p aria-hidden="true">……</p>
 									</div>
 								</details>
 							</div>
@@ -180,7 +188,7 @@ export function LearningSettings({ settings }: { settings: Settings }) {
 				</fieldset>
 				{draft.feedback}
 			</section>
-			<SegmentContextSettingsGroup />
+			{!copyFirst && selectionSettings}
 		</div>
 	);
 }
@@ -224,7 +232,7 @@ function StyleList({
 			aria-labelledby="learning-styles-heading"
 		>
 			<div className="settings-section-heading">
-				<h3 id="learning-styles-heading">讲解方式</h3>
+				<h3 id="learning-styles-heading">默认讲解预设</h3>
 				<button
 					className="settings-button secondary"
 					type="button"
@@ -233,9 +241,6 @@ function StyleList({
 					＋ 新建预设
 				</button>
 			</div>
-			<p className="settings-hint settings-section-note">
-				把常用的讲解要求存成预设，选一份作为默认。
-			</p>
 			<div className="settings-group">
 				<label className="settings-preset">
 					<input
@@ -260,9 +265,6 @@ function StyleList({
 							/>
 							<span className="settings-row-copy">
 								<strong>{style.name}</strong>
-								{style.id === settings.defaults.style_id && (
-									<span className="settings-badge">默认</span>
-								)}
 								<small className="settings-style-preview">
 									{style.body_md}
 								</small>

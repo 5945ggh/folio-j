@@ -141,6 +141,13 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 	const chooserEnabled = (tool: "ffmpeg" | "ffprobe") =>
 		findButton(`选择文件…（${tool}）`)?.disabled === false;
 	async function nextPick(tool: "ffmpeg" | "ffprobe") {
+		if (findButton(`更改路径（${tool}）`)) {
+			click(`更改路径（${tool}）`);
+			await until(
+				() => chooserEnabled(tool),
+				"Editing must expose the file picker",
+			);
+		}
 		const index = picker.calls.length;
 		click(`选择文件…（${tool}）`);
 		await until(
@@ -178,7 +185,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 	);
 	try {
 		await until(
-			() => !!draftPath(),
+			() => !!findButton("更改路径（ffmpeg）"),
 			"The media tools category must load its path fields",
 		);
 		check(
@@ -188,10 +195,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			"Media tools must be the active category",
 		);
 		if (preview) {
-			await until(
-				() => shows("ffmpeg version 8.0"),
-				"The initial diagnostic must load",
-			);
+			await until(() => shows("8.0"), "The initial diagnostic must load");
 			await nextPick("ffmpeg");
 			return `media tools preview ${innerWidth}px`;
 		}
@@ -220,7 +224,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		firstProbe.release();
 		click("检测当前输入");
 		await until(
-			() => shows("ffmpeg version 8.0") && shows("编码器（3）"),
+			() => shows("8.0") && shows("编码器（3）"),
 			"Draft detection must render tool versions and the encoder count",
 		);
 		check(
@@ -318,7 +322,11 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 			() => ffprobeInput.value === ffprobe && !shows("系统选择窗口不可用"),
 			"Manual input must work after picker failure",
 		);
-		click("恢复自动探测（ffprobe）");
+		click("取消（ffprobe）");
+		await until(
+			() => !ffprobeInput.isConnected && draftPath()?.value === ffmpeg,
+			"Cancel must close only FFprobe and preserve the FFmpeg draft",
+		);
 		check(
 			draftPath()?.value === ffmpeg &&
 				localStorage.getItem(recentDirectoryKey) === bin,
@@ -327,6 +335,10 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		stored = { ...stored, ffprobe_path: ffprobe, revision: 1 };
 		click("保存路径");
 		await until(() => writeCount() === 1, "The stale write must be in flight");
+		check(
+			writes[0]?.ffprobe_path === null,
+			"Cancel must revert the FFprobe draft",
+		);
 		const picksBeforeFocus = picker.calls.length;
 		focusManager.setFocused(false);
 		focusManager.setFocused(true);
@@ -363,7 +375,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		check(writeCount() === 1, "Resolving a conflict must not save implicitly");
 		click("保存路径");
 		await until(
-			() => shows("路径已保存") && shows("ffmpeg version 8.0"),
+			() => shows("路径已保存") && shows("8.0"),
 			"The successful revision must be saved and diagnosed",
 		);
 		check(
@@ -378,6 +390,12 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		);
 		const editedFfmpeg = `${bin}\\ffmpeg-new.exe`;
 		const editedFfprobe = `${bin}\\ffprobe-new.exe`;
+		check(
+			!draftPath() && !findButton("保存路径"),
+			"Saved, available tools must start collapsed",
+		);
+		click("更改路径（ffmpeg）");
+		await until(() => !!draftPath(), "Reopen the saved path");
 		const ffmpegInput = draftPath();
 		check(ffmpegInput, "FFmpeg input must remain available after saving");
 		inputValue(ffmpegInput, editedFfmpeg);
@@ -403,7 +421,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		);
 		click("保存路径");
 		await until(
-			() => shows("路径已保存") && shows("ffmpeg version 8.0"),
+			() => shows("路径已保存") && shows("8.0"),
 			"The fresh edit must save and be diagnosed",
 		);
 		check(
@@ -457,7 +475,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		check(mediaTab, "The media tools category must remain available");
 		mediaTab.click();
 		await until(
-			() => shows("ffmpeg version 8.0"),
+			() => shows("8.0"),
 			"Reentering the media tools page must restore its diagnostics",
 		);
 		const routeExit = await nextPick("ffmpeg");
@@ -471,10 +489,7 @@ export async function mediaTools(h: BrowserHarness, preview: boolean) {
 		picker.complete(routeExit, "D:\\late\\ffmpeg");
 		if (params.has("capture")) {
 			mediaTab.click();
-			await until(
-				() => shows("ffmpeg version 8.0"),
-				"Capture must show the media tools page",
-			);
+			await until(() => shows("8.0"), "Capture must show the media tools page");
 		}
 		return `media tools ${innerWidth}px: native pick and cancel, fallback paths, saved and draft detection, CAS merge and undo, save-and-leave`;
 	} finally {

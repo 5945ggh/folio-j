@@ -125,7 +125,7 @@ export async function readingAidsRegression(
 	const [
 		{ TranslationPanel },
 		{ targetIdentity },
-		{ SpeechPlaybackBar, useStopSpeechOnLeave },
+		{ DeviceSpeechSettings, SpeechPlaybackBar, useStopSpeechOnLeave },
 	] = await Promise.all([
 		import("../src/translation/TranslationPanel"),
 		import("../src/translation/state"),
@@ -621,10 +621,19 @@ export async function readingAidsRegression(
 			popover.textContent?.includes("无法获取语音列表，请重新检测。"),
 			"Voice enumeration failure must remain available as a settings diagnosis",
 		);
-		speech.setVoiceReadFailure(false);
+		const refresh = popover.querySelector<HTMLButtonElement>(
+			'button[aria-label="重新检测语音"]',
+		);
+		check(
+			refresh && !refresh.disabled,
+			"Voice detection must remain directly accessible",
+		);
+		// Recover without voiceschanged, as when a browser needs a manual refresh.
+		speech.setVoiceReadFailure(false, false);
+		refresh.click();
 		await h.until(
 			() => !popover.textContent?.includes("无法获取语音列表"),
-			"Successful voice detection must clear its diagnosis during playback",
+			"Manual voice detection must clear its diagnosis without interrupting playback",
 		);
 		contained(h, popover, "Sound popover");
 		check(
@@ -886,5 +895,45 @@ export async function readingAidsRegression(
 	} finally {
 		disposeMultiline();
 	}
-	return `reading aids: ${innerWidth}px; light/dark × horizontal/vertical fit and source visibility with real iframe presentation; collapsed secondary controls; fake start/stop/end/error; translation close preserves speech; replay snapshot and changed voice/rate; in-place settings Escape/close/focus; leaving reader clears target; short multiline original expands and collapses; minimum rendered translation contrast ${minimumTranslationContrast.toFixed(2)}:1`;
+	const disposeSettings = await h.mount(<DeviceSpeechSettings />);
+	try {
+		await h.until(
+			() => !!h.container.querySelector('input[aria-label="朗读语速"]'),
+			"Full speech settings must finish mounting",
+		);
+		const voice = h.container.querySelector<HTMLSelectElement>(
+			".device-speech-voice-select select",
+		);
+		const rate = h.container.querySelector<HTMLInputElement>(
+			'input[aria-label="朗读语速"]',
+		);
+		check(voice && rate, "Full speech settings must expose voice and rate");
+		voice.value = "0";
+		voice.dispatchEvent(new Event("change", { bubbles: true }));
+		h.inputValue(rate, "0.8");
+		const count = speech.utterances.length;
+		button(h, "试听").click();
+		await h.until(
+			() => speech.utterances.length === count + 1,
+			"Preview must play with the selected preferences",
+		);
+		check(
+			speech.utterances.at(-1)?.rate === 0.8 &&
+				speech.utterances.at(-1)?.voice?.voiceURI === "fixture-local",
+			"Preview must use the current voice and rate",
+		);
+		speech.start();
+		await h.until(
+			() => h.container.textContent?.includes("停止试听") === true,
+			"Preview must expose its stop action",
+		);
+		button(h, "停止试听").click();
+		await h.until(
+			() => getSpeechController().getSnapshot().status === "stopped",
+			"Stopping preview must stop the synthesizer",
+		);
+	} finally {
+		disposeSettings();
+	}
+	return `reading aids: ${innerWidth}px; light/dark × horizontal/vertical fit and source visibility with real iframe presentation; collapsed secondary controls; fake start/stop/end/error; translation close preserves speech; replay snapshot and changed voice/rate; manual voice detection during playback; full settings preview uses current voice/rate and stops; in-place settings Escape/close/focus; leaving reader clears target; short multiline original expands and collapses; minimum rendered translation contrast ${minimumTranslationContrast.toFixed(2)}:1`;
 }

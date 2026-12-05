@@ -29,7 +29,6 @@ class Style(Base):
 class Defaults(Base):
     __tablename__ = "settings_defaults"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    analysis_model_id: Mapped[str | None] = mapped_column(String(26))
     chat_model_id: Mapped[str | None] = mapped_column(String(26))
     extraction_model_id: Mapped[str | None] = mapped_column(String(26))
     style_id: Mapped[str | None] = mapped_column(String(26))

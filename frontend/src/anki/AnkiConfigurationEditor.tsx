@@ -4,12 +4,7 @@ import { trimTrailingPunctuation } from "../content";
 import { NativeSelect } from "../NativeSelect";
 import { InlineError } from "../Shared";
 import { useSettingsDraft } from "../settings/SettingsForms";
-import {
-	AnkiMappingField,
-	FIELD_SOURCE_LABELS,
-	FIELD_TYPE_LABELS,
-	PRESENTATION_LABELS,
-} from "./AnkiMappingField";
+import { AnkiFieldLabel, AnkiMappingField } from "./AnkiMappingField";
 import {
 	type AnkiBuiltins,
 	type AnkiCatalog,
@@ -38,6 +33,7 @@ type EditorDraftState = {
 	deck: AnkiDeckTarget | null;
 	noteType: AnkiNoteTypeTarget | null;
 	fields: AnkiFieldDefinition[];
+	clearedIds?: string[];
 };
 
 function defaultNewFields(): AnkiFieldDefinition[] {
@@ -93,19 +89,29 @@ function noteTypeSelectValue(target: AnkiNoteTypeTarget | null): string {
 	return `external:${target.id ?? target.name}`;
 }
 
-function retainTargetFields(
-	fields: AnkiFieldDefinition[],
-	names: string[],
-): AnkiFieldDefinition[] {
-	return fields.map((field) =>
-		field.target_field && !names.includes(field.target_field)
-			? { ...field, target_field: null }
-			: field,
-	);
+function retainTargetFields(draft: EditorDraftState, names: string[]) {
+	const clearedIds = new Set(draft.clearedIds);
+	const fields = draft.fields.map((field) => {
+		if (!field.target_field || names.includes(field.target_field)) return field;
+		clearedIds.add(field.id);
+		return { ...field, target_field: null };
+	});
+	return { fields, clearedIds: [...clearedIds] };
 }
 
-function serializeDraft(state: EditorDraftState): string {
-	return JSON.stringify(state);
+function serializeDraft({
+	name,
+	deck,
+	noteType,
+	fields,
+}: EditorDraftState): string {
+	return JSON.stringify({ name, deck, noteType, fields });
+}
+
+function focusTarget(id: string) {
+	const select = document.getElementById(`field-target-${id}`);
+	select?.focus();
+	select?.scrollIntoView({ block: "center" });
 }
 
 export function AnkiPresetViewer({
@@ -125,7 +131,7 @@ export function AnkiPresetViewer({
 			item.version === preset.note_type_ref.version,
 	);
 	return (
-		<div>
+		<div className="anki-preset">
 			<button
 				type="button"
 				className="settings-back-link anki-text-action"
@@ -139,10 +145,12 @@ export function AnkiPresetViewer({
 						<h2 style={{ margin: 0, fontSize: 21, fontWeight: 500 }}>
 							{preset.name}
 						</h2>
-						<span className="anki-badge">系统预设</span>
+						<span className="anki-badge" data-tone="muted">
+							系统预设 · 只读
+						</span>
 					</div>
 					<p className="anki-row-desc" style={{ margin: 0 }}>
-						系统预设不可直接修改。你可以以此新建导出配置，设置默认卡组并按需调整字段映射。
+						制卡时可直接使用此预设。
 					</p>
 				</div>
 				<button
@@ -150,70 +158,51 @@ export function AnkiPresetViewer({
 					className="settings-button primary"
 					onClick={onCreatePersonal}
 				>
-					以此新建配置
+					以此新建个人配置
 				</button>
 			</div>
 
 			<section className="settings-section">
 				<div className="settings-section-heading">
-					<h3>目标设置</h3>
+					<h3>制卡目标</h3>
 				</div>
-				<div className="anki-card">
-					<div className="anki-card-row">
-						<div className="anki-row-meta">
-							<div className="anki-row-title">默认卡组</div>
-							<p className="anki-row-desc">
-								未设置默认卡组，制卡时从当前 Anki 用户选择
-							</p>
-						</div>
+				<dl className="anki-card anki-target-grid">
+					<div>
+						<dt>默认卡组</dt>
+						<dd>制卡时选择</dd>
 					</div>
-					<div className="anki-card-row">
-						<div className="anki-row-meta">
-							<div className="anki-row-title">笔记类型</div>
-							<p className="anki-row-desc">
-								{noteType?.name ?? "内置笔记类型"}（内置 ·{" "}
-								{noteType?.card_templates.length ?? 1} 个卡片模板 ·{" "}
-								{noteType?.fields.length ?? preset.fields.length} 个字段）
-							</p>
-						</div>
+					<div>
+						<dt>笔记类型</dt>
+						<dd>
+							{noteType?.name ?? "内置笔记类型"}
+							{noteType && (
+								<p className="anki-row-desc">
+									内置 · {noteType.card_templates.length} 个卡片模板 ·{" "}
+									{noteType.fields.length} 个字段
+								</p>
+							)}
+						</dd>
 					</div>
-				</div>
+				</dl>
 			</section>
-
 			<section className="settings-section">
 				<div className="settings-section-heading">
 					<h3>字段映射</h3>
 				</div>
-				<div className="anki-card">
+				<div className="anki-mapping-head" aria-hidden="true">
+					<span>Folio-J 字段</span>
+					<span>Anki 字段</span>
+				</div>
+				<dl className="anki-card">
 					{preset.fields.map((field) => (
-						<div className="anki-mapping-item" key={field.id}>
-							<div className="anki-mapping-row">
-								<div>
-									<div className="anki-mapping-label">
-										<span>{field.label}</span>
-										<span className="anki-badge" data-tone="muted">
-											{FIELD_TYPE_LABELS[field.type]}
-										</span>
-									</div>
-									<div className="anki-mapping-meta">
-										<span>{PRESENTATION_LABELS[field.presentation]}</span>
-										<span>· {FIELD_SOURCE_LABELS[field.source]}</span>
-										{field.required && (
-											<span className="anki-mapping-required">· 必填</span>
-										)}
-									</div>
-								</div>
-								<span className="anki-mapping-arrow" aria-hidden="true">
-									→
-								</span>
-								<div className="anki-row-title">
-									{field.target_field || "未映射"}
-								</div>
-								<span />
-							</div>
+						<div className="anki-mapping-item anki-mapping-row" key={field.id}>
+							<dt>
+								<AnkiFieldLabel field={field} />
+							</dt>
+							<dd>{field.target_field || "不发送"}</dd>
 						</div>
 					))}
-				</div>
+				</dl>
 			</section>
 		</div>
 	);
@@ -289,6 +278,25 @@ export function AnkiConfigurationEditor({
 	const [draft, setDraft] = useState<EditorDraftState>(initialState);
 	const [baseline, setBaseline] = useState(() => serializeDraft(initialState));
 	const [expandedFieldId, setExpandedFieldId] = useState<string | null>(null);
+	const [sorting, setSorting] = useState(false);
+	const [focusNameId, setFocusNameId] = useState<string | null>(null);
+	useEffect(() => {
+		if (!focusNameId) return;
+		const input = document.getElementById(`field-label-${focusNameId}`);
+		if (input instanceof HTMLInputElement) {
+			input.focus();
+			input.select();
+			input.closest(".anki-mapping-item")?.scrollIntoView({ block: "nearest" });
+		}
+		setFocusNameId(null);
+	}, [focusNameId]);
+	const clearedFields = draft.fields.filter((field) =>
+		draft.clearedIds?.includes(field.id),
+	);
+	const firstCleared = clearedFields[0];
+	const requiredCleared = clearedFields.filter(
+		(field) => field.required,
+	).length;
 	const [localError, setLocalError] = useState<string | null>(null);
 	const [returnAfterSave, setReturnAfterSave] =
 		useState<AnkiConfigurationResponse | null>(null);
@@ -299,6 +307,7 @@ export function AnkiConfigurationEditor({
 	useEffect(() => {
 		if (lastEditorKey.current === editorKey) return;
 		lastEditorKey.current = editorKey;
+		setSorting(false);
 		setDraft(initialState);
 		setBaseline(serializeDraft(initialState));
 		setExpandedFieldId(null);
@@ -336,7 +345,7 @@ export function AnkiConfigurationEditor({
 		const names = externalFieldsQuery.data.fields;
 		setDraft((current) =>
 			current.noteType === changedType
-				? { ...current, fields: retainTargetFields(current.fields, names) }
+				? { ...current, ...retainTargetFields(current, names) }
 				: current,
 		);
 		setChangedType(null);
@@ -351,11 +360,10 @@ export function AnkiConfigurationEditor({
 		if (externalFieldsQuery.data) return externalFieldsQuery.data.fields;
 		return null;
 	}, [builtinNoteType, externalFieldsQuery.data]);
-	let unverifiedTargetLabel = "（尚未确认）";
+	let unverifiedTargetLabel = "（待核对）";
 	if (draft.noteType?.kind === "external") {
 		if (catalogLoading || externalFieldsQuery.isFetching)
 			unverifiedTargetLabel = "（正在加载）";
-		else if (!catalog) unverifiedTargetLabel = "（未连接）";
 	}
 
 	const mappingIssues = useMemo(
@@ -402,14 +410,14 @@ export function AnkiConfigurationEditor({
 			if (emptyLabel) {
 				setLocalError("存在未命名的字段，请补全字段名称。");
 				setExpandedFieldId(emptyLabel.id);
+				setFocusNameId(emptyLabel.id);
 				return false;
 			}
 			const invalidMapping = mappingIssues.find(
 				(item) => item.kind !== "unknown_target",
 			);
 			if (invalidMapping) {
-				setLocalError(invalidMapping.message);
-				setExpandedFieldId(invalidMapping.fieldId);
+				focusTarget(invalidMapping.fieldId);
 				return false;
 			}
 			const payload: AnkiConfigurationInput = {
@@ -516,9 +524,7 @@ export function AnkiConfigurationEditor({
 					version,
 					scope: null,
 				},
-				fields: found
-					? retainTargetFields(prev.fields, found.fields)
-					: prev.fields,
+				...(found && retainTargetFields(prev, found.fields)),
 			}));
 			return;
 		}
@@ -543,6 +549,9 @@ export function AnkiConfigurationEditor({
 	): void => {
 		setDraft((prev) => ({
 			...prev,
+			clearedIds: patch.target_field
+				? prev.clearedIds?.filter((item) => item !== id)
+				: prev.clearedIds,
 			fields: prev.fields.map((field) =>
 				field.id === id ? { ...field, ...patch } : field,
 			),
@@ -585,6 +594,7 @@ export function AnkiConfigurationEditor({
 		};
 		setDraft((prev) => ({ ...prev, fields: [...prev.fields, nextField] }));
 		setExpandedFieldId(id);
+		setFocusNameId(id);
 	};
 
 	return (
@@ -597,26 +607,21 @@ export function AnkiConfigurationEditor({
 				← 返回 Anki 设置
 			</button>
 
-			<div className="anki-editor-head">
-				<div className="anki-editor-title-group">
-					<div className="anki-row-title">
-						<input
-							type="text"
-							className="anki-name-input"
-							aria-label="配置名称"
-							placeholder="例如：日语阅读词汇"
-							value={draft.name}
-							onChange={(event) =>
-								setDraft((prev) => ({ ...prev, name: event.target.value }))
-							}
-						/>
-						<span className="anki-badge" data-tone="muted">
-							{mode === "edit" ? "个人配置" : "新建个人配置"}
-						</span>
-					</div>
-					<p className="anki-row-desc" style={{ margin: 0 }}>
-						设置制卡时使用的卡组、笔记类型与字段映射。
-					</p>
+			<div className="anki-editor-head anki-personal-head">
+				<div className="anki-row-title">
+					<input
+						type="text"
+						className="anki-name-input"
+						aria-label="配置名称"
+						placeholder="例如：日语阅读词汇"
+						value={draft.name}
+						onChange={(event) =>
+							setDraft((prev) => ({ ...prev, name: event.target.value }))
+						}
+					/>
+					<span className="anki-badge" data-tone="muted">
+						{mode === "edit" ? "个人配置" : "新建个人配置"}
+					</span>
 				</div>
 				{mode === "edit" && onSaveAsCopy && (
 					<button
@@ -649,25 +654,25 @@ export function AnkiConfigurationEditor({
 				</div>
 			)}
 
-			<section className="settings-section">
+			<section className="settings-section anki-editor-targets">
 				<div className="settings-section-heading">
-					<h3>目标设置</h3>
+					<h3>制卡目标</h3>
 					{catalog && (
-						<span className="anki-row-desc" style={{ margin: 0 }}>
+						<span className="anki-row-desc">
 							当前 Anki 用户：{catalog.profile}
 						</span>
 					)}
 				</div>
-				<div className="anki-target-grid">
+				<div className="anki-card anki-target-grid">
 					<div className="anki-field-group">
-						<label htmlFor="anki-config-deck">卡组</label>
+						<label htmlFor="anki-config-deck">默认卡组</label>
 						<NativeSelect
 							id="anki-config-deck"
 							wrapperClassName="anki-select-wrap"
 							value={currentDeckValue}
 							onChange={(event) => handleDeckChange(event.target.value)}
 						>
-							<option value="">暂不设置默认卡组</option>
+							<option value="">制卡时选择</option>
 							{draft.deck && !matchedDeck && (
 								<option value={`__saved__:${draft.deck.name}`}>
 									{draft.deck.name}
@@ -688,11 +693,12 @@ export function AnkiConfigurationEditor({
 							id="anki-config-note-type"
 							wrapperClassName="anki-select-wrap"
 							value={currentNoteTypeValue}
+							aria-describedby={!draft.noteType ? "anki-type-hint" : undefined}
 							onChange={(event) =>
 								void handleNoteTypeChange(event.target.value)
 							}
 						>
-							<option value="">暂不设置笔记类型</option>
+							<option value="">请选择笔记类型</option>
 							{draft.noteType?.kind === "external" &&
 								!matchedExternalNoteType && (
 									<option value={currentNoteTypeValue}>
@@ -732,41 +738,70 @@ export function AnkiConfigurationEditor({
 								</optgroup>
 							) : null}
 						</NativeSelect>
+						{!draft.noteType && (
+							<p className="anki-row-desc" id="anki-type-hint">
+								可先保存配置，发送前需选定笔记类型。
+							</p>
+						)}
 					</div>
 				</div>
-				<p className="anki-row-desc" style={{ marginTop: 8 }}>
-					默认卡组可留空，制卡时再选择；笔记类型需在此设置后才能发送。
-				</p>
 			</section>
 
-			<section className="settings-section">
+			<section
+				className="settings-section anki-mapping-editor"
+				data-sorting={sorting}
+			>
 				<div className="settings-section-heading">
 					<h3>字段映射</h3>
-					<button
-						type="button"
-						className="settings-button secondary"
-						onClick={addField}
-					>
-						+ 新增字段
-					</button>
+					<div className="anki-row-actions">
+						<button
+							type="button"
+							className="anki-text-action"
+							aria-pressed={sorting}
+							onClick={() => setSorting(!sorting)}
+						>
+							{sorting ? "完成排序" : "调整顺序"}
+						</button>
+						<button
+							type="button"
+							className="settings-button secondary"
+							onClick={addField}
+						>
+							+ 新增字段
+						</button>
+					</div>
 				</div>
-				<p className="anki-row-desc" style={{ margin: "0 0 12px" }}>
-					将 Folio-J 字段对应到所选笔记类型的 Anki
-					字段。列表顺序即制卡浮窗中的显示顺序。
-				</p>
-
+				{sorting && (
+					<p className="anki-sort-note">
+						制卡时按列表顺序排列。读音紧随词条，标为「靠后显示」的字段排在最后。
+					</p>
+				)}
+				{firstCleared && (
+					<div className="anki-cleared-notice">
+						<span role="status">
+							切换笔记类型后，{clearedFields.length} 项映射已清空
+							{requiredCleared > 0 && `，其中 ${requiredCleared} 项必填`}。
+						</span>
+						<button
+							type="button"
+							className="anki-text-action"
+							onClick={() => focusTarget(firstCleared.id)}
+						>
+							查看第一项
+						</button>
+					</div>
+				)}
 				<div className="anki-mapping-head" aria-hidden="true">
-					<span>Folio-J 字段 / 类型</span>
-					<span />
+					<span>Folio-J 字段</span>
 					<span>Anki 字段</span>
-					<span>操作</span>
 				</div>
-
 				<div className="anki-card">
 					{draft.fields.map((field, index) => (
 						<AnkiMappingField
 							key={field.id}
 							field={field}
+							sorting={sorting}
+							cleared={!!draft.clearedIds?.includes(field.id)}
 							first={index === 0}
 							last={index === draft.fields.length - 1}
 							issue={issueByFieldId.get(field.id)}
@@ -785,7 +820,7 @@ export function AnkiConfigurationEditor({
 					))}
 				</div>
 				<p className="anki-row-desc" style={{ marginTop: 10 }}>
-					标记为必填的字段在发送前不能为空；未映射的字段不会发送到 Anki。
+					必填字段须映射到 Anki，并在发送前填写；未映射的可选字段不会发送。
 				</p>
 			</section>
 

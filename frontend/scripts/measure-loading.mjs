@@ -25,7 +25,6 @@ const settings = {
 		level_note: "离线加载测量",
 	},
 	defaults: {
-		analysis_model_id: null,
 		chat_model_id: null,
 		extraction_model_id: null,
 		style_id: null,

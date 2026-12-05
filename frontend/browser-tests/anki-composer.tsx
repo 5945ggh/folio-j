@@ -125,11 +125,13 @@ async function ankiVocabularyPresetRegression(h: BrowserHarness) {
 				return Response.json(builtins);
 			case "/api/settings/anki/configurations":
 				return Response.json([existing]);
+			case "/api/anki/probe":
+				return Response.json(catalog);
 			case "/api/settings/anki/connection":
 				return Response.json({
 					url: scope.url,
-					revision: 0,
-					has_api_key: false,
+					revision: request.method === "PUT" ? 1 : 0,
+					has_api_key: request.method === "PUT",
 				});
 			case "/api/anki/catalog":
 				return Response.json(catalog);
@@ -154,6 +156,35 @@ async function ankiVocabularyPresetRegression(h: BrowserHarness) {
 			() => h.container.textContent?.includes(existing.name) ?? false,
 			"加载个人配置",
 		);
+		const shows = (text: string) => !!h.container.textContent?.includes(text);
+		const keyInput = () =>
+			h.container.querySelector<HTMLInputElement>("#anki-connect-key");
+		check(!keyInput() && !shows("保存连接"), "未编辑时收起密钥和保存操作");
+		click("设置 API 密钥");
+		await h.until(() => !!keyInput(), "展开密钥");
+		const key = keyInput();
+		check(key, "密钥输入框");
+		h.inputValue(key, "example");
+		await h.until(() => shows("保存连接"), "修改后可保存");
+		click("测试连接");
+		await h.until(() => shows("测试通过"), "测试草稿");
+		check(shows("有未保存的修改"), "测试成功不等于保存");
+		click("保存连接");
+		await h.until(() => !keyInput() && shows("密钥已设置"), "保存后收起密钥");
+		click("更改");
+		await h.until(() => !!keyInput(), "更改已保存的密钥");
+		click("清除");
+		await h.until(() => shows("保存后将清除密钥"), "明确提示待清除");
+		click("取消");
+		await h.until(
+			() => !keyInput() && !shows("保存连接"),
+			"取消清除保留原密钥",
+		);
+		click("···");
+		check(
+			h.container.querySelector(".anki-config-menu:popover-open"),
+			"个人配置展开更多操作",
+		);
 		click("另存为");
 		await h.until(
 			() => nameInput()?.value === `${existing.name}（副本）`,
@@ -163,10 +194,18 @@ async function ankiVocabularyPresetRegression(h: BrowserHarness) {
 		await h.until(() => !nameInput(), "返回 Anki 设置列表");
 		click("查看");
 		await h.until(
-			() => h.container.textContent?.includes("以此新建配置") ?? false,
+			() => h.container.textContent?.includes("以此新建个人配置") ?? false,
 			"打开系统预设详情",
 		);
-		click("以此新建配置");
+		const preset = h.container.querySelector(".anki-preset");
+		check(
+			preset &&
+				!preset.querySelector("select,input") &&
+				preset.querySelectorAll(".anki-mapping-row dd").length ===
+					vocabulary.fields.length,
+			"系统预设完整展示只读映射",
+		);
+		click("以此新建个人配置");
 		await h.until(
 			() => nameInput()?.value === `${vocabulary.name}（个人）`,
 			"预设创建使用预设字段",
@@ -175,6 +214,51 @@ async function ankiVocabularyPresetRegression(h: BrowserHarness) {
 			typeSelect()?.value ===
 				`builtin:${currentType.id}@${currentType.version}`,
 			"预设创建不沿用早先的个人副本",
+		);
+		const targets = () => [
+			...h.container.querySelectorAll<HTMLSelectElement>(
+				".anki-mapping-row select",
+			),
+		];
+		const changeSelect = (select: HTMLSelectElement, value: string) => {
+			select.value = value;
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+		};
+		const word = targets()[0];
+		const type = typeSelect();
+		check(word && type, "预设提供映射和笔记类型");
+		click("调整顺序");
+		await h.until(() => shows("完成排序"), "展开排序操作");
+		click("↓");
+		await h.until(() => targets()[1] === word, "排序保持字段身份");
+		click("完成排序");
+		click("+ 新增字段");
+		await h.until(
+			() =>
+				document.activeElement instanceof HTMLInputElement &&
+				document.activeElement.value === "补充说明" &&
+				document.activeElement.selectionEnd === 4,
+			"新增后选中字段名称",
+		);
+		click("收起");
+		changeSelect(type, "builtin:folio-j.sentence-reading@1");
+		await h.until(
+			() => shows("5 项映射已清空，其中 2 项必填"),
+			"只统计切换类型清空的映射，排除原本不发送的新字段",
+		);
+		click("查看第一项");
+		check(document.activeElement === targets()[0], "按当前顺序定位清空的映射");
+		click("保存配置");
+		await h.until(
+			() =>
+				document.activeElement === word &&
+				!h.container.querySelector(".anki-mapping-drawer"),
+			"保存失败聚焦必填映射，无需打开设置",
+		);
+		changeSelect(word, "Sentence");
+		await h.until(
+			() => shows("4 项映射已清空，其中 1 项必填") && shows("已被其他行映射"),
+			"重新映射更新计数，仍检查重复目标",
 		);
 	} finally {
 		disposeSettings();

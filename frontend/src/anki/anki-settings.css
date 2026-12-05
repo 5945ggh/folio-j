@@ -1,30 +1,90 @@
 /* Anki settings & mapping editor, inheriting shared settings-page tokens. */
-.anki-settings-status {
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-	font-size: 13px;
+.settings-page .anki-settings-home .settings-section-heading h3 {
+	color: var(--color-text);
+	font-size: 15px;
+	font-weight: 600;
+}
+.anki-section-intro,
+.anki-key-summary {
 	color: var(--settings-muted);
+	font-size: 13px;
 }
-
-.anki-status-dot {
-	width: 8px;
-	height: 8px;
-	border-radius: 999px;
-	background: var(--settings-muted);
-	flex: none;
+.anki-section-intro {
+	margin: -6px 0 14px;
 }
-
-.anki-status-dot[data-state="connected"] {
-	background: var(--color-success, #2a8a4b);
+.anki-connect-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 10px;
+	padding: 16px 18px;
 }
-
-.anki-status-dot[data-state="error"] {
-	background: var(--color-danger, #c43b3b);
+.anki-connect-label {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
 }
-
-.anki-status-dot[data-state="checking"] {
-	background: var(--settings-blue);
+.anki-probe-result {
+	color: var(--color-success);
+	font-size: 13px;
+}
+.anki-settings-home {
+	overflow-wrap: anywhere;
+}
+.anki-config-group h4 {
+	margin: 18px 0 8px;
+	color: var(--settings-muted);
+	font-weight: 500;
+	font-size: 13px;
+}
+.anki-more,
+.anki-config-menu button {
+	border: 0;
+	background: transparent;
+	border-radius: 6px;
+	cursor: pointer;
+	color: var(--color-text-secondary);
+}
+.anki-more {
+	font-size: 19px;
+	width: 32px;
+	height: 32px;
+}
+.anki-more:hover,
+.anki-config-menu button:hover {
+	background: var(--color-surface-hover);
+}
+.anki-config-menu {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	padding: 5px;
+	min-width: 120px;
+	border: 1px solid var(--settings-line);
+	border-radius: 9px;
+	background: var(--color-surface);
+	box-shadow: 0 6px 20px #0002;
+}
+@supports (position-area: bottom span-left) {
+	.anki-config-menu {
+		position-area: bottom span-left;
+		position-try-fallbacks:
+			flip-block,
+			flip-inline,
+			flip-block flip-inline;
+		margin-block: 4px;
+	}
+}
+.anki-config-menu button {
+	display: block;
+	width: 100%;
+	text-align: left;
+	font-size: 13px;
+	padding: 7px 10px;
+}
+.anki-config-menu button[data-tone="danger"] {
+	color: var(--color-danger);
 }
 
 .anki-card {
@@ -97,19 +157,22 @@
 	flex: 0 1 auto;
 }
 
-.anki-row-control input[type="text"],
-.anki-row-control input[type="url"],
-.anki-row-control input[type="password"] {
-	width: 240px;
-	max-width: 100%;
-	padding: 7px 11px;
-	border: 1px solid var(--settings-line);
-	border-radius: 7px;
-	background: var(--color-surface);
-	color: var(--color-text);
-	font-size: 13.5px;
+.anki-row-control input {
+	flex: 1;
+	min-width: 0;
+}
+.anki-row-control button {
+	flex: none;
 }
 
+@media (max-width: 360px) {
+	.anki-row-control {
+		flex-wrap: wrap;
+	}
+	.anki-row-control input {
+		flex-basis: 100%;
+	}
+}
 .anki-row-actions {
 	display: flex;
 	align-items: center;
@@ -189,7 +252,17 @@
 	flex: 1 1 300px;
 }
 
+.anki-personal-head {
+	align-items: center;
+}
+.anki-personal-head > .anki-row-title {
+	flex: 1 1 300px;
+	min-width: 0;
+	gap: 10px;
+}
 .anki-name-input {
+	flex: 1 1 230px;
+	min-width: 0;
 	font-size: 20px;
 	font-weight: 500;
 	padding: 6px 10px;
@@ -203,8 +276,7 @@
 
 .anki-target-grid {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 16px;
+	padding: 14px 18px;
 }
 
 .anki-field-group {
@@ -235,9 +307,7 @@
 
 .anki-mapping-head {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 24px minmax(190px, 260px) auto;
-	gap: 10px;
-	padding: 0 18px 8px;
+	padding: 0 19px 8px;
 	font-size: 12px;
 	color: var(--settings-muted);
 }
@@ -252,15 +322,7 @@
 
 .anki-mapping-row {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 24px minmax(190px, 260px) auto;
-	gap: 10px;
 	align-items: center;
-}
-
-.anki-mapping-arrow {
-	text-align: center;
-	color: var(--settings-muted);
-	user-select: none;
 }
 
 .anki-mapping-label {
@@ -270,19 +332,6 @@
 	font-size: 14px;
 	font-weight: 500;
 	color: var(--color-text);
-}
-
-.anki-mapping-meta {
-	margin-top: 3px;
-	font-size: 12px;
-	color: var(--settings-muted);
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.anki-mapping-required {
-	color: var(--color-danger, #c43b3b);
 }
 
 .anki-mapping-controls {
@@ -330,8 +379,10 @@
 		var(--settings-muted) 4%,
 		var(--color-surface)
 	);
+}
+.anki-drawer-fields {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 	gap: 12px;
 	align-items: end;
 }
@@ -356,12 +407,11 @@
 }
 
 .anki-drawer-foot {
-	grid-column: 1 / -1;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding-top: 4px;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	margin-top: 12px;
 	font-size: 12px;
 	color: var(--settings-muted);
 }
@@ -398,26 +448,133 @@
 		flex-direction: column;
 		align-items: stretch;
 	}
-	.anki-row-control {
-		width: 100%;
-	}
-	.anki-row-control input[type="text"],
-	.anki-row-control input[type="url"],
-	.anki-row-control input[type="password"] {
-		width: 100%;
-		flex: 1 1 auto;
-	}
-	.anki-target-grid {
-		grid-template-columns: 1fr;
-	}
 	.anki-mapping-head {
 		display: none;
 	}
-	.anki-mapping-row {
-		grid-template-columns: 1fr;
+}
+
+.anki-preset dl,
+.anki-preset dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.anki-editor-targets .settings-section-heading {
+	flex-wrap: wrap;
+	overflow-wrap: anywhere;
+}
+.anki-editor-targets .anki-row-desc {
+	margin: 0;
+}
+.anki-target-grid dt {
+	margin-bottom: 5px;
+	font-size: 12px;
+	color: var(--settings-muted);
+}
+.anki-preset dd {
+	font-size: 14px;
+	user-select: text;
+}
+.anki-target-grid > div:last-child,
+.anki-preset .anki-mapping-row dd,
+.anki-preset .anki-mapping-head span:last-child {
+	grid-column: 2 / -1;
+}
+.anki-preset,
+.anki-editor-targets,
+.anki-mapping-editor {
+	--mapping-actions: 40px;
+}
+.anki-mapping-editor[data-sorting="true"] {
+	--mapping-actions: 102px;
+}
+.settings-page .anki-preset .settings-section-heading h3,
+.settings-page .anki-editor-targets .settings-section-heading h3,
+.settings-page .anki-mapping-editor .settings-section-heading h3 {
+	color: var(--color-text);
+	font-size: 15px;
+	font-weight: 600;
+}
+.anki-mapping-editor .settings-section-heading {
+	flex-wrap: wrap;
+}
+.anki-target-grid,
+.anki-mapping-head,
+.anki-mapping-row {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--mapping-actions);
+	gap: 16px;
+}
+.anki-mapping-editor .anki-mapping-item {
+	padding-block: 9px;
+}
+.anki-mapping-label {
+	flex-wrap: wrap;
+	gap: 2px 10px;
+	overflow-wrap: anywhere;
+}
+.anki-mapping-detail,
+.anki-sort-note {
+	font-size: 12px;
+	color: var(--settings-muted);
+	font-weight: 400;
+}
+.anki-sort-note {
+	margin: 0 0 12px;
+}
+.anki-cleared-notice {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 10px 14px;
+	margin: 0 0 14px;
+	border-radius: 7px;
+	background: var(--color-surface-hover);
+	font-size: 13px;
+}
+.anki-mapping-controls {
+	justify-content: flex-end;
+}
+.anki-mapping-row select[data-empty="true"] {
+	color: var(--settings-muted);
+}
+.anki-mapping-row select[aria-invalid="true"] {
+	border-color: var(--color-danger);
+	color: var(--color-danger);
+}
+.anki-mapping-row option {
+	color: var(--color-text);
+}
+.anki-drawer-foot button {
+	margin-left: auto;
+}
+.anki-checkbox-line {
+	color: var(--color-text);
+}
+@media (max-width: 720px) {
+	.anki-target-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.anki-target-grid > div:last-child {
+		grid-column: 1;
+	}
+	.anki-preset .anki-mapping-row {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4px;
+	}
+	.anki-preset .anki-mapping-row dd {
+		grid-column: 1;
+		color: var(--color-text-secondary);
+	}
+	.anki-mapping-editor .anki-mapping-row {
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 8px;
 	}
-	.anki-mapping-arrow {
-		display: none;
+	.anki-mapping-row .anki-select-wrap {
+		grid-column: 1 / -1;
+	}
+	.anki-mapping-controls {
+		grid-column: 2;
+		grid-row: 1;
 	}
 }

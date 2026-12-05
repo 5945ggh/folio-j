@@ -4,10 +4,11 @@ import { useAppTheme } from "./browser";
 export function AppearanceSettings() {
 	const theme = useAppTheme();
 	return (
-		<section className="settings-section" aria-labelledby="appearance-heading">
-			<div className="settings-section-heading">
-				<h3 id="appearance-heading">应用外观</h3>
-			</div>
+		<section
+			className="settings-section"
+			id="appearance-heading"
+			aria-label="应用外观"
+		>
 			<div className="settings-group">
 				<label className="settings-preference-row">
 					<span className="settings-row-copy">

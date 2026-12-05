@@ -15,12 +15,11 @@ export function DiscoveredModelList({
 		<div className="provider-discovery">
 			<div className="provider-section-heading">
 				<p className="settings-hint">
-					{ids.length
-						? `共 ${ids.length} 个模型，${discovery.available.length} 个可添加`
-						: "从服务获取可用模型列表。"}
+					{ids.length > 0 &&
+						`共 ${ids.length} 个模型，${discovery.available.length} 个可添加`}
 					{provider.last_discovered_at && (
 						<small className="provider-fetch-date">
-							最近获取{" "}
+							最近尝试获取{" "}
 							<time dateTime={provider.last_discovered_at}>
 								{new Date(provider.last_discovered_at).toLocaleString("zh-CN", {
 									dateStyle: "medium",

@@ -2697,8 +2697,6 @@ export interface components {
         };
         /** DefaultsInput */
         DefaultsInput: {
-            /** Analysis Model Id */
-            analysis_model_id: string | null;
             /** Chat Model Id */
             chat_model_id: string | null;
             /** Extraction Model Id */
@@ -2713,8 +2711,6 @@ export interface components {
         };
         /** DefaultsPatch */
         DefaultsPatch: {
-            /** Analysis Model Id */
-            analysis_model_id?: string | null;
             /** Chat Model Id */
             chat_model_id?: string | null;
             /** Extraction Model Id */
@@ -2729,8 +2725,6 @@ export interface components {
         };
         /** DefaultsResponse */
         DefaultsResponse: {
-            /** Analysis Model Id */
-            analysis_model_id: string | null;
             /** Chat Model Id */
             chat_model_id: string | null;
             /** Extraction Model Id */

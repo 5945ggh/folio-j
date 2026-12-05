@@ -79,21 +79,21 @@ export async function dataLocation(h: BrowserHarness, preview = false) {
 				"Pending location must show loading",
 			);
 			check(
-				!h.container.querySelector(".data-location-path"),
+				!h.container.querySelector(".settings-path"),
 				"Pending reads must not invent a default path",
 			);
 			scenario = "success";
 			finishPending();
 		}
 		await h.until(
-			() => h.container.querySelectorAll(".data-location-path").length === 2,
+			() => h.container.querySelectorAll(".settings-path").length === 2,
 			"Actual runtime paths must load",
 		);
 		check(
 			category("data-location").getAttribute("aria-current") === "page",
 			"Data location must be the active settings category",
 		);
-		const paths = [...h.container.querySelectorAll(".data-location-path")];
+		const paths = [...h.container.querySelectorAll(".settings-path")];
 		check(
 			paths[0]?.textContent === data.data_directory &&
 				paths[1]?.textContent === data.database_path,
@@ -102,7 +102,7 @@ export async function dataLocation(h: BrowserHarness, preview = false) {
 		check(
 			!h.container.querySelector("input,textarea,select") &&
 				[...h.container.querySelectorAll(".settings-content button")].every(
-					(node) => node.textContent?.startsWith("复制"),
+					(node) => node.getAttribute("aria-label")?.startsWith("复制"),
 				),
 			"Location view must only expose copy actions",
 		);
@@ -133,7 +133,7 @@ export async function dataLocation(h: BrowserHarness, preview = false) {
 			"Rejected clipboard access must show manual-copy guidance",
 		);
 		check(
-			h.container.querySelectorAll(".data-location-path").length === 2,
+			h.container.querySelectorAll(".settings-path").length === 2,
 			"Clipboard failure must keep paths available for manual selection",
 		);
 		dispose();
@@ -148,13 +148,13 @@ export async function dataLocation(h: BrowserHarness, preview = false) {
 			"Failed read must show the actual error",
 		);
 		check(
-			!h.container.querySelector(".data-location-path"),
+			!h.container.querySelector(".settings-path"),
 			"Read errors must not display a guessed path",
 		);
 		scenario = "success";
 		button("重试").click();
 		await h.until(
-			() => h.container.querySelectorAll(".data-location-path").length === 2,
+			() => h.container.querySelectorAll(".settings-path").length === 2,
 			"Explicit retry must recover the runtime paths",
 		);
 		dispose();
@@ -182,7 +182,7 @@ export async function dataLocation(h: BrowserHarness, preview = false) {
 		finishPending();
 		await new Promise<void>((resolve) => setTimeout(resolve, 30));
 		check(
-			!h.container.querySelector(".data-location-path") &&
+			!h.container.querySelector(".settings-path") &&
 				category("appearance").getAttribute("aria-current") === "page",
 			"Late response must not restore the location view",
 		);
@@ -193,7 +193,7 @@ export async function dataLocation(h: BrowserHarness, preview = false) {
 		if (params.has("capture")) {
 			category("data-location").click();
 			await h.until(
-				() => h.container.querySelectorAll(".data-location-path").length === 2,
+				() => h.container.querySelectorAll(".settings-path").length === 2,
 				"Capture must keep the data location view visible",
 			);
 		}

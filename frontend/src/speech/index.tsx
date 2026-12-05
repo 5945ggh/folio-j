@@ -123,6 +123,7 @@ function SpeechSettingsForm({
 		(state.status === "starting" ||
 			state.status === "speaking" ||
 			state.status === "paused");
+	const Heading = compact ? "h3" : "h2";
 	return (
 		<section
 			className="device-speech-settings"
@@ -130,7 +131,7 @@ function SpeechSettingsForm({
 			aria-labelledby={`${id}-title`}
 		>
 			<div className="device-speech-settings-heading">
-				<h3 id={`${id}-title`}>朗读设置</h3>
+				<Heading id={`${id}-title`}>朗读设置</Heading>
 				{onClose && (
 					<button
 						type="button"
@@ -147,7 +148,40 @@ function SpeechSettingsForm({
 				<p>语音由当前浏览器和系统提供，偏好设置仅保存在当前浏览器。</p>
 			)}
 			<div className="device-speech-voice">
-				<label htmlFor={`${id}-voice`}>日语语音</label>
+				<div className="device-speech-voice-heading">
+					<div className="device-speech-voice-label">
+						<label htmlFor={`${id}-voice`}>日语语音</label>
+						<button
+							type="button"
+							className="device-speech-refresh"
+							aria-label="重新检测语音"
+							data-tooltip="重新检测语音"
+							disabled={!state.supported}
+							onClick={() => controller.refresh()}
+						>
+							<SpeechIcon action="replay" />
+						</button>
+					</div>
+					{!compact && (
+						<button
+							type="button"
+							className="device-speech-preview"
+							disabled={!previewing && !!unavailable}
+							onClick={() =>
+								previewing
+									? controller.stop()
+									: controller.play({
+											id: "device-speech-preview",
+											text: "こんにちは。日本語の文章を読み上げます。",
+											label: "语音试听",
+										})
+							}
+						>
+							<SpeechIcon action={previewing ? "stop" : "play"} />
+							{previewing ? "停止试听" : "试听"}
+						</button>
+					)}
+				</div>
 				<NativeSelect
 					wrapperClassName="device-speech-voice-select"
 					id={`${id}-voice`}
@@ -208,54 +242,6 @@ function SpeechSettingsForm({
 				)}
 			</div>
 			<SpeechRate onPreferenceChange={announcePreferenceChange} />
-			{!compact && (
-				<div className="device-speech">
-					<button
-						type="button"
-						disabled={!previewing && !!unavailable}
-						onClick={() =>
-							previewing
-								? controller.stop()
-								: controller.play({
-										id: "device-speech-preview",
-										text: "こんにちは。日本語の文章を読み上げます。",
-										label: "语音试听",
-									})
-						}
-					>
-						{previewing ? "停止试听" : "试听"}
-					</button>
-				</div>
-			)}
-			<details className="device-speech-more">
-				<summary>
-					<svg
-						viewBox="0 0 20 20"
-						width="16"
-						height="16"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="1.4"
-						strokeLinecap="round"
-						aria-hidden="true"
-					>
-						<path d="M2 5h4m4 0h8M2 15h8m4 0h4" />
-						<circle cx="8" cy="5" r="2" />
-						<circle cx="12" cy="15" r="2" />
-					</svg>
-					<span>更多选项</span>
-					<SpeechIcon action="chevron" />
-				</summary>
-				<div className="device-speech">
-					<button
-						type="button"
-						disabled={!state.supported}
-						onClick={() => controller.refresh()}
-					>
-						重新检测语音
-					</button>
-				</div>
-			</details>
 			{(diagnostic ||
 				preferenceHint ||
 				state.target?.id === "device-speech-preview") && (

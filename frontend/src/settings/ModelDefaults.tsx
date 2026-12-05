@@ -11,12 +11,8 @@ import {
 import { SettingsLink as Link } from "./SettingsNavigation";
 import { commitSettingsResponse } from "./settings-cache";
 
-type ModelFields = Pick<
-	Settings["defaults"],
-	"analysis_model_id" | "chat_model_id"
->;
+type ModelFields = Pick<Settings["defaults"], "chat_model_id">;
 const modelFields = (settings?: Settings): ModelFields => ({
-	analysis_model_id: settings?.defaults.analysis_model_id ?? null,
 	chat_model_id: settings?.defaults.chat_model_id ?? null,
 });
 
@@ -157,13 +153,7 @@ export function ModelDefaults({
 				</aside>
 			)}
 			{settings && (
-				<section
-					className="settings-section"
-					aria-labelledby="default-models-heading"
-				>
-					<div className="settings-section-heading">
-						<h3 id="default-models-heading">按用途选择模型</h3>
-					</div>
+				<section className="settings-section" aria-label="默认模型">
 					<form
 						id="model-defaults-form"
 						ref={draft.form}
@@ -177,11 +167,6 @@ export function ModelDefaults({
 								"对话与讲解模型",
 								"chat_model_id",
 								"新对话和「生成 AI 讲解」默认使用这个模型。",
-							)}
-							{modelSelect(
-								"讲解模型（旧版）",
-								"analysis_model_id",
-								"仅用于兼容旧版讲解配置，当前讲解均使用上方模型。",
 							)}
 						</div>
 					</form>

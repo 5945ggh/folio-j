@@ -8,7 +8,6 @@ type Schema = components["schemas"];
 const timestamp = "2026-10-23T00:00:00Z";
 export const settings: Schema["SettingsResponse"] = {
 	defaults: {
-		analysis_model_id: "model",
 		chat_model_id: "model",
 		extraction_model_id: null,
 		permission_mode: "review",
