@@ -1,0 +1,132 @@
+backend/src/app/main.py
+  s_8ee3a40618f5df::t_8e43779e7f2d32 208-210
+  s_8ee3a40618f5df::t_ae243a7a5e58af 42,111,203-207
+backend/src/app/services/video_anki_media.py
+  s_a688e95df42ce1::t_f65d420fb82dca 294
+  s_8ee3a40618f5df::t_0e0bcfcfe72de6 470
+  s_8ee3a40618f5df::t_ae243a7a5e58af 31-35,61,83,87,142-155,158-159,162-177,206-207,210-221,232-288,303-305,317,333-344,388-469
+  s_8ee3a40618f5df::t_e9bcb012f3f786 28-30
+  s_a688e95df42ce1::t_4fe6835b61a962 135,290-293,297-298
+  s_a688e95df42ce1::t_2e0953e382e0af 136-138
+  s_a688e95df42ce1::t_9136ca00b43286 90-134,157
+  s_a688e95df42ce1::t_8445690f4f9fda 319-322
+  s_a688e95df42ce1::t_da3370585497f2 379-380
+  s_a688e95df42ce1::t_8a7c4e98428130 39-40,318
+  s_a688e95df42ce1::t_189700682da048 89,139,156,160-161,178-183,187-203,205,208-209,222-231,295-296,299,323-325,345-378,381
+  s_a688e95df42ce1::t_1611d35d656037 184-186
+  s_a688e95df42ce1::t_6f7b126ddae451 204
+  s_12e411dc906e2a::t_59022922450967 1-27,36-38,41-60,62-82,84-86,88,140-141,289,300-302,306-316,326-332,382-387
+backend/src/app/services/videos.py
+  s_8ee3a40618f5df::t_2b603deea2a8ca 13,235-244,248-276
+  s_8ee3a40618f5df::t_527d861016a893 277-278
+  s_8ee3a40618f5df::t_ae243a7a5e58af 245-247
+backend/src/app/services/anki_export.py
+  s_8ee3a40618f5df::t_3d447a8e0af7f1 183,219
+backend/openapi.json
+  s_8ee3a40618f5df::t_ae243a7a5e58af 11042-11146,11632-11642,18542-19064
+frontend/src/api/schema.d.ts
+  s_8ee3a40618f5df::t_ae243a7a5e58af 1773-1823,5729-5741,5743-5756,5912-5913,10474-10835
+  s_a688e95df42ce1::t_274ca1f50744c3 5742
+backend/src/app/services/video_playback.py
+  s_8ee3a40618f5df::t_ae243a7a5e58af 56-58,182-185
+  s_8ee3a40618f5df::t_2b603deea2a8ca 27,45,68,71,81,94,109,121,129,146,157,207,247,304,331,359,386,395
+backend/src/app/services/playback_runtime.py
+  s_8ee3a40618f5df::t_d0ca6d4dacaff8 34,629
+backend/tests/test_video_anki_media.py
+  s_a688e95df42ce1::t_6afe37b7cc8a4c 371-373
+  s_a688e95df42ce1::t_df7eef7bebf795 546-630
+  s_a688e95df42ce1::t_54125621ed4e0d 288-310
+  s_a688e95df42ce1::t_854e7f7d71b801 335-340
+  s_a688e95df42ce1::t_b7e182e8ee1ec5 225-226
+  s_a688e95df42ce1::t_8aee05e98c9810 509-541
+  s_a688e95df42ce1::t_9570330ef5a7dd 5-7
+  s_a688e95df42ce1::t_26931139c72056 348-354
+  s_a688e95df42ce1::t_507844aece4f35 543-544
+  s_a688e95df42ce1::t_48d522de5aa6c7 312-313
+  s_a688e95df42ce1::t_1f212888b52191 434-435
+  s_8ee3a40618f5df::t_e89c00e1d180ff 131-132
+  s_a688e95df42ce1::t_7fd2ce4303388a 653-655
+  s_a688e95df42ce1::t_ff3d20395a3a4f 99-105
+  s_a688e95df42ce1::t_dc9a2ec0757bcf 636-651
+  s_a688e95df42ce1::t_892d268b387b88 421-432
+  s_a688e95df42ce1::t_1b5a88a1f87eda 175
+  s_a688e95df42ce1::t_bb8e255ab965de 8-98,106,120,136,154-156,162-167,172-174,176-177,179-181,183-187,197,203-219,222-224,227,253,260,287,311,314,334,341-347,370,374,407,410,420,433,436,542,545,631,635,652
+  s_8ee3a40618f5df::t_408cdf7236e9b6 123-130,133-135
+  s_a688e95df42ce1::t_f07538127d28ff 157-161,182,188-196,220-221
+  s_a688e95df42ce1::t_7b73f2c8c3346c 254-259
+  s_a688e95df42ce1::t_423ceaba6424b3 168-171
+  s_a688e95df42ce1::t_ab03085d81d270 137-153
+  s_a688e95df42ce1::t_4fe6835b61a962 198-202,355-356,508
+  s_a688e95df42ce1::t_5c398902d6b9fd 357-369
+  s_a688e95df42ce1::t_21ccee4c79a92c 408-409
+  s_a688e95df42ce1::t_cf4ba918db1461 632-634
+  s_a688e95df42ce1::t_bb1e91d1bc1869 228-252
+  s_a688e95df42ce1::t_baf81e5410ea84 261-286
+  s_a688e95df42ce1::t_111a0a65b68814 178
+  s_a688e95df42ce1::t_e505e0fd240fbd 375-406,658
+  s_a688e95df42ce1::t_e12304ecc9522f 411-419
+  s_a688e95df42ce1::t_73728632f4337d 437-507
+  s_a688e95df42ce1::t_fec2c62f831be8 315-333
+  s_a688e95df42ce1::t_c5de8d652d0417 107-119
+  s_12e411dc906e2a::t_9e7e31b2486771 1-4,121-122,656-657,659-662
+backend/src/app/services/media_tools.py
+  s_a688e95df42ce1::t_6df81c4bd30850 136-140,332-333,340-341,344,467,488-489
+  s_a688e95df42ce1::t_9f5e6d38ecd527 16,364,367-370,372-378,385-388,391-392,396,398,412,417-420,427-450,452-466,468-487,498
+  s_a688e95df42ce1::t_4fe6835b61a962 358-361,371
+  s_a688e95df42ce1::t_8a7c4e98428130 334-339
+  s_8ee3a40618f5df::t_d90bf8e4ff4ffa 118-121,123-129
+  s_a688e95df42ce1::t_189700682da048 451
+backend/src/app/api/videos.py
+  s_8ee3a40618f5df::t_408cdf7236e9b6 81
+  s_8ee3a40618f5df::t_ae243a7a5e58af 13,17,33-35,76-80,82-83,103-117,119-192
+  s_a688e95df42ce1::t_8a7c4e98428130 10,68-75,84-95,98-102,118
+  s_a688e95df42ce1::t_c3f06b767e5972 96-97
+  s_8ee3a40618f5df::t_9e1f1df3eb6818 193-194
+backend/tests/fixtures/video/srgb.icc.b64
+  s_a688e95df42ce1::t_8bf39bc4b3a22c 1-13
+backend/src/app/video_schemas.py
+  s_a688e95df42ce1::t_cd6af7ae4576ab 12,64-79,102-109
+  s_a688e95df42ce1::t_9f5e6d38ecd527 155
+  s_a688e95df42ce1::t_8a7c4e98428130 80-81
+  s_8ee3a40618f5df::t_ae243a7a5e58af 82-101
+backend/src/app/services/playback_decision.py
+  s_8ee3a40618f5df::t_9bf5fc0cd8df79 83-85,87
+  s_8ee3a40618f5df::t_2b603deea2a8ca 77-82,86,88-94,118
+backend/tests/test_media_tools.py
+  s_a688e95df42ce1::t_bb8e255ab965de 71-73,75,108
+  s_a688e95df42ce1::t_61e08cc2610eb1 74
+backend/tests/test_video_anki_conversion.py
+  s_12e411dc906e2a::t_36e3896d768c0f 1-489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fcc26789da9a20f6b1fbbde7011174e3f70e4536",
+  "prompts": {},
+  "sessions": {
+    "s_12e411dc906e2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245f7-1643-7473-9a7d-588e6bd7b1f7",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_8ee3a40618f5df": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ed6-59a3-7a90-9843-449f4c8af09a",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_a688e95df42ce1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23efd-073f-7222-b614-f5b3ec403953",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
