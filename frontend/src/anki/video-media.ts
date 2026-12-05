@@ -255,6 +255,11 @@ export function sliceRequest(
 				},
 			};
 }
+const frameTimes = new WeakMap<File, number>();
+export function capturedFrameTime(file: File) {
+	return frameTimes.get(file);
+}
+
 export function readSliceReceipt(
 	request: SliceRequest,
 	result: { data?: unknown; error?: unknown; response: Response },
@@ -296,7 +301,11 @@ export function readSliceReceipt(
 		)
 			throw invalid();
 	}
-	return new File([data], `subtitle-${start}.${extension}`, { type: mime });
+	const file = new File([data], `subtitle-${start}.${extension}`, {
+		type: mime,
+	});
+	if (request.kind === "image") frameTimes.set(file, start);
+	return file;
 }
 
 type FieldState = {
@@ -393,6 +402,9 @@ export class MediaFieldJobs {
 		const pending = [...this.fields].filter(([, state]) => state.controller);
 		for (const [, state] of pending) state.attempted = false;
 		for (const [key, state] of pending) if (state.controller) this.cancel(key);
+	}
+	isGenerated(key: string) {
+		return this.generated.has(key);
 	}
 	manual(key: string) {
 		this.cancel(key);

@@ -12,14 +12,17 @@ import { videoTime } from "../catalog/video-files";
 import type { DictionaryMode } from "../dictionary/preferences";
 import type { MaterialReadingToken, TimedTextCue } from "./api";
 import {
+	cuePreviewWindow,
 	findOverlappingSecondaryCues,
 	needsGentleFollowScroll,
 } from "./timeline";
 import { type VideoLookupHandler, VideoLookupText } from "./VideoLookupText";
 
 type CueActions = {
+	showRuby: boolean;
 	dictionaryMode: DictionaryMode;
 	dictionaryEnabled: boolean;
+	onPreviewCue: (cue: TimedTextCue) => void;
 	onJumpToCue: (cue: TimedTextCue) => void;
 	onInspectCue: (cueId: string) => void;
 	onLookup: VideoLookupHandler;
@@ -33,9 +36,13 @@ const CueRow = memo(function CueRow({
 	inspected,
 	loop,
 	register,
+	showRuby,
 	dictionaryMode,
 	dictionaryEnabled,
 	onJumpToCue,
+	onPreviewCue,
+	previewing,
+	canPreview,
 	onInspectCue,
 	onLookup,
 }: CueActions & {
@@ -45,6 +52,8 @@ const CueRow = memo(function CueRow({
 	active: boolean;
 	inspected: boolean;
 	loop: boolean;
+	previewing: boolean;
+	canPreview: boolean;
 	register: (cueId: string, node: HTMLElement | null) => void;
 }) {
 	const time = videoTime(cue.start_ms);
@@ -67,7 +76,7 @@ const CueRow = memo(function CueRow({
 					type="button"
 					className="video-cue-time"
 					aria-label={`播放此句 ${time}`}
-					data-tooltip="播放此句"
+					data-tooltip="跳到此句播放"
 					data-tooltip-align="start"
 					data-tooltip-pos="bottom"
 					onClick={() => {
@@ -76,17 +85,48 @@ const CueRow = memo(function CueRow({
 					}}
 				>
 					<span className="video-cue-time-text">{time}</span>
-					<span className="video-cue-play" aria-hidden="true">
-						<svg
-							viewBox="0 0 16 16"
-							width="12"
-							height="12"
-							fill="currentColor"
-							aria-hidden="true"
-						>
-							<path d="M4.5 3.2v9.6L12.5 8z" />
-						</svg>
-					</span>
+				</button>
+				<button
+					type="button"
+					className="video-cue-preview"
+					disabled={!canPreview && !previewing}
+					aria-label={`${previewing ? "结束试听" : "听原声"} ${time}`}
+					data-previewing={previewing || undefined}
+					data-tooltip-pos="bottom"
+					data-tooltip={
+						previewing ? "结束试听，返回原位置" : "听原声，播完返回原位置"
+					}
+					data-tooltip-align="start"
+					onClick={() => onPreviewCue(cue)}
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.8"
+						strokeLinejoin="round"
+						aria-hidden="true"
+					>
+						{previewing ? (
+							<rect
+								x="5"
+								y="5"
+								width="14"
+								height="14"
+								rx="2"
+								fill="currentColor"
+								stroke="none"
+							/>
+						) : (
+							<>
+								<path d="M3 16v-4a9 9 0 0 1 18 0v4" />
+								<rect x="3" y="13" width="5" height="8" rx="2" />
+								<rect x="16" y="13" width="5" height="8" rx="2" />
+							</>
+						)}
+					</svg>
 				</button>
 			</div>
 			<div
@@ -94,6 +134,7 @@ const CueRow = memo(function CueRow({
 				onPointerDown={() => onInspectCue(cue.cue_id)}
 			>
 				<VideoLookupText
+					showRuby={showRuby}
 					cueId={cue.cue_id}
 					text={cue.text}
 					tokens={tokens}
@@ -127,6 +168,9 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 	followCueId,
 	interactionCueId,
 	loopCueId,
+	previewCueId,
+	previewDurationMs,
+	syncOffsetMs,
 	followPlayback,
 	originAnchored,
 	savedScrollTop,
@@ -141,6 +185,9 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 	followCueId: string | null;
 	interactionCueId: string | null;
 	loopCueId: string | null;
+	previewCueId: string | null;
+	previewDurationMs: number;
+	syncOffsetMs: number;
 	followPlayback: boolean;
 	originAnchored: boolean;
 	savedScrollTop: RefObject<number>;
@@ -165,7 +212,7 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 
 	const positionTarget = useCallback(
 		(follow: boolean) => {
-			if (originAnchored && follow) return;
+			if ((originAnchored || previewCueId) && follow) return;
 			const list = listRef.current;
 			const row = followCueId && rows.current.get(followCueId);
 			if (!list || !row || !list.clientHeight) return;
@@ -199,7 +246,7 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 			list.scrollTo({ top, behavior: "instant" });
 			savedScrollTop.current = list.scrollTop;
 		},
-		[followCueId, savedScrollTop, originAnchored],
+		[followCueId, savedScrollTop, originAnchored, previewCueId],
 	);
 
 	useLayoutEffect(() => {
@@ -258,6 +305,10 @@ export const SubtitleSidebar = memo(function SubtitleSidebar({
 								active={activeCueId === cue.cue_id}
 								inspected={interactionCueId === cue.cue_id}
 								loop={loopCueId === cue.cue_id}
+								previewing={previewCueId === cue.cue_id}
+								canPreview={
+									!!cuePreviewWindow(cue, syncOffsetMs, previewDurationMs)
+								}
 								register={register}
 								{...actions}
 							/>

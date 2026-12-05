@@ -500,9 +500,12 @@ export async function videoTranslationRegression(
 			const rect = node.getBoundingClientRect();
 			return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
 		};
+		let previous: ReturnType<typeof point> | undefined;
 		await until(() => {
 			const { x, y } = point();
-			return node.contains(document.elementFromPoint(x, y));
+			const stable = previous?.x === x && previous.y === y;
+			previous = { x, y };
+			return stable && node.contains(document.elementFromPoint(x, y));
 		}, `Reachable: ${label}`);
 		const position = point();
 		await browserPointer([
@@ -558,7 +561,11 @@ export async function videoTranslationRegression(
 			const button = byLabel("翻译");
 			button?.click();
 			button?.click();
-		} else await click(action);
+		} else
+			await click(
+				action,
+				container.querySelector(".video-selection-toolbar") ?? container,
+			);
 		if (action === "翻译")
 			await until(
 				() => !!card()?.checkVisibility(),
@@ -1048,6 +1055,20 @@ export async function videoTranslationRegression(
 					card()?.textContent?.includes("最多 2 个字符"),
 				"Limit blocks retranslation but not historical text",
 			);
+			await click("用当前译文保存学习片段", card() ?? container);
+			await until(
+				() => !!translationField()?.checkVisibility(),
+				"Save from the displayed translation",
+			);
+			check(
+				source() === cues[2]?.text &&
+					translationField()?.value === "译文 result-seed",
+				"Original cue and shown result replace subtitle prefill immediately",
+			);
+			await click("取消");
+			await until(() => !translationField(), "Close unedited draft");
+			await select(surface, "cue-3");
+			await output("result-seed");
 			await select(surface, "cue-1", "cue-1", false, "保存为学习片段");
 			check(
 				source() === cues[0]?.text,
@@ -1063,7 +1084,11 @@ export async function videoTranslationRegression(
 					!translationField()?.contains(document.activeElement),
 				"Hidden draft never steals focus",
 			);
-			await select(surface, "cue-3", "cue-3", false, "保存为学习片段");
+			await click("用当前译文保存学习片段", card() ?? container);
+			await until(
+				() => !!translationField()?.checkVisibility(),
+				"Restore existing draft from translation",
+			);
 			check(
 				source() === cues[0]?.text &&
 					translationField()?.value === "编辑过的草稿",

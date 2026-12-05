@@ -4,6 +4,7 @@ import { returnState } from "../src/navigation";
 import { sha256 } from "../src/translation/state";
 import { VIDEO_LOCAL_PREFERENCES_KEY } from "../src/video/preferences";
 import { type BrowserHarness, readGate } from "./harness";
+import { defaultContextCopySettings } from "./reader-context-copy-fixture";
 import { materialSegment } from "./segment-materials";
 import { resolvedVideoOrigin } from "./video-origin-fixture";
 import { settings } from "./workbench";
@@ -159,6 +160,7 @@ export async function videoOriginRegression(
 	};
 	const writes: Schema["VideoPlaybackPositionUpdate"][] = [];
 	let cutRequests = 0;
+	let copySettings = { ...defaultContextCopySettings };
 	h.mock(async (request) => {
 		const path = new URL(request.url).pathname;
 		if (
@@ -273,6 +275,14 @@ export async function videoOriginRegression(
 				warnings: [],
 				sections: [],
 			});
+		if (path === "/api/settings/context-copy") {
+			if (request.method === "PUT")
+				copySettings = {
+					...(await request.json()),
+					revision: copySettings.revision + 1,
+				};
+			return Response.json(copySettings);
+		}
 		if (path === "/api/settings") return Response.json(settings);
 		if (path === "/api/settings/segment-context")
 			return Response.json({
@@ -371,8 +381,8 @@ export async function videoOriginRegression(
 			);
 			button("制卡（发送到 Anki）");
 			const filenames = () =>
-				[...container.querySelectorAll(".anki-media-filename")]
-					.map((item) => item.textContent)
+				[...container.querySelectorAll(".anki-media-drop[data-filename]")]
+					.map((item) => item.getAttribute("data-filename") ?? "")
 					.join("|");
 			await until(
 				() => filenames().includes(".mp3") && filenames().includes(".jpg"),
@@ -553,6 +563,24 @@ export async function videoOriginRegression(
 			await until(
 				() => !!container.querySelector("#settings-reading-return"),
 				"Settings return",
+			);
+			const copySwitch = '#context-copy-settings-form [role="switch"]';
+			await until(
+				() => !!container.querySelector(copySwitch),
+				"Video opens copy preferences",
+			);
+			const top = checkable(copySwitch).getBoundingClientRect().top;
+			check(
+				top >= 0 &&
+					top < innerHeight &&
+					container.querySelector(".learning-group h2")?.textContent ===
+						"带前后文复制",
+				"Copy preferences visible on arrival",
+			);
+			click(copySwitch);
+			await until(
+				() => !copySettings.include_source,
+				"Shared copy preference saved",
 			);
 			click("#settings-reading-return");
 			await until(

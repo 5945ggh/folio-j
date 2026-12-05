@@ -141,6 +141,90 @@ export async function videoStudyRegression(
 			() => !!container.querySelector(".video-selection-toolbar"),
 			`Toolbar after pointer drag: ${document.getSelection()}`,
 		);
+		if (from !== to && from.closest('[data-video-surface="list"]')) {
+			const scroller =
+				from.closest(".video-sidebar-list") ?? document.scrollingElement;
+			check(scroller, "Scrollable subtitle list");
+			const tool = element<HTMLElement>(".video-selection-toolbar");
+			const initial = scroller.scrollTop;
+			const y = tool.offsetTop;
+			scroller.scrollTop += 60;
+			await until(
+				() => Math.abs(tool.offsetTop - y + 60) < 2,
+				"Toolbar follows selected rows",
+			);
+			scroller.scrollTop = scroller.scrollHeight;
+			await until(
+				() => getComputedStyle(tool).visibility === "hidden",
+				"Offscreen selection hides toolbar",
+			);
+			scroller.scrollTop = initial;
+			await until(
+				() =>
+					getComputedStyle(tool).visibility === "visible" &&
+					tool.offsetTop === y,
+				"Return to the same selected rows",
+			);
+		}
+		if (hold || (gated && from !== to)) {
+			const previous = navigator.clipboard.writeText;
+			let copied = "";
+			navigator.clipboard.writeText = async (text) => {
+				copied = text;
+			};
+			try {
+				const action = button("带前后文复制");
+				const bounds = action.getBoundingClientRect();
+				check(
+					bounds.left >= 0 &&
+						bounds.right <= innerWidth &&
+						bounds.top >= 0 &&
+						bounds.bottom <= innerHeight,
+					"Copy action fits the viewport",
+				);
+				action.click();
+				check(
+					copied.startsWith("出处：《") &&
+						copied.includes("前文：") &&
+						copied.includes("后文：") &&
+						copied.includes(
+							gated
+								? "原文：\n1文の台詞です\n日本語の勉強を始めましょう\n今日"
+								: "原文：\n本語",
+						),
+					copied,
+				);
+				await until(
+					() => !!container.querySelector(".reader-copy-feedback"),
+					"Copy receipt",
+				);
+				button("关闭复制提示").click();
+				if (gated) {
+					navigator.clipboard.writeText = async () => {
+						throw new Error("Denied");
+					};
+					action.click();
+					await until(
+						() => !!container.querySelector(".reader-copy-fallback"),
+						"Manual copy",
+					);
+					button("全选").click();
+					await new Promise((resolve) => requestAnimationFrame(resolve));
+					const box = container.querySelector<HTMLTextAreaElement>(
+						".reader-copy-fallback textarea",
+					);
+					check(
+						box?.value === copied &&
+							box.selectionEnd === copied.length &&
+							box.selectionStart === 0,
+						"Manual copy retains selected text",
+					);
+					button("关闭复制提示").click();
+				}
+			} finally {
+				navigator.clipboard.writeText = previous;
+			}
+		}
 		check(button("翻译"), "Translations and study share the selection toolbar");
 		button("保存为学习片段").click();
 		await until(() => !!panel(), "Open frozen study target");
@@ -392,6 +476,60 @@ export async function videoStudyRegression(
 				Boolean(document.fullscreenElement) === (scene === "native"),
 				"Correct fullscreen mechanism",
 			);
+		}
+		if (!gated) {
+			const stage = element<HTMLElement>(".video-stage-column");
+			const native = document.getSelection();
+			check(native, "Subtitle selection available");
+			const initialTime = video?.currentTime ?? 0;
+			if (scene === "native" && video) {
+				video.muted = true;
+				await video.play();
+			}
+			native.selectAllChildren(cue(surface, 2));
+			await until(
+				() => !!container.querySelector(".video-selection-toolbar"),
+				"Select single subtitle",
+			);
+			const tool = element(".video-selection-toolbar").getBoundingClientRect();
+			check(
+				tool.bottom <=
+					element(".video-subtitle-stack").getBoundingClientRect().top &&
+					tool.bottom <= element(".video-controls").getBoundingClientRect().top,
+				"Single subtitle toolbar clears both subtitles and playback controls",
+			);
+			const paused = video?.paused;
+			await key("Escape");
+			await until(
+				() =>
+					native.isCollapsed &&
+					!container.querySelector(
+						".video-selection-toolbar, [data-selecting-subtitle]",
+					),
+				"First Escape releases subtitle and playback shortcuts",
+			);
+			check(
+				stage.hasAttribute("data-fullscreen") === fullscreen &&
+					video?.paused === paused,
+				"Selection Escape retains fullscreen and playback state",
+			);
+			if (scene === "native" && video) {
+				video.pause();
+				video.currentTime = initialTime;
+			}
+			if (fullscreen) {
+				await key("Escape");
+				await until(
+					() => !stage.hasAttribute("data-fullscreen"),
+					"Second Escape exits fullscreen",
+				);
+				stage.focus();
+				await key("f");
+				await until(
+					() => stage.hasAttribute("data-fullscreen"),
+					"Re-enter fullscreen",
+				);
+			}
 		}
 		const original = cue(surface, 2);
 		if (gated) {
@@ -656,25 +794,31 @@ export async function videoStudyRegression(
 			await key("Escape");
 			await openComposer();
 			await until(
-				() =>
-					!!container.querySelector(
-						'.anki-composer a[href="/settings?section=media-tools"]',
-					),
-				"Card has verified its binding and detected missing media tools",
+				() => !!container.querySelector(".anki-image-open:not(:disabled)"),
+				"Image is ready after offset change",
 			);
-			const capture = button("取当前播放画面");
-			const frameControl = capture.closest(".anki-media-adjust");
-			capture.click();
+			button("换画面").click();
+			await until(
+				() => !!document.querySelector(".anki-frame-picker[open]"),
+				"Independent picker opens",
+			);
+			button("播放器当前位置").click();
 			await until(
 				() =>
-					!!frameControl?.textContent?.includes("参数已变更") &&
-					frameControl.querySelector("input")?.value ===
-						String(Math.round(readyVideo.currentTime * 1000)),
+					document.querySelector<HTMLInputElement>(".anki-frame-track input")
+						?.value === String(Math.round(readyVideo.currentTime * 1000)) &&
+					document.querySelector<HTMLButtonElement>(
+						".anki-frame-picker .anki-btn-primary",
+					)?.disabled === false,
 				"Frame uses current media time after an offset-only revision",
 			);
+			button("用这张画面").click();
+			await until(
+				() => !!container.querySelector(".anki-image-open:not(:disabled)"),
+				"Frame replacement completes",
+			);
 			check(
-				readyVideo.currentSrc === originalStream &&
-					!container.textContent?.includes("当前没有已核验的播放画面"),
+				readyVideo.currentSrc === originalStream,
 				"Capture needs no replacement playback plan",
 			);
 			for (const [label, menu] of [

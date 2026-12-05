@@ -128,6 +128,17 @@ export async function videoAnki(
 			});
 	}
 	const gate = readGate();
+	const readingsGate = readGate();
+	const annotatedWords = lookup
+		? [
+				{ start: 0, end: 3, surface: "日本語", reading: "ニホンゴ" },
+				{ start: 4, end: 7, surface: "日本語", reading: "ニホンゴ" },
+			]
+		: [
+				{ start: 0, end: 3, surface: "日本語", reading: "ニホンゴ" },
+				{ start: 4, end: 6, surface: "勉強", reading: "ベンキョウ" },
+				{ start: 7, end: 9, surface: "始め", reading: "ハジメ" },
+			];
 	let pendingPatch = false,
 		rebindings = 0,
 		blockedFrame = false,
@@ -151,6 +162,26 @@ export async function videoAnki(
 	h.mock(async (request) => {
 		const path = new URL(request.url).pathname;
 		if (path === "/api/settings") return Response.json(settings);
+		if ((lookup || scene === "selection") && path.endsWith("/readings")) {
+			if (scene === "selection") await readingsGate.promise;
+			const response: Schema["MaterialReadingsResponse"] = await (
+				await base(request)
+			).json();
+			response.resources = [
+				{
+					resource_id: cue.cue_id,
+					text_sha256: cue.text_sha256,
+					tokens: annotatedWords.map((word) => ({
+						...word,
+						dictionary_form: word.surface,
+						normalized_form: word.surface,
+						pos: ["名詞"],
+						is_oov: false,
+					})),
+				},
+			];
+			return Response.json(response);
+		}
 		if (path === "/api/local-fs/pick" && scene === "rebind")
 			return Response.json({
 				status: "selected",
@@ -203,8 +234,8 @@ export async function videoAnki(
 	const media = (kind: string) =>
 		node(`.anki-media-drop:has(input[accept*='.${kind}'])`);
 	const names = () =>
-		[...document.querySelectorAll(".anki-media-filename")].map(
-			(item) => item.textContent,
+		[...document.querySelectorAll(".anki-media-drop[data-filename]")].map(
+			(item) => item.getAttribute("data-filename") ?? "",
 		);
 	const ready = () =>
 		until(
@@ -280,13 +311,73 @@ export async function videoAnki(
 		}
 		if (scene === "lookup-pointer") {
 			target.scrollIntoView({ block: "nearest" });
-			const text = target.firstChild;
-			check(text, "Rendered lookup cue text");
+			check(!target.querySelector("rt"), "List readings start off");
+			await browserKey("x");
+			await until(
+				() => target.querySelectorAll("rt").length === 2,
+				"X shows both occurrences in the list",
+			);
+			check(
+				!document.querySelector(".video-subtitle-overlay rt"),
+				"List readings are independent",
+			);
+			const annotation = node("ruby:last-of-type rt", target);
+			const next = node('.video-sidebar-list [data-video-cue-text="cue-3"]');
 			const range = new Range();
-			range.setStart(text, 4);
-			range.setEnd(text, 5);
-			const rect = range.getBoundingClientRect();
-			await pointClick(rect.left + 1, rect.top + rect.height / 2);
+			range.selectNodeContents(next);
+			const end = range.getClientRects()[range.getClientRects().length - 1];
+			check(end, "Next cue is visible");
+			const box = annotation.getBoundingClientRect();
+			const x = box.left + box.width / 2,
+				y = box.top + box.height / 2;
+			await browserPointer([
+				{
+					type: "mousePressed",
+					x,
+					y,
+					button: "left",
+					buttons: 1,
+					clickCount: 1,
+				},
+				{ type: "mouseMoved", x: x + 10, y: y + 8, button: "left", buttons: 1 },
+				{
+					type: "mouseMoved",
+					x: end.right - 1,
+					y: end.top + end.height / 2,
+					button: "left",
+					buttons: 1,
+				},
+				{
+					type: "mouseReleased",
+					x: end.right - 1,
+					y: end.top + end.height / 2,
+					button: "left",
+					buttons: 0,
+					clickCount: 1,
+				},
+			]);
+			await until(
+				() => !!document.querySelector(".video-selection-toolbar"),
+				"Drag from reading into next cue",
+			);
+			const clipboard = new DataTransfer();
+			document.dispatchEvent(
+				new ClipboardEvent("copy", {
+					clipboardData: clipboard,
+					cancelable: true,
+				}),
+			);
+			check(
+				clipboard.getData("text/plain") === `日本語\n${next.textContent}`,
+				"Cross-cue copy contains only primary text",
+			);
+			document.getSelection()?.removeAllRanges();
+			await until(
+				() => !document.querySelector(".video-selection-toolbar"),
+				"Clear selection before lookup",
+			);
+			const rect = annotation.getBoundingClientRect();
+			await pointClick(rect.left + 2, rect.top + rect.height / 2);
 		} else {
 			await selectSubtitle(h, target, lookup ? 4 : 0, lookup ? 7 : 3);
 			button(
@@ -324,7 +415,49 @@ export async function videoAnki(
 				node(".anki-sentence-focus-text").textContent === "日本語",
 			"Visible headword and sentence focus",
 		);
-		h.inputValue(node<HTMLTextAreaElement>("#anki-f-meaning"), "日语");
+		const wordMeaning = node<HTMLTextAreaElement>("#anki-f-meaning");
+		const sentenceMeaning = node<HTMLTextAreaElement>(
+			"#anki-f-sentenceMeaning",
+		);
+		check(
+			wordMeaning.value === "" &&
+				sentenceMeaning.value === "第2句参考译文" &&
+				!!target.querySelector("ruby") === (scene === "lookup-pointer"),
+			"Sentence meaning receives the secondary subtitle and opening a card preserves the subtitle reading preference",
+		);
+		h.inputValue(wordMeaning, "日语");
+		if (scene === "selection") {
+			await until(
+				() => send().disabled && send().textContent === "正在加载注音…",
+				"Readings are still pending while the secondary subtitle is prefilled",
+			);
+			button("展开参考资料").click();
+			await until(
+				() => !!document.querySelector(".anki-ref-tabs"),
+				"References",
+			);
+			button("翻译", node(".anki-ref-tabs")).click();
+			await until(
+				() => !!document.querySelector(".anki-ref-card .anki-fill-btn"),
+				"Secondary subtitle adoption control",
+			);
+			button("填入「例句释义」", node(".anki-ref-card")).click();
+			check(
+				sentenceMeaning.value === "第2句参考译文",
+				"Adoption does not duplicate the prefill",
+			);
+			h.inputValue(sentenceMeaning, "自己的释义");
+			h.inputValue(sentenceMeaning, "");
+			readingsGate.release();
+			await until(
+				() => send().textContent !== "正在加载注音…",
+				"Delayed readings resolve",
+			);
+			check(
+				sentenceMeaning.value.length === 0,
+				"A cleared example meaning stays empty",
+			);
+		}
 		if (scene === "preferences") {
 			check(
 				!slices.calls.length && send().disabled,
@@ -474,6 +607,58 @@ export async function videoAnki(
 				"Only audio and frame automatically requested",
 			);
 			if (scene === "selection") {
+				const player = node<HTMLVideoElement>("video.video-element");
+				const position = player.currentTime;
+				const picture = () =>
+					node<HTMLImageElement>(".anki-media-thumb", media("jpg"));
+				const original = picture().src;
+				const picker = () => node<HTMLDialogElement>(".anki-frame-picker");
+				async function choose() {
+					button("换画面", media("jpg")).click();
+					await until(
+						() => !!document.querySelector(".anki-frame-picker[open]"),
+						"Open independent frame picker",
+					);
+					const range = node<HTMLInputElement>("input[type=range]", picker());
+					h.inputValue(range, "3100");
+					await until(
+						() =>
+							!button("用这张画面", picker()).disabled &&
+							range.value === "3100",
+						"Seek to a decoded candidate",
+					);
+				}
+				await choose();
+				await browserKey("Escape");
+				await until(
+					() => !document.querySelector(".anki-frame-picker"),
+					"Escape only closes the frame picker",
+				);
+				check(picture().src === original, "Cancel keeps original attachment");
+				await choose();
+				check(
+					slices.calls.some(
+						(call) => call.kind === "frame" && call.body.timestamp_ms === 3100,
+					),
+					"Confirmed JPEG comes from the original-file slice",
+				);
+				const chosen = await readBrowserBlob(
+					node<HTMLImageElement>("img", picker()).src,
+				);
+				button("用这张画面", picker()).click();
+				await until(
+					() => picture().src !== original && !send().disabled,
+					"Confirm replaces attachment",
+				);
+				const applied = await readBrowserBlob(picture().src);
+				const expected = new Uint8Array(await chosen.arrayBuffer());
+				const actual = new Uint8Array(await applied.arrayBuffer());
+				check(
+					player.currentTime === position &&
+						actual.length === expected.length &&
+						actual.every((v, i) => v === expected[i]),
+					"Exact preview JPEG is applied without moving playback",
+				);
 				button("生成短视频", media("mp4")).click();
 				await until(
 					() =>
@@ -520,6 +705,8 @@ export async function videoAnki(
 						field("selection")?.value === word &&
 						field("meaning")?.value === meaning &&
 						field("sentence")?.value === sentence &&
+						!field("sentenceMeaning")?.value &&
+						field("sentence")?.sentence_ruby?.length === 3 &&
 						field("source")?.value === source &&
 						attachments.length === 3 &&
 						attachments.every((item, index) => {
@@ -544,11 +731,13 @@ export async function videoAnki(
 				);
 			} else if (scene === "late") {
 				blockedFrame = true;
+				node(".anki-media-more", media("jpg")).click();
 				button("重新截取", media("jpg")).click();
 				await until(
 					() => send().disabled && slices.calls.length === 3,
 					"Replacement outstanding",
 				);
+				node(".anki-media-more", media("jpg")).click();
 				button("移除", media("jpg")).click();
 				gate.release();
 				await until(
@@ -666,22 +855,70 @@ export async function videoAnki(
 				scroll.scrollTop = scroll.scrollHeight;
 				await new Promise(requestAnimationFrame);
 			} else if (lookup) {
+				button("预览").click();
+				await until(
+					() =>
+						document.querySelectorAll(".anki-preview-card-body").length === 2,
+					"Video word card previews both sides",
+				);
+				const [front, back] = document.querySelectorAll(
+					".anki-preview-card-body",
+				);
+				check(
+					front?.querySelector(".fj-jp")?.textContent === cue.text &&
+						!front.querySelector(".sentence-focus, rt, .fj-sentence-meaning") &&
+						back?.querySelectorAll("rt").length === 2 &&
+						back.querySelector(".sentence-focus ruby rt")?.textContent ===
+							"にほんご" &&
+						back.querySelector(".fj-sentence-meaning")?.textContent ===
+							"第2句参考译文",
+					"Front keeps plain text; back displays both readings, second-word focus, and sentence meaning",
+				);
+				button("关闭预览").click();
+				await until(
+					() => !document.querySelector(".anki-preview-card-body"),
+					"Close card preview",
+				);
+				const rewrite = "新しい例文";
+				if (scene === "lookup-selection") {
+					node(".anki-quote-inline").click();
+					await until(
+						() => !!document.querySelector("textarea#anki-f-sentence"),
+						"Edit the sentence",
+					);
+					h.inputValue(
+						node<HTMLTextAreaElement>("textarea#anki-f-sentence"),
+						rewrite,
+					);
+				}
 				const payload = await sent();
 				const sentence = payload.fields.find(
 					(field) => field.id === "sentence",
 				);
-				check(
-					sentence?.sentence_focus?.start === 4 &&
-						sentence.sentence_focus.end === 7 &&
-						sentence.value === cue.text &&
-						!sentence.sentence_ruby?.length,
-					"Word card exports exact second word without ruby",
-				);
+				check(sentence, "The word card exports the sentence field");
+				if (scene === "lookup-selection")
+					check(
+						sentence.value === rewrite &&
+							!sentence.sentence_ruby?.length &&
+							!sentence.sentence_focus,
+						"Rewritten text discards source ruby and focus",
+					);
+				else
+					check(
+						sentence.sentence_focus?.start === 4 &&
+							sentence.sentence_focus.end === 7 &&
+							sentence.value === cue.text &&
+							sentence.sentence_ruby
+								?.map(({ start, end, reading }) => `${start}:${end}:${reading}`)
+								.join() === "0:3:にほんご,4:7:にほんご",
+						"Word card exports ruby for both occurrences and focus for the exact second word",
+					);
 			}
 		}
 		return `Video Anki ${scene} · ${innerWidth}×${innerHeight}`;
 	} finally {
 		gate.release();
+		readingsGate.release();
 		if (!(layout && new URLSearchParams(location.search).has("capture")))
 			dispose();
 	}

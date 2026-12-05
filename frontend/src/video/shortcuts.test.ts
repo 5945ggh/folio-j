@@ -37,6 +37,8 @@ test("toggle shortcuts fire only on the initial keydown", () => {
 	for (const [key, command] of Object.entries({
 		" ": "play",
 		L: "loop",
+		Z: "primaryRuby",
+		X: "listRuby",
 		C: "primary",
 		V: "secondary",
 		F: "fullscreen",

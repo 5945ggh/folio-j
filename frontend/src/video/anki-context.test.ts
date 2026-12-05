@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { AnkiFieldDefinition } from "../anki/api.ts";
 import type { VideoAnkiContext } from "../anki/context.ts";
+import {
+	createInitialDraft,
+	getFieldText,
+	updateDraftFieldText,
+} from "../anki/draft.ts";
+import type { ReadingsResponse } from "../materials/api.ts";
 import { studyTargetText } from "../materials/study-draft.ts";
 import {
 	freezeVideoContext,
 	lookupPageReference,
 	pointerLookupWindow,
+	videoSentenceRuby,
 } from "./anki-context.ts";
 import { timedTextReference } from "./study-selection.ts";
 
@@ -46,7 +54,9 @@ function range(start: number, end: number, index: number) {
 
 test("selection freezes the full cue sentence, precise focus, subtitle-only timestamp and maximum nested end", () => {
 	const reference = range(2, 1, 1);
-	const draft = freezeVideoContext(player, reference, { origin: "selection" });
+	const { context: draft } = freezeVideoContext(player, reference, {
+		origin: "selection",
+	});
 	assert.equal(draft.sentence, "𠮷猫猫\n猫\n猫");
 	assert.deepEqual(draft.sentenceFocus, { start: 2, end: 5, text: "猫\n猫" });
 	assert.equal(draft.selection, studyTargetText(reference));
@@ -56,7 +66,7 @@ test("selection freezes the full cue sentence, precise focus, subtitle-only time
 	);
 	assert.equal(draft.secondary, "both\ninner");
 	assert.equal(draft.sentenceRubyPending, undefined);
-	const all = freezeVideoContext(
+	const { context: all } = freezeVideoContext(
 		{ ...player, source_title: "" },
 		range(0, 1, 2),
 		{ origin: "selection" },
@@ -86,7 +96,7 @@ test("pointer lookup maps the actual root page back to its original occurrence a
 	const reference = lookupPageReference(window, 1, 2, "猫");
 	assert.ok(reference);
 	const seed = { term: "ネコ", reading: "ねこ", surface: "猫", entries: [] };
-	const draft = freezeVideoContext(player, reference, {
+	const { context: draft } = freezeVideoContext(player, reference, {
 		origin: "dictionary",
 		dictionarySeed: seed,
 	});
@@ -168,11 +178,102 @@ test("translation entry seeds the displayed result and its original cues, not a 
 		material_deleted: false,
 		adopted_segment_ids: [],
 	};
-	const draft = freezeVideoContext(player, displayed.material_provenance, {
-		origin: "translation",
-		initialTranslation: displayed,
-	});
+	const { context: draft } = freezeVideoContext(
+		player,
+		displayed.material_provenance,
+		{ origin: "translation", initialTranslation: displayed },
+	);
 	assert.equal(draft.initialTranslation?.translation, "显示中的旧译文");
 	assert.equal(draft.reference, displayed.material_provenance);
 	assert.deepEqual(draft.sentenceFocus, { start: 1, end: 3, text: "猫猫" });
+	assert.equal(getFieldText(createInitialDraft(), sentenceMeaning, draft), "");
+});
+
+const sentenceMeaning: AnkiFieldDefinition = {
+	id: "sentenceMeaning",
+	label: "例句释义",
+	type: "text",
+	source: "manual",
+	target_field: "SentenceMeaning",
+	presentation: "common",
+	multiline: true,
+	required: false,
+};
+
+test("subtitle prefills only the standard sentence meaning and a draft edit or clear takes precedence", () => {
+	const selection = range(2, 1, 1);
+	for (const seed of [
+		{ origin: "selection" },
+		{
+			origin: "dictionary",
+			dictionarySeed: {
+				term: "猫",
+				surface: "猫",
+				reading: "ねこ",
+				entries: [],
+			},
+		},
+	] as const) {
+		const { context } = freezeVideoContext(player, selection, seed);
+		const draft = createInitialDraft();
+		assert.equal(getFieldText(draft, sentenceMeaning, context), "both\ninner");
+		for (const field of [
+			{ ...sentenceMeaning, id: "meaning", target_field: "Meaning" },
+			{ ...sentenceMeaning, id: "explanation", target_field: "Explanation" },
+			{ ...sentenceMeaning, id: "custom_1" },
+		])
+			assert.equal(getFieldText(draft, field, context), "");
+		for (const text of ["自己的释义", ""]) {
+			const edited = updateDraftFieldText(
+				draft,
+				sentenceMeaning,
+				context,
+				text,
+			);
+			assert.equal(getFieldText(edited, { ...sentenceMeaning }, context), text);
+		}
+	}
+});
+
+test("subtitle ruby covers complete cues and retains code-point positions when a cue asset is unavailable", () => {
+	const selection = range(2, 1, 2);
+	const { context, cues } = freezeVideoContext(player, selection, {
+		origin: "selection",
+	});
+	const readings: ReadingsResponse = {
+		material_id: "film",
+		version_id: "v1",
+		generation_id: "g1",
+		resources: cues.map((cue, index) => ({
+			resource_id: cue.cue_id,
+			text_sha256: index === 1 ? "old-digest" : cue.text_sha256,
+			tokens: Array.from(cue.text).map((surface, start) => ({
+				surface,
+				start,
+				end: start + 1,
+				reading:
+					surface === "𠮷" ? "ヨシ" : surface === "猫" ? "ネコ" : "オワリ",
+				dictionary_form: surface,
+				normalized_form: surface,
+				pos: [],
+				is_oov: false,
+			})),
+		})),
+	};
+	assert.deepEqual(videoSentenceRuby(context.reference, cues, "g1", readings), [
+		{ start: 0, end: 1, reading: "よし" },
+		{ start: 1, end: 2, reading: "ねこ" },
+		{ start: 2, end: 3, reading: "ねこ" },
+		{ start: 8, end: 9, reading: "おわり" },
+	]);
+	for (const mismatch of [
+		undefined,
+		{ ...readings, material_id: "other" },
+		{ ...readings, version_id: "v2" },
+		{ ...readings, generation_id: "g2" },
+	])
+		assert.deepEqual(
+			videoSentenceRuby(context.reference, cues, "g1", mismatch),
+			[],
+		);
 });

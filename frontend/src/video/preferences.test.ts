@@ -36,6 +36,8 @@ test("preferences validate, clamp, and degrade safely when storage fails", () =>
 	);
 	assert.deepEqual(readVideoLocalPreferences(store), {
 		subtitle_placement: "below",
+		primary_ruby: false,
+		list_ruby: false,
 		sidebar_width: MAX_SIDEBAR_WIDTH,
 		volume: 0,
 		muted: false,
@@ -53,6 +55,8 @@ test("preferences validate, clamp, and degrade safely when storage fails", () =>
 		writeVideoLocalPreferences(
 			{
 				subtitle_placement: "overlay",
+				primary_ruby: true,
+				list_ruby: false,
 				sidebar_width: 100,
 				volume: 0.75,
 				muted: true,
@@ -67,6 +71,8 @@ test("preferences validate, clamp, and degrade safely when storage fails", () =>
 		MIN_SIDEBAR_WIDTH,
 	);
 
+	assert.equal(readVideoLocalPreferences(store).primary_ruby, true);
+	assert.equal(readVideoLocalPreferences(store).list_ruby, false);
 	const failingStore = {
 		getItem: () => {
 			throw new Error("denied");

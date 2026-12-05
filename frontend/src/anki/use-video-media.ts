@@ -37,7 +37,9 @@ export type VideoMediaSource = {
 	initial: Promise<BindingCheck>;
 	verify: () => Promise<BindingCheck>;
 	settle: () => Promise<BindingCheck>;
-	currentFrame: (binding: VideoPlayerBinding) => number | null;
+	previewSource: (
+		binding: VideoPlayerBinding,
+	) => { url: string; ms: number } | null;
 	associate: () => void;
 };
 
@@ -152,6 +154,7 @@ export function useVideoMedia(
 		field: AnkiFieldDefinition,
 		preparation: Preparation | null,
 		confirmChange = false,
+		chosen?: { file: File; ms: number; revision: number; signature: string },
 	) {
 		const kind = field.type;
 		if (
@@ -169,7 +172,13 @@ export function useVideoMedia(
 			automatic: !!preparation,
 			confirmed: confirmChange && binding ? bindingSignature(binding) : null,
 			observe: setChecked,
-			store,
+			store: (files, removed) => {
+				store(files, removed);
+				if (chosen) {
+					const state = jobs.field(fieldValueKey(field));
+					state.timing = { ...state.timing, frameMs: chosen.ms };
+				}
+			},
 			settle: source.settle,
 			verify: async () => {
 				if (preparation) {
@@ -189,6 +198,14 @@ export function useVideoMedia(
 						? availableTools
 						: toolIssue(kind, availableTools, next);
 				if (issue) throw issue;
+				if (chosen && kind === "image") {
+					if (
+						chosen.revision !== next.binding_revision ||
+						chosen.signature !== bindingSignature(next)
+					)
+						throw new SliceError("视频绑定已变化，请重新选画面。", "binding");
+					return chosen.file;
+				}
 				const request = sliceRequest(
 					kind,
 					source.context,
@@ -249,15 +266,35 @@ export function useVideoMedia(
 				jobs.edit(key, timing);
 				redraw();
 			},
-			capture: () => {
-				const ms = binding && source.currentFrame(binding);
-				if (ms == null) {
-					state.error = new SliceError("当前没有已核验的播放画面。");
-					redraw();
-				} else {
-					jobs.edit(key, { ...state.timing, frameMs: ms });
-					redraw();
-				}
+			generated: jobs.isGenerated(key),
+			openFrames: () => {
+				if (!binding || !window || bindingChanged) return null;
+				const midpoint = mediaWindow("image", source.context, binding, {
+					...state.timing,
+					frameMs: null,
+				}).timestamp;
+				return {
+					...window,
+					midpoint,
+					duration: binding.probe.duration_ms,
+					playback: source.previewSource(binding),
+					extract: (ms: number, signal: AbortSignal) =>
+						extractVideoMedia(
+							source.context.reference.material_id,
+							sliceRequest("image", source.context, binding, {
+								...state.timing,
+								frameMs: ms,
+							}),
+							signal,
+						),
+					apply: (ms: number, file: File) =>
+						void generate(field, null, false, {
+							ms,
+							file,
+							revision: binding.binding_revision,
+							signature: bindingSignature(binding),
+						}),
+				};
 			},
 			run: () => void generate(field, null, Boolean(bindingChanged)),
 			cancel: () => {

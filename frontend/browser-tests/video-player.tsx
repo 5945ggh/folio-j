@@ -273,7 +273,7 @@ export async function videoPlayerRegression(
 				resources: [
 					{
 						resource_id: "cue-2",
-						text_sha256: "c".repeat(64),
+						text_sha256: primaryCues[1]?.text_sha256 ?? "",
 						tokens: [
 							{
 								start: 0,
@@ -631,8 +631,22 @@ export async function videoPlayerRegression(
 			displayPrefs.show_secondary = false;
 		}
 		const { videoStudyRegression } = await import("./video-study");
-		return videoStudyRegression(h, scene ?? "", primaryCues, respond, () =>
-			h.mount(<App />, "/", "/materials/video-1", appRoutes),
+		const { sliceFixture } = await import("./anki-route-fixture");
+		const slices = sliceFixture();
+		const studyResponse = async (request: Request) => {
+			if (scene === "sidebar" && syncOffsetMs === 100) {
+				ffmpegConfigured = true;
+				if (new URL(request.url).pathname.includes("/anki-media/"))
+					return (await slices.respond(request)) ?? respond(request);
+			}
+			return respond(request);
+		};
+		return videoStudyRegression(
+			h,
+			scene ?? "",
+			primaryCues,
+			studyResponse,
+			() => h.mount(<App />, "/", "/materials/video-1", appRoutes),
 		);
 	}
 	if (scene)
@@ -808,6 +822,11 @@ export async function videoPlayerRegression(
 
 	let dispose = () => {};
 	let preserveMounted = false;
+	const layoutErrors: string[] = [];
+	const recordLayoutError = (event: ErrorEvent) => {
+		if (event.message.includes("ResizeObserver"))
+			layoutErrors.push(event.message);
+	};
 	try {
 		// 1. Direct playback from catalog card -> /materials/video-1
 		dispose = await h.mount(<App />, "/", "/materials?type=video", appRoutes);
@@ -919,6 +938,20 @@ export async function videoPlayerRegression(
 		);
 
 		// Switch placement to 画面外 (below) and back to 画面内 (overlay)
+		window.addEventListener("error", recordLayoutError);
+		const checkMenuLayout = async () => {
+			await new Promise<void>((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+			);
+			const rect = container
+				.querySelector(".video-subtitle-menu")
+				?.getBoundingClientRect();
+			check(
+				rect && rect.top >= 0 && rect.bottom <= innerHeight,
+				"Subtitle menu stays in view after changing placement",
+			);
+			check(!layoutErrors.length, layoutErrors.join("\n"));
+		};
 		btn("画面外").click();
 		await until(
 			() => !!container.querySelector(".video-subtitle-below"),
@@ -928,11 +961,14 @@ export async function videoPlayerRegression(
 			!container.querySelector(".video-subtitle-overlay"),
 			"Overlay subtitle must unmount when placement is below",
 		);
+		await checkMenuLayout();
 		btn("画面内").click();
 		await until(
 			() => !!container.querySelector(".video-subtitle-overlay"),
 			"Overlay subtitle must return",
 		);
+		await checkMenuLayout();
+		window.removeEventListener("error", recordLayoutError);
 		btn("字幕设置").click(); // close menu
 
 		// Desktop sidebar resizer & collapse
@@ -1200,10 +1236,10 @@ export async function videoPlayerRegression(
 				row(18).dataset.active === "true" &&
 				row(18).getAttribute("aria-current") === "time" &&
 				!row(1).hasAttribute("aria-current") &&
-				row(18).querySelectorAll("button").length === 1 &&
+				row(18).querySelectorAll("button").length === 2 &&
 				visible(18) &&
 				!recovery(),
-			"Automatic scrolling reveals cue 18 with aria-current and single action button without detaching follow",
+			"Automatic scrolling reveals cue 18 with aria-current and separate jump and preview buttons without detaching follow",
 		);
 		sidebarList().dispatchEvent(
 			new WheelEvent("wheel", { deltaY: 0, bubbles: true }),
@@ -1398,6 +1434,14 @@ export async function videoPlayerRegression(
 					false),
 			"Settings return notice for video must say 刚才在看 / 继续观看",
 		);
+		check(
+			container.querySelector("#settings-reading-return")?.checkVisibility() &&
+				container
+					.querySelector(".settings-reading-notice")
+					?.checkVisibility() ===
+					innerWidth > 720,
+			"Video settings keep only the header return on narrow screens",
+		);
 		ffmpegConfigured = true;
 		container
 			.querySelector<HTMLAnchorElement>("#settings-reading-return")
@@ -1572,6 +1616,7 @@ export async function videoPlayerRegression(
 
 		return `video player ${window.innerWidth}px ${theme}: direct restore, menus and keyboard focus, mute recovery, subtitle layout, resizer, offset and audio switching, fallback fullscreen, unbound workspace and playback recovery verified`;
 	} finally {
+		window.removeEventListener("error", recordLayoutError);
 		if (!preserveMounted) dispose();
 	}
 }

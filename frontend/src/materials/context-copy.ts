@@ -24,25 +24,40 @@ export function buildContextCopy(
 		...preferences,
 		enabled: true,
 	});
+	return formatContextCopy(
+		context,
+		reference.ranges
+			.map((range) => range.exact)
+			.join("")
+			.normalize("NFC"),
+		preferences,
+		bookTitle,
+		chapter.title,
+	);
+}
+
+export function formatContextCopy(
+	context: ReturnType<typeof prefillContext>,
+	target: string,
+	preferences: ContextCopyPreferences,
+	materialTitle: string,
+	location: string,
+) {
 	const blocks: string[] = [];
 	if (preferences.include_source) {
-		const title = bookTitle.trim();
+		const title = materialTitle.trim();
 		const source = [
 			title
 				? title.startsWith("《") && title.endsWith("》")
 					? title
 					: `《${title}》`
 				: "",
-			chapter.title.trim(),
+			location.trim(),
 		]
 			.filter(Boolean)
 			.join(" / ");
 		if (source) blocks.push(`出处：${source}`);
 	}
-	const target = reference.ranges
-		.map((range) => range.exact)
-		.join("")
-		.normalize("NFC");
 	blocks.push(`原文：\n${target}`);
 	if (context.before)
 		blocks.push(

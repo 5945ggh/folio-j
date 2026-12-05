@@ -113,6 +113,14 @@ export function initialFieldText(
 	}
 	if (field.source === "sentence") return context.sentence;
 	if (field.source === "sourceMetadata") return context.sourceMetadata;
+	if (
+		context.modality === "video" &&
+		(context.origin === "selection" || context.origin === "dictionary") &&
+		field.source === "manual" &&
+		field.id === "sentenceMeaning" &&
+		field.target_field !== "Meaning"
+	)
+		return context.secondary.trim();
 	if (field.source === "manual" && context.origin === "dictionary") {
 		if (field.id === "partOfSpeech") {
 			return context.dictionarySeed?.partOfSpeech ?? "";

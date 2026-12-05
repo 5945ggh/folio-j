@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	queryOptions,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import {
 	type ComponentProps,
 	type CSSProperties,
@@ -45,6 +50,7 @@ import {
 import { ReadingNavigationIcon } from "../navigation/ReadingNavigationIcon";
 import { useViewActivity } from "../navigation/view-activity";
 import { InlineError } from "../Shared";
+import { useContextCopySettings } from "../settings/context-copy-query";
 import { SettingsLink } from "../settings/SettingsNavigation";
 import { SpeechPlaybackBar, useStopSpeechOnLeave } from "../speech";
 import type { TranslationResult } from "../translation/api";
@@ -57,6 +63,7 @@ import {
 	lookupPageReference,
 	pointerLookupWindow,
 	type VideoAnkiSeed,
+	videoSentenceRuby,
 } from "./anki-context";
 import {
 	getVideoPlayer,
@@ -95,6 +102,7 @@ import { playbackShortcut } from "./shortcuts";
 import { cueBoundary, secondaryTranslation } from "./study-selection";
 import {
 	computeLoopWindow,
+	cuePreviewWindow,
 	cueSeekMediaTimeMs,
 	findActiveCueIndex,
 	findActiveCues,
@@ -111,7 +119,7 @@ import { useVideoAnkiReferences } from "./use-anki-references";
 import { usePlaybackPreparation } from "./usePlaybackPreparation";
 import { useVideoOriginHighlight } from "./useVideoOriginHighlight";
 import { useVideoSelection } from "./useVideoSelection";
-import { VideoSelectionToolbar } from "./VideoLookupText";
+import { ListRubySwitch, VideoSelectionToolbar } from "./VideoLookupText";
 import { VideoStage } from "./VideoStage";
 import "./video-player.css";
 
@@ -124,6 +132,20 @@ const DEFAULT_DISPLAY_PREFS: VideoDisplayPreferences = {
 };
 
 const EMPTY_CUES: readonly PrimaryPlayerCue[] = [];
+
+function videoReadingsOptions(
+	materialId: string,
+	versionId: string,
+	generationId: string | null,
+) {
+	return queryOptions({
+		queryKey: videoKeys.readings(materialId, versionId, generationId),
+		queryFn: ({ signal }) =>
+			getVideoReadings(materialId, versionId, generationId, signal),
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+	});
+}
 
 function isEditableElement(target: EventTarget | null): boolean {
 	if (!(target instanceof Element)) return false;
@@ -183,6 +205,8 @@ export function VideoPlayerSession({
 	const [ankiDraft, setAnkiDraft] = useState<{
 		source: VideoMediaSource;
 		anchor: ScreenAnchor;
+		cues: readonly PrimaryPlayerCue[];
+		generationId: string | null;
 	} | null>(null);
 	const ankiKey = useRef<string | null>(null);
 	const ankiCard = useRef<HTMLElement>(null);
@@ -270,26 +294,32 @@ export function VideoPlayerSession({
 	);
 
 	const readingsQuery = useQuery({
-		queryKey: videoKeys.readings(id, knownVersionId ?? "", knownGenerationId),
-		queryFn: ({ signal }) =>
-			getVideoReadings(id, knownVersionId ?? "", knownGenerationId, signal),
+		...videoReadingsOptions(id, knownVersionId ?? "", knownGenerationId),
 		enabled: host.active && Boolean(knownVersionId),
-		staleTime: Number.POSITIVE_INFINITY,
-		retry: false,
 	});
 
-	const readingsByCue = useMemo(() => {
-		const map = new Map<string, readonly MaterialReadingToken[]>();
-		for (const resource of readingsQuery.data?.resources ?? []) {
-			map.set(resource.resource_id, resource.tokens);
-		}
-		return map;
-	}, [readingsQuery.data]);
-
-	const tokensForCue = useCallback(
-		(cueId: string) => readingsByCue.get(cueId),
-		[readingsByCue],
-	);
+	// Keep the draft's readings attached to its original subtitle snapshot.
+	const ankiReadings = useQuery({
+		...videoReadingsOptions(
+			id,
+			ankiDraft?.source.context.reference.version_id ?? "",
+			ankiDraft?.generationId ?? null,
+		),
+		enabled: host.active && Boolean(ankiDraft?.generationId),
+	});
+	const ankiReadingsPending = ankiReadings.isPending && ankiReadings.isFetching;
+	const sentenceAnnotations = useMemo(() => {
+		if (!ankiDraft?.generationId) return undefined;
+		return {
+			sentenceRuby: videoSentenceRuby(
+				ankiDraft.source.context.reference,
+				ankiDraft.cues,
+				ankiDraft.generationId,
+				ankiReadings.data,
+			),
+			sentenceRubyPending: ankiReadingsPending,
+		};
+	}, [ankiDraft, ankiReadings.data, ankiReadingsPending]);
 
 	// 2. Record opened once when player data is ready
 	const [openAction] = useState(() => new OpenAction(crypto.randomUUID()));
@@ -541,9 +571,49 @@ export function VideoPlayerSession({
 	}, [player?.binding]);
 
 	// 4. Prepare streams and pause before replacing the current video.
+	const [previewCueId, setPreviewCueId] = useState<string | null>(null);
+	// Media events can arrive before React renders the next row state.
+	const preview = useRef<{
+		cueId: string;
+		endMs: number;
+		returnTime: number;
+		resume: boolean;
+	} | null>(null);
+	const clearPreview = useCallback(() => {
+		preview.current = null;
+		setPreviewCueId(null);
+	}, []);
+	const finishPreview = useCallback(
+		(allowResume = true) => {
+			const current = preview.current;
+			if (!current) return;
+			clearPreview();
+			const ms = Math.round(current.returnTime * 1000);
+			currentTimeMsRef.current = ms;
+			setMediaTimeMs(ms);
+			const video = videoRef.current;
+			if (
+				!video ||
+				video.readyState < 1 ||
+				video.error ||
+				mediaRestoredForStream.current !== video.getAttribute("src")
+			)
+				return;
+			const resume =
+				allowResume &&
+				current.resume &&
+				activeRef.current &&
+				!shouldStayPaused();
+			if (!resume) video.pause();
+			video.currentTime = current.returnTime;
+			if (resume && video.paused) void video.play().catch(() => {});
+		},
+		[clearPreview, shouldStayPaused],
+	);
 	const capturePosition = useCallback(() => {
 		const video = videoRef.current;
 		if (
+			preview.current ||
 			checkingOriginRef.current ||
 			originSeek.pending ||
 			!video ||
@@ -567,9 +637,10 @@ export function VideoPlayerSession({
 		[],
 	);
 	const pauseForReplacement = useCallback(() => {
+		finishPreview(false);
 		capturePosition();
 		videoRef.current?.pause();
-	}, [capturePosition]);
+	}, [capturePosition, finishPreview]);
 	const resetStream = useCallback(() => {
 		mediaRestoredForStream.current = null;
 		setMediaDurationMs(null);
@@ -599,6 +670,7 @@ export function VideoPlayerSession({
 	});
 	useLayoutEffect(() => {
 		if (!originSeek.enter(origin) || !origin) return;
+		clearPreview();
 		checkingOriginRef.current = false;
 		setLocated(null);
 		cancelResume();
@@ -615,7 +687,7 @@ export function VideoPlayerSession({
 		)
 			void document.exitFullscreen().catch(() => {});
 		setFollowPlayback(false);
-	}, [originSeek, origin, cancelResume]);
+	}, [originSeek, origin, cancelResume, clearPreview]);
 
 	// 5. Pause video & flush position when ViewActivity pauses or page hides
 	const pausePlayback = useCallback(() => {
@@ -676,7 +748,9 @@ export function VideoPlayerSession({
 	});
 	function prepareWithCurrentPlayIntent() {
 		const video = videoRef.current;
-		const resume = pendingResumePlay.current || Boolean(video && !video.paused);
+		const resume =
+			preview.current?.resume ??
+			(pendingResumePlay.current || Boolean(video && !video.paused));
 		void prepare({ play: resume ? "resume" : "paused" });
 	}
 	const refreshAudioPlan = useEffectEvent(() => {
@@ -694,6 +768,7 @@ export function VideoPlayerSession({
 
 	// 7. Derived timeline values
 	const primaryCues = player?.primary_cues ?? EMPTY_CUES;
+	const copySettings = useContextCopySettings(primaryCues.length > 0);
 	const secondaryCues = player?.secondary_cues ?? EMPTY_CUES;
 	const effectiveDurationMs =
 		mediaDurationMs ??
@@ -780,6 +855,7 @@ export function VideoPlayerSession({
 	}, [syncTimelineToMs]);
 	const restoreConflictingPosition = useEffectEvent(
 		(position: VideoPlaybackPosition) => {
+			clearPreview();
 			originSeek.takeOver();
 			cancelResume();
 			setLoopCueId(null);
@@ -823,6 +899,10 @@ export function VideoPlayerSession({
 				video.volume = localPrefs.volume;
 				video.muted = localPrefs.muted;
 			}
+			if (preview.current) {
+				if (!options?.play && !preview.current.resume) video.pause();
+				clearPreview();
+			}
 			video.currentTime = clamped / 1000;
 			originSeek.takeOver();
 			syncTimelineToMs(clamped);
@@ -841,6 +921,7 @@ export function VideoPlayerSession({
 		},
 		[
 			effectiveDurationMs,
+			clearPreview,
 			loopWindow,
 			syncTimelineToMs,
 			originSeek,
@@ -850,6 +931,61 @@ export function VideoPlayerSession({
 			playbackRate,
 			localPrefs.volume,
 			localPrefs.muted,
+		],
+	);
+
+	const togglePreview = useCallback(
+		(cue: TimedTextCue) => {
+			const previous = preview.current;
+			if (previous?.cueId === cue.cue_id) {
+				finishPreview();
+				return;
+			}
+			const video = videoRef.current;
+			const interval = cuePreviewWindow(
+				cue,
+				syncOffsetRef.current,
+				effectiveDurationMs,
+			);
+			if (
+				!interval ||
+				!video ||
+				!canPlayMedia ||
+				!streamUrl ||
+				!isCurrentStream(streamUrl) ||
+				mediaRestoredForStream.current !== streamUrl ||
+				video.readyState < 1 ||
+				video.error ||
+				ankiKey.current ||
+				checkingOriginRef.current ||
+				originSeek.pending
+			)
+				return;
+			if (!previous) capturePosition();
+			const current = {
+				cueId: cue.cue_id,
+				endMs: interval.endMs,
+				returnTime: previous?.returnTime ?? video.currentTime,
+				resume: previous?.resume ?? !video.paused,
+			};
+			preview.current = current;
+			setPreviewCueId(current.cueId);
+			originSeek.authorizePlayback();
+			video.currentTime = interval.startMs / 1000;
+			syncTimelineToMs(interval.startMs);
+			void video.play().catch(() => {
+				if (preview.current === current) finishPreview();
+			});
+		},
+		[
+			finishPreview,
+			effectiveDurationMs,
+			canPlayMedia,
+			streamUrl,
+			isCurrentStream,
+			originSeek,
+			capturePosition,
+			syncTimelineToMs,
 		],
 	);
 
@@ -867,7 +1003,14 @@ export function VideoPlayerSession({
 			)
 				return;
 			let currentMs = Math.round(video.currentTime * 1000);
-			if (loopWindow && shouldWrapLoop(loopWindow, currentMs)) {
+			if (preview.current && currentMs >= preview.current.endMs) {
+				finishPreview();
+				currentMs = currentTimeMsRef.current;
+			} else if (
+				!preview.current &&
+				loopWindow &&
+				shouldWrapLoop(loopWindow, currentMs)
+			) {
 				currentMs = Math.round(loopWindow.startMs);
 				video.currentTime = currentMs / 1000;
 			}
@@ -876,7 +1019,7 @@ export function VideoPlayerSession({
 		};
 		rafId = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(rafId);
-	}, [playing, host.active, syncTimelineToMs, loopWindow]);
+	}, [playing, host.active, syncTimelineToMs, loopWindow, finishPreview]);
 
 	const togglePlay = useCallback(() => {
 		const video = videoRef.current;
@@ -1104,6 +1247,89 @@ export function VideoPlayerSession({
 		player?.version_id,
 		subtitleTimeMs,
 	);
+	const readingsByCue = useMemo(() => {
+		const map = new Map<string, readonly MaterialReadingToken[]>();
+		const data = readingsQuery.data;
+		if (
+			!data ||
+			data.material_id !== id ||
+			data.version_id !== knownVersionId ||
+			data.generation_id !== knownGenerationId
+		)
+			return map;
+		const hashes = new Map(
+			primaryCues.map((cue) => [cue.cue_id, cue.text_sha256]),
+		);
+		for (const item of data.resources)
+			if (hashes.get(item.resource_id) === item.text_sha256)
+				map.set(item.resource_id, item.tokens);
+		return map;
+	}, [readingsQuery.data, id, knownVersionId, knownGenerationId, primaryCues]);
+	// Keep text nodes and line breaks stable until the native selection or dictionary closes.
+	const presentation = {
+		cues: primaryCues,
+		readingsByCue,
+		primary: localPrefs.primary_ruby,
+		list: localPrefs.list_ruby,
+	};
+	const previousPresentation = useRef(presentation);
+	const shown =
+		(frozenTime !== null || dictionaryOpen) &&
+		previousPresentation.current.cues === primaryCues
+			? previousPresentation.current
+			: presentation;
+	useLayoutEffect(() => {
+		previousPresentation.current = shown;
+	}, [shown]);
+	const tokensForCue = useCallback(
+		(cueId: string) => shown.readingsByCue.get(cueId),
+		[shown.readingsByCue],
+	);
+	const togglePrimaryRuby = useCallback(
+		() => updateLocalPrefs({ primary_ruby: !localPrefs.primary_ruby }),
+		[localPrefs.primary_ruby, updateLocalPrefs],
+	);
+	const listAnchor = useRef<{
+		list: HTMLElement;
+		row: Element;
+		top: number;
+	} | null>(null);
+	const toggleListRuby = useCallback(() => {
+		const list = rootRef.current?.querySelector<HTMLElement>(
+			'[data-video-surface="list"]',
+		);
+		if (list) {
+			const viewport = list.getBoundingClientRect();
+			const active = list.querySelector('[data-active="true"]');
+			const rect = active?.getBoundingClientRect();
+			const row =
+				rect && rect.top >= viewport.top && rect.bottom <= viewport.bottom
+					? active
+					: document
+							.elementFromPoint(
+								viewport.left + viewport.width / 2,
+								viewport.top + viewport.height / 2,
+							)
+							?.closest("article");
+			if (row && list.contains(row))
+				listAnchor.current = {
+					list,
+					row,
+					top: row.getBoundingClientRect().top,
+				};
+		}
+		updateLocalPrefs({ list_ruby: !localPrefs.list_ruby });
+	}, [localPrefs.list_ruby, updateLocalPrefs]);
+	useLayoutEffect(() => {
+		const anchor = listAnchor.current;
+		if (!anchor || shown.list !== localPrefs.list_ruby) return;
+		listAnchor.current = null;
+		if (!anchor.row.isConnected) return;
+		anchor.list.scrollTop +=
+			anchor.row.getBoundingClientRect().top - anchor.top;
+		if (anchor.list.classList.contains("video-sidebar-list"))
+			sidebarScrollTop.current = anchor.list.scrollTop;
+	}, [shown.list, localPrefs.list_ruby]);
 	const displayTime = frozenTime ?? subtitleTimeMs;
 	const sidebarGesture = useRef<VideoTextOrigin | null>(null);
 	const sidebarVisible =
@@ -1160,7 +1386,7 @@ export function VideoPlayerSession({
 			const data = latest();
 			if (!data) return;
 			try {
-				const context = freezeVideoContext(data, reference, seed);
+				const { context, cues } = freezeVideoContext(data, reference, seed);
 				const current = () => {
 					const snapshot = latest();
 					return snapshot?.version_id === reference.version_id
@@ -1186,7 +1412,7 @@ export function VideoPlayerSession({
 					initial: settle(),
 					verify,
 					settle,
-					currentFrame(binding) {
+					previewSource(binding) {
 						const plan = ankiRuntime.current.preparation;
 						const video = videoRef.current;
 						if (
@@ -1209,7 +1435,10 @@ export function VideoPlayerSession({
 							!Number.isFinite(video.currentTime)
 						)
 							return null;
-						return Math.round(video.currentTime * 1000);
+						return {
+							url: video.currentSrc,
+							ms: Math.round(video.currentTime * 1000),
+						};
 					},
 					associate: () =>
 						void ankiRuntime.current.picker.pick("video", {
@@ -1221,7 +1450,12 @@ export function VideoPlayerSession({
 				ankiKey.current = context.key;
 				setAnkiNotice("");
 				setLocateError(null);
-				setAnkiDraft({ source, anchor });
+				setAnkiDraft({
+					source,
+					anchor,
+					cues,
+					generationId: data.readings_generation_id,
+				});
 			} catch (cause) {
 				setLocateError(
 					cause instanceof Error ? cause : new Error("无法核验主字幕出处。"),
@@ -1432,6 +1666,22 @@ export function VideoPlayerSession({
 	}, [fallbackFullscreen]);
 
 	const hasActiveSelection = frozenTime !== null || selection !== null;
+	const captureEscape = host.active && nativeFullscreen && selection !== null;
+	useEffect(() => {
+		if (!captureEscape) return;
+		// Native fullscreen normally handles Escape before the page receives it.
+		const { keyboard } = navigator as Navigator & {
+			keyboard?: {
+				lock?: (keys: string[]) => Promise<void>;
+				unlock: () => void;
+			};
+		};
+		if (!keyboard?.lock) return;
+		void keyboard.lock(["Escape"]).catch(() => {
+			// If unavailable or denied, the browser retains its fullscreen exit gesture.
+		});
+		return () => keyboard.unlock();
+	}, [captureEscape]);
 	const controlsLocked =
 		!playing ||
 		openMenu !== null ||
@@ -1543,6 +1793,7 @@ export function VideoPlayerSession({
 			}
 			if (event.key === "Escape") {
 				const hasClosableLayer =
+					hasActiveSelection ||
 					Boolean(dictionaryRef.current?.isOpen()) ||
 					openMenu !== null ||
 					fullscreen;
@@ -1559,6 +1810,11 @@ export function VideoPlayerSession({
 					event.preventDefault();
 					return;
 				}
+				if (hasActiveSelection) {
+					event.preventDefault();
+					clearSelection();
+					return;
+				}
 				if (fullscreen) {
 					toggleFullscreen();
 					event.preventDefault();
@@ -1568,7 +1824,6 @@ export function VideoPlayerSession({
 			}
 
 			if (
-				!canPlayMedia ||
 				(event.target instanceof Node && studyHost.contains(event.target)) ||
 				isEditableElement(event.target) ||
 				isPlaybackShortcutBlocked()
@@ -1579,7 +1834,7 @@ export function VideoPlayerSession({
 				event.target instanceof Element &&
 				!!event.target.closest("button, a, summary");
 			const command = playbackShortcut(event, focusedControl);
-			if (!command) return;
+			if (!command || (!canPlayMedia && command !== "listRuby")) return;
 			event.preventDefault();
 			switch (command) {
 				case "ignore":
@@ -1619,6 +1874,12 @@ export function VideoPlayerSession({
 				case "loop":
 					toggleLoop();
 					break;
+				case "primaryRuby":
+					togglePrimaryRuby();
+					return;
+				case "listRuby":
+					toggleListRuby();
+					return;
 				case "primary":
 					updateDisplayPrefs({ show_primary: !displayPrefs.show_primary });
 					break;
@@ -1636,7 +1897,11 @@ export function VideoPlayerSession({
 	}, [
 		host.active,
 		canPlayMedia,
+		togglePrimaryRuby,
+		toggleListRuby,
 		openMenu,
+		hasActiveSelection,
+		clearSelection,
 		isPlaybackShortcutBlocked,
 		studyHost,
 		studyTarget,
@@ -1767,11 +2032,55 @@ export function VideoPlayerSession({
 			setLocateError(error instanceof Error ? error : new Error(String(error)));
 		}
 	};
+	const openStudyDraft = (
+		reference: VideoStudyTarget["reference"],
+		initialTranslation?: TranslationResult,
+	) => {
+		if (ankiKey.current) {
+			ankiCard.current?.focus();
+			return;
+		}
+		if (!player) return;
+		setTranslation(null);
+		pausePlayback();
+		dictionaryRef.current?.close();
+		clearSelection();
+		setSaved(null);
+		if (studyTarget) {
+			setReopenToken((value) => value + 1);
+			return;
+		}
+		setReopenToken(0);
+		setStudyTarget({
+			source_id: player.source_id,
+			source_title: player.source_title,
+			reference,
+			initialTranslation,
+			primaryCues,
+			secondaryTranslation: secondaryTranslation(
+				reference,
+				primaryCues,
+				secondaryCues,
+			),
+		});
+	};
 	const selectionToolbar = selection ? (
 		<VideoSelectionToolbar
+			key={JSON.stringify(
+				selection.reference.ranges.map(({ cue_id, start, end }) => [
+					cue_id,
+					start,
+					end,
+				]),
+			)}
+			settings={copySettings}
+			primaryCues={primaryCues}
+			title={videoTitle}
 			selection={selection}
 			onAnki={() =>
-				openAnki(selection.reference, selection.anchor, { origin: "selection" })
+				openAnki(selection.reference, selection.range.getBoundingClientRect(), {
+					origin: "selection",
+				})
 			}
 			boundsRoot={fullscreen ? fullscreenHostRef.current : rootRef.current}
 			onLookup={
@@ -1782,6 +2091,7 @@ export function VideoPlayerSession({
 								ankiCard.current?.focus();
 								return;
 							}
+							const anchor = selection.range.getBoundingClientRect();
 							const text = selection.text;
 							const length = Array.from(text).length;
 							if (length === 0 || length > 512) return;
@@ -1796,8 +2106,8 @@ export function VideoPlayerSession({
 									selection_start: 0,
 									selection_end: length,
 								},
-								anchor: selection.anchor,
-								anki: dictionaryAnki(selection.reference, selection.anchor),
+								anchor,
+								anki: dictionaryAnki(selection.reference, anchor),
 							});
 						}
 			}
@@ -1814,7 +2124,7 @@ export function VideoPlayerSession({
 				setLocateError(null);
 				setTranslation({
 					reference: selection.reference,
-					anchor: selection.anchor,
+					anchor: selection.range.getBoundingClientRect(),
 				});
 				void sessions
 					.forTarget(player.source_id, {
@@ -1823,34 +2133,7 @@ export function VideoPlayerSession({
 					})
 					.open({ kind: "selection", newSelection: true });
 			}}
-			onSave={() => {
-				if (ankiKey.current) {
-					ankiCard.current?.focus();
-					return;
-				}
-				if (!player) return;
-				setTranslation(null);
-				pausePlayback();
-				dictionaryRef.current?.close();
-				clearSelection();
-				setSaved(null);
-				if (studyTarget) {
-					setReopenToken((value) => value + 1);
-					return;
-				}
-				setReopenToken(0);
-				setStudyTarget({
-					source_id: player.source_id,
-					source_title: player.source_title,
-					reference: selection.reference,
-					primaryCues,
-					secondaryTranslation: secondaryTranslation(
-						selection.reference,
-						primaryCues,
-						secondaryCues,
-					),
-				});
-			}}
+			onSave={() => openStudyDraft(selection.reference)}
 		/>
 	) : null;
 
@@ -1876,6 +2159,7 @@ export function VideoPlayerSession({
 			style={rootStyle}
 			tabIndex={-1}
 			data-subtitle-only={isUnbound || undefined}
+			data-selecting-subtitle={frozenTime !== null || undefined}
 			data-inline-status-error={
 				(!fullscreen && !!inlineStatusError) || undefined
 			}
@@ -1887,6 +2171,7 @@ export function VideoPlayerSession({
 						<AnkiComposer
 							key={ankiDraft.source.context.key}
 							source={ankiDraft.source}
+							sentenceAnnotations={sentenceAnnotations}
 							anchor={ankiDraft.anchor}
 							records={ankiReferences.records}
 							recordsStatus={ankiReferences.status}
@@ -1966,6 +2251,10 @@ export function VideoPlayerSession({
 							anchor={translation.anchor}
 							translationSessions={sessions}
 							onResultSelected={rememberTranslation}
+							onSave={(result) => {
+								if (result.kind === "timed_text_v1")
+									openStudyDraft(translation.reference, result);
+							}}
 							onAnki={(result) => {
 								if (result.kind === "timed_text_v1")
 									openAnki(result.material_provenance, translation.anchor, {
@@ -2077,9 +2366,10 @@ export function VideoPlayerSession({
 						<SettingsLink
 							materialType="video"
 							className="video-topbar-icon"
-							to="/settings"
+							to="/settings?section=learning&focus=copy"
 							aria-label="全局设置"
-							data-tooltip="全局设置"
+							data-tooltip="全局设置 · 带前后文复制、保存学习片段等"
+							aria-description="带前后文复制、保存学习片段等学习偏好"
 							data-tooltip-pos="bottom"
 							data-tooltip-align="end"
 						>
@@ -2163,6 +2453,8 @@ export function VideoPlayerSession({
 				</div>
 			) : isUnbound && player ? (
 				<SubtitleOnlyWorkspace
+					showRuby={shown.list}
+					onToggleRuby={toggleListRuby}
 					onInspectCue={inspectCue}
 					primaryCues={primaryCues}
 					secondaryCues={secondaryCues}
@@ -2275,6 +2567,11 @@ export function VideoPlayerSession({
 							)
 								return;
 							const ms = Math.round(video.currentTime * 1000);
+							if (preview.current) {
+								if (ms >= preview.current.endMs) finishPreview();
+								else syncTimelineToMs(ms, video.paused);
+								return;
+							}
 							syncTimelineToMs(ms, video.paused);
 							if (!video.paused)
 								positionQueueRef.current?.schedule({ position_ms: ms });
@@ -2317,9 +2614,15 @@ export function VideoPlayerSession({
 								return;
 							const ms = Math.round(video.currentTime * 1000);
 							syncTimelineToMs(ms);
+							if (preview.current) return;
 							positionQueueRef.current?.schedule({ position_ms: ms }, true);
 						}}
 						onVideoEnded={(video) => {
+							if (video !== videoRef.current || !video.ended) return;
+							if (preview.current) {
+								finishPreview();
+								return;
+							}
 							if (
 								shouldStayPaused() ||
 								!streamUrl ||
@@ -2349,6 +2652,7 @@ export function VideoPlayerSession({
 								video !== videoRef.current
 							)
 								return;
+							finishPreview(false);
 							setPlaying(false);
 							setMediaError(
 								"当前浏览器无法解码该视频流，请尝试使用兼容转码重新准备。",
@@ -2356,6 +2660,7 @@ export function VideoPlayerSession({
 						}}
 						onVideoClick={togglePlay}
 						subtitleProps={{
+							showRuby: shown.primary,
 							placement: localPrefs.subtitle_placement,
 							showPrimary: displayPrefs.show_primary,
 							showSecondary: displayPrefs.show_secondary,
@@ -2369,6 +2674,8 @@ export function VideoPlayerSession({
 							onLookup: handleLookup,
 						}}
 						controlsProps={{
+							showRuby: localPrefs.primary_ruby,
+							onToggleRuby: togglePrimaryRuby,
 							playing,
 							canPlayMedia,
 							hasPrimaryCues: primaryCues.length > 0,
@@ -2499,8 +2806,13 @@ export function VideoPlayerSession({
 								<header className="video-sidebar-header">
 									<h2>字幕</h2>
 									<span>{primaryCues.length} 句</span>
+									<ListRubySwitch
+										enabled={localPrefs.list_ruby}
+										onToggle={toggleListRuby}
+									/>
 								</header>
 								<SubtitleSidebar
+									showRuby={shown.list}
 									primaryCues={primaryCues}
 									secondaryCues={secondaryCues}
 									showSecondary={displayPrefs.show_secondary}
@@ -2519,6 +2831,12 @@ export function VideoPlayerSession({
 									dictionaryMode={dictionaryPreferences.mode}
 									dictionaryEnabled={host.active && dictionaryReady}
 									onJumpToCue={jumpToCue}
+									onPreviewCue={togglePreview}
+									previewCueId={previewCueId}
+									previewDurationMs={
+										canPlayMedia && !ankiDraft ? (mediaDurationMs ?? 0) : 0
+									}
+									syncOffsetMs={syncOffsetMs}
 									onInspectCue={inspectCue}
 									onLookup={handleLookup}
 									onFollowChange={setFollowPlayback}

@@ -24,6 +24,8 @@ export function playbackShortcut(event: KeyStroke, focusedControl: boolean) {
 	const commands = {
 		r: "replay",
 		l: "loop",
+		z: "primaryRuby",
+		x: "listRuby",
 		c: "primary",
 		v: "secondary",
 		f: "fullscreen",

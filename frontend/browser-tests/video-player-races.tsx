@@ -1496,7 +1496,10 @@ async function loopEdges({ h, mount, respond }: SceneOptions) {
 		VIDEO_LOCAL_PREFERENCES_KEY,
 		JSON.stringify({ muted: true }),
 	);
+	const positions: number[] = [];
 	h.mock(async (request) => {
+		if (pathname(request) === positionPath)
+			positions.push((await request.clone().json()).position_ms);
 		if (pathname(request) === playerPath) {
 			const player: Schema["VideoPlayerResponse"] = await (
 				await respond(request)
@@ -1504,6 +1507,12 @@ async function loopEdges({ h, mount, respond }: SceneOptions) {
 			return Response.json({
 				...player,
 				primary_cues: [
+					{
+						cue_id: "middle",
+						start_ms: 3200,
+						end_ms: 4500,
+						text: "途中の場面。",
+					},
 					{
 						cue_id: "last-frame",
 						start_ms: 7600,
@@ -1524,6 +1533,113 @@ async function loopEdges({ h, mount, respond }: SceneOptions) {
 	const dispose = await mount("/materials/video-1");
 	try {
 		const video = await loaded();
+		const preview = (id: string) =>
+			requireElement<HTMLButtonElement>(
+				container,
+				`[data-cue-id="${id}"] .video-cue-preview`,
+			);
+		const middle = preview("middle"),
+			tail = preview("last-frame");
+		await until(() => !middle.disabled, "Media ready for preview");
+		const start = video.currentTime;
+		check(
+			preview("past-end").disabled &&
+				middle.dataset.tooltip?.includes("听原声"),
+			"Preview is available only for a playable interval",
+		);
+		middle.click();
+		await until(
+			() => video.currentTime > 3.25 && !video.paused,
+			"Preview starts playing from a paused position",
+		);
+		check(
+			middle.dataset.tooltip?.includes("结束试听"),
+			"Active button offers early return",
+		);
+		tail.click();
+		await until(
+			() =>
+				video.paused &&
+				Math.abs(video.currentTime - start) < 0.02 &&
+				!tail.dataset.previewing,
+			"Switching cues and reaching media end restores the first position",
+		);
+		await video.play();
+		const playingStart = video.currentTime;
+		middle.click();
+		await until(
+			() => video.currentTime > 3.25 && !video.paused,
+			"Preview during playback",
+		);
+		middle.click();
+		await until(
+			() => !video.paused && Math.abs(video.currentTime - playingStart) < 0.2,
+			"Early return resumes original playback",
+		);
+		tail.click();
+		await until(
+			() => !video.paused && !tail.dataset.previewing && video.currentTime < 3,
+			"Media-end return resumes playback",
+		);
+		video.pause();
+		check(
+			positions.every((ms) => ms < 3000),
+			"Temporary preview positions must never be persisted",
+		);
+		middle.click();
+		const pointer = (
+			window as Window & {
+				browserPointer?: (events: object[]) => Promise<void>;
+			}
+		).browserPointer;
+		check(pointer, "Native slider input");
+		const bar = requireElement<HTMLElement>(
+			container,
+			'[aria-label="播放进度"]',
+		).getBoundingClientRect();
+		const y = bar.top + bar.height / 2,
+			x = bar.left + bar.width * 0.75;
+		await pointer([
+			{
+				type: "mousePressed",
+				x: bar.left + bar.width / 2,
+				y,
+				button: "left",
+				buttons: 1,
+				clickCount: 1,
+			},
+			{ type: "mouseMoved", x, y, button: "left", buttons: 1 },
+			{
+				type: "mouseReleased",
+				x,
+				y,
+				button: "left",
+				buttons: 0,
+				clickCount: 1,
+			},
+		]);
+		await until(
+			() =>
+				!middle.dataset.previewing &&
+				video.paused &&
+				Math.abs(video.currentTime - 6) < 0.1,
+			"Dragging the slider takes over at the new position",
+		);
+		middle.click();
+		await until(
+			() => !!middle.dataset.previewing,
+			"Start preview before manual jump",
+		);
+		requireElement<HTMLButtonElement>(
+			container,
+			'[data-cue-id="last-frame"] .video-cue-time',
+		).click();
+		await until(
+			() =>
+				!middle.dataset.previewing && !video.paused && video.currentTime >= 7.5,
+			"Timestamp takes over without returning",
+		);
+		video.pause();
 		video.currentTime = 7.7;
 		await until(
 			() =>
@@ -1536,6 +1652,18 @@ async function loopEdges({ h, mount, respond }: SceneOptions) {
 		await until(
 			() => button("单句循环 (L)").getAttribute("aria-pressed") === "true",
 			"A nonempty tail cue must become the loop target",
+		);
+		middle.click();
+		await until(
+			() => video.currentTime > 3.25 && video.currentTime < 4.5,
+			"Preview temporarily suspends the tail loop",
+		);
+		await until(
+			() =>
+				!middle.dataset.previewing &&
+				video.paused &&
+				Math.abs(video.currentTime - 7.7) < 0.02,
+			"Natural return retains paused position during loop",
 		);
 		if (video.paused) button("播放 (Space)").click();
 		let nearEnd = false;

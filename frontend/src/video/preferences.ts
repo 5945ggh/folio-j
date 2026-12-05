@@ -4,6 +4,8 @@ export type BelowSubtitleFont = "sans" | "serif";
 export type VideoLocalPreferences = {
 	subtitle_placement: SubtitlePlacement;
 	sidebar_width: number;
+	primary_ruby: boolean;
+	list_ruby: boolean;
 	volume: number;
 	muted: boolean;
 	below_font: BelowSubtitleFont;
@@ -16,6 +18,8 @@ export const DEFAULT_SIDEBAR_WIDTH = 360;
 
 export const DEFAULT_VIDEO_LOCAL_PREFERENCES: VideoLocalPreferences = {
 	subtitle_placement: "overlay",
+	primary_ruby: false,
+	list_ruby: false,
 	sidebar_width: DEFAULT_SIDEBAR_WIDTH,
 	volume: 1,
 	muted: false,
@@ -58,6 +62,8 @@ export function normalizeVideoLocalPreferences(
 	return {
 		subtitle_placement:
 			input.subtitle_placement === "below" ? "below" : "overlay",
+		primary_ruby: input.primary_ruby === true,
+		list_ruby: input.list_ruby === true,
 		sidebar_width: clampSidebarWidth(input.sidebar_width),
 		volume: clampVolume(input.volume),
 		muted: input.muted === true,

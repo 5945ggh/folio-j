@@ -211,8 +211,8 @@
 	min-width: 0;
 	padding: 0;
 	border: 0;
-	display: grid;
-	grid-template-columns: auto auto minmax(8px, 1fr) auto;
+	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	column-gap: 8px;
 	row-gap: 6px;
@@ -234,28 +234,12 @@
 	font-size: 12px;
 	white-space: nowrap;
 }
-.translation-result-actions .device-speech-text-action {
-	grid-column: 1;
-	grid-row: 1;
-}
-.translation-result-actions > .translation-text-action {
-	grid-column: 2;
-	grid-row: 1;
-}
-.translation-result-actions
-	> .translation-text-action
-	+ .translation-text-action {
-	grid-column: 3;
-	justify-self: start;
-}
 .translation-result-actions > .translation-more {
-	grid-column: 4;
-	grid-row: 1;
 	color: var(--reader-muted, var(--color-text-muted));
 }
 .translation-result-actions .device-speech-message {
-	grid-column: 1 / -1;
-	grid-row: 2;
+	order: 1;
+	flex-basis: 100%;
 	flex-wrap: wrap;
 	white-space: normal;
 }
@@ -304,6 +288,10 @@
 	margin: 0;
 	padding: 0;
 	border: 0;
+}
+.translation-result-actions > .translation-save,
+.translation-result-actions:not(:has(.translation-save)) > .translation-more {
+	margin-inline-start: auto;
 }
 .translation-card .translation-more > summary {
 	display: grid;

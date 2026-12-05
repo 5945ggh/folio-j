@@ -99,6 +99,7 @@ export function VideoStage({
 		showSecondary: boolean;
 		subtitleScale: number;
 		belowFont: BelowSubtitleFont;
+		showRuby: boolean;
 		primaryCue: TimedTextCue | null;
 		secondaryCues: readonly TimedTextCue[];
 		tokensForCue: (
@@ -427,6 +428,7 @@ export function VideoStage({
 							showSecondary={subtitleProps.showSecondary}
 							subtitleScale={subtitleProps.subtitleScale}
 							belowFont={subtitleProps.belowFont}
+							showRuby={subtitleProps.showRuby}
 							primaryCue={subtitleProps.primaryCue}
 							secondaryCues={subtitleProps.secondaryCues}
 							tokensForCue={subtitleProps.tokensForCue}
@@ -445,6 +447,7 @@ export function VideoStage({
 						showSecondary={subtitleProps.showSecondary}
 						subtitleScale={subtitleProps.subtitleScale}
 						belowFont={subtitleProps.belowFont}
+						showRuby={subtitleProps.showRuby}
 						primaryCue={subtitleProps.primaryCue}
 						secondaryCues={subtitleProps.secondaryCues}
 						tokensForCue={subtitleProps.tokensForCue}

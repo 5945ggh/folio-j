@@ -1,6 +1,7 @@
 import { api } from "../api/client";
 import type { components } from "../api/schema";
 import { errorMessage, RequestError } from "../content";
+import type { TranslationResult } from "../translation/api";
 import type { PrimaryPlayerCue } from "../video/api";
 import type { Chapter } from "./api";
 
@@ -15,11 +16,13 @@ export type ExactProvenance = NonNullable<
 >;
 export type MaterialSegmentInput = components["schemas"]["SegmentCreate"];
 export type EpubStudyTarget = {
+	initialTranslation?: TranslationResult;
 	reference: MaterialProvenance;
 	chapter: Chapter;
 };
 export type TimedTextProvenance = components["schemas"]["TimedTextProvenance"];
 export type VideoStudyTarget = {
+	initialTranslation?: TranslationResult;
 	reference: TimedTextProvenance;
 	primaryCues: readonly PrimaryPlayerCue[];
 	secondaryTranslation: string;

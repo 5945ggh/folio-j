@@ -451,6 +451,7 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 				);
 				button("关闭翻译").click();
 			}
+			const fromTranslation = scenario === "history" && innerWidth < 500;
 			if (["history", "chapter-history-failure"].includes(scenario)) {
 				await select();
 				button(
@@ -478,7 +479,13 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 						wanted,
 					"Chosen full result must load",
 				);
-				button("关闭翻译").click();
+				if (fromTranslation) {
+					const actions = h.container.querySelector(
+						".translation-result-actions",
+					);
+					check(actions, "Historical translation offers save");
+					button("用当前译文保存学习片段", actions).click();
+				} else button("关闭翻译").click();
 			}
 			const index =
 				scenario === "other-place"
@@ -488,9 +495,11 @@ export async function recordSaving(h: BrowserHarness, preview = false) {
 						: scenario === "punctuation"
 							? 3
 							: 0;
-			await select(scenario === "other-place" ? 0 : index);
-			if (scenario === "other-place") selectNative(index);
-			button("保存为学习片段").click();
+			if (!fromTranslation) {
+				await select(scenario === "other-place" ? 0 : index);
+				if (scenario === "other-place") selectNative(index);
+				button("保存为学习片段").click();
+			}
 			await h.until(
 				() => !!h.container.querySelector(".study-segment-panel textarea"),
 				"Selection save dialog must open",

@@ -7,7 +7,11 @@ import { InlineError } from "../Shared";
 import "../switch.css";
 import type { MaterialReadingToken, TimedTextCue } from "./api";
 import { findOverlappingSecondaryCues } from "./timeline";
-import { type VideoLookupHandler, VideoLookupText } from "./VideoLookupText";
+import {
+	ListRubySwitch,
+	type VideoLookupHandler,
+	VideoLookupText,
+} from "./VideoLookupText";
 
 export function SubtitleOnlyWorkspace({
 	primaryCues,
@@ -15,6 +19,8 @@ export function SubtitleOnlyWorkspace({
 	showSecondary,
 	onSecondaryChange,
 	tokensForCue,
+	showRuby,
+	onToggleRuby,
 	dictionaryMode,
 	dictionaryEnabled,
 	onLookup,
@@ -29,6 +35,8 @@ export function SubtitleOnlyWorkspace({
 	showSecondary: boolean;
 	onSecondaryChange: (show: boolean) => void;
 	tokensForCue: (cueId: string) => readonly MaterialReadingToken[] | undefined;
+	showRuby: boolean;
+	onToggleRuby: () => void;
 	dictionaryMode: DictionaryMode;
 	dictionaryEnabled: boolean;
 	onLookup: VideoLookupHandler;
@@ -72,6 +80,7 @@ export function SubtitleOnlyWorkspace({
 						onEdit={() => picker.cancel("video")}
 						onApply={onBindPath}
 					/>
+					<ListRubySwitch enabled={showRuby} onToggle={onToggleRuby} />
 					{secondaryCues.length > 0 && (
 						<label
 							className="video-document-switch"
@@ -117,6 +126,7 @@ export function SubtitleOnlyWorkspace({
 								</span>
 								<div className="video-doc-text">
 									<VideoLookupText
+										showRuby={showRuby}
 										cueId={cue.cue_id}
 										text={cue.text}
 										tokens={tokensForCue(cue.cue_id)}

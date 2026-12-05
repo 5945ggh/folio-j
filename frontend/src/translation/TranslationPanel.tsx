@@ -266,6 +266,7 @@ export function TranslationPanel({
 	translationSessions,
 	onClose,
 	onOpenSegment,
+	onSave,
 	onAnki,
 	onBackToOrigin,
 	onResultSelected,
@@ -287,6 +288,7 @@ export function TranslationPanel({
 	translationSessions?: TranslationSessions;
 	onClose: () => void;
 	onOpenSegment?: (id: string) => void;
+	onSave?: (result: TranslationResult) => void;
 	onAnki?: (result: TranslationResult) => void;
 	onBackToOrigin?: (result: TranslationResult) => void;
 	onResultSelected?: (result: TranslationResult) => void;
@@ -842,6 +844,19 @@ export function TranslationPanel({
 			{!uncertain && activeTranslation(currentTask)
 				? stopAction(true)
 				: translationAction(true)}
+			{onSave &&
+				!displayedResult.reader_deleted &&
+				!displayedResult.material_deleted && (
+					<button
+						type="button"
+						className="translation-text-action translation-save"
+						aria-label="用当前译文保存学习片段"
+						title="用当前译文保存学习片段"
+						onClick={() => onSave(displayedResult)}
+					>
+						保存
+					</button>
+				)}
 			{onAnki && (
 				<button
 					type="button"

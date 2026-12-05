@@ -55,6 +55,7 @@ type Props = Omit<
 	onEmphasize: (id: string | null, kind?: "segment" | "translation") => void;
 	onResultSelected: (result: TranslationResult) => void;
 	onBackToOrigin: (result: TranslationResult) => void;
+	onSaveTranslation?: (result: TranslationResult) => void;
 	onAnkiTranslation?: (result: TranslationResult) => void;
 	translationSessions: TranslationSessions;
 	onTranslationRemoved?: TranslationRemoved;
@@ -535,6 +536,7 @@ export function ChapterRecords(props: Props) {
 									onResultSelected={props.onResultSelected}
 									onRemoved={props.onTranslationRemoved}
 									onOpenSegment={props.onOpen}
+									onSave={props.onSaveTranslation}
 									onAnki={props.onAnkiTranslation}
 									onBackToOrigin={fixed ? props.onBackToOrigin : undefined}
 									onClose={onClose}

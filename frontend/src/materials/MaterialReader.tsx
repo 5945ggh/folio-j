@@ -2011,6 +2011,27 @@ function Reader({
 	}, [active, marginEntries]);
 	const leave = () => presentation.checkpoint(capture);
 
+	const openStudyDraft = (target: EpubStudyTarget) => {
+		setTranslationOpen(false);
+		setStudyTarget(target);
+		records.clearToolbar();
+		closeMarkHit();
+		setSelectionError(null);
+		controller.current?.show();
+	};
+	const saveTranslation = (
+		result: TranslationResult,
+		target: EpubStudyTarget,
+	) => {
+		if (result.kind !== "epub_ranges_v1" || studyTarget) return;
+		openStudyDraft({
+			...target,
+			initialTranslation: result,
+		});
+		setPanels((current) =>
+			current.right === "study" ? closeReaderPanel(current, "right") : current,
+		);
+	};
 	const openStudySegment = (
 		id: string,
 		analysisId?: string,
@@ -2830,6 +2851,7 @@ function Reader({
 						target={translationTarget}
 						autoStart
 						onOpenSegment={openStudySegment}
+						onSave={(result) => saveTranslation(result, translationTarget)}
 						onAnki={(result) => {
 							if (result.kind !== "epub_ranges_v1") return;
 							const ref = result.material_provenance;
@@ -3031,18 +3053,13 @@ function Reader({
 								!presentation.canSample(viewportSize(container.current))
 							)
 								throw new Error("章节正在加载，请稍后重新选择。");
-							setTranslationOpen(false);
-							setStudyTarget(
+							openStudyDraft(
 								frames.captureStudyTarget(
 									book.id,
 									book.version_id,
 									chapter.data,
 								),
 							);
-							records.clearToolbar();
-							closeMarkHit();
-							setSelectionError(null);
-							controller.current?.show();
 						} catch (failure) {
 							setSelectionError(
 								failure instanceof Error
@@ -3106,6 +3123,13 @@ function Reader({
 								},
 								markHit.anchor,
 							);
+						}}
+						onSaveTranslation={(result) => {
+							if (chapter.data && result.kind === "epub_ranges_v1")
+								saveTranslation(result, {
+									chapter: chapter.data,
+									reference: result.material_provenance,
+								});
 						}}
 						onAnkiTranslation={(result) => {
 							if (result.kind !== "epub_ranges_v1" || !chapter.data) return;

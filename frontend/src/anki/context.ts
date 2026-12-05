@@ -72,8 +72,6 @@ export type VideoAnkiContext = AnkiTextContext & {
 	startMs: number;
 	endMs: number;
 	secondary: string;
-	sentenceRuby?: never;
-	sentenceRubyPending?: never;
 };
 export type AnkiMaterialContext = EpubAnkiContext | VideoAnkiContext;
 

@@ -277,6 +277,8 @@ export function VideoControls({
 	muted,
 	playbackRate,
 	displayPrefs,
+	showRuby,
+	onToggleRuby,
 	subtitlePlacement,
 	belowFont,
 	fullscreen,
@@ -320,6 +322,8 @@ export function VideoControls({
 	muted: boolean;
 	playbackRate: number;
 	displayPrefs: VideoDisplayPreferences;
+	showRuby: boolean;
+	onToggleRuby: () => void;
 	subtitlePlacement: SubtitlePlacement;
 	belowFont: BelowSubtitleFont;
 	fullscreen: boolean;
@@ -399,8 +403,10 @@ export function VideoControls({
 			returnFocusTo.current = null;
 		}
 	}, [openMenu]);
+	// Moving subtitles also moves the controls and adds or removes the font options.
+	const menuLayout = openMenu === "subtitles" ? subtitlePlacement : openMenu;
 	useLayoutEffect(() => {
-		if (!openMenu) return;
+		if (!menuLayout) return;
 		const panel = openAnchor.current?.querySelector<HTMLElement>(
 			".video-ctrl-popover",
 		);
@@ -420,16 +426,22 @@ export function VideoControls({
 			);
 		};
 		place();
-		const observer = new ResizeObserver(place);
+		// place() can resize the observed panel. Finish delivering notifications first.
+		let frame = 0;
+		const observer = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(place);
+		});
 		observer.observe(panel);
 		window.addEventListener("resize", place);
 		window.addEventListener("scroll", place, true);
 		return () => {
 			observer.disconnect();
+			cancelAnimationFrame(frame);
 			window.removeEventListener("resize", place);
 			window.removeEventListener("scroll", place, true);
 		};
-	}, [openMenu]);
+	}, [menuLayout]);
 
 	useEffect(() => {
 		if (!openMenu) return;
@@ -775,6 +787,22 @@ export function VideoControls({
 												show_primary: event.target.checked,
 											})
 										}
+									/>
+								</label>
+								<label className="video-menu-switch">
+									<span className="video-menu-switch-label">
+										<span>主字幕注音</span>
+										<span className="video-menu-hint">Z</span>
+									</span>
+									<input
+										type="checkbox"
+										role="switch"
+										aria-label="主字幕注音"
+										aria-checked={showRuby}
+										aria-keyshortcuts="Z"
+										checked={showRuby}
+										onChange={onToggleRuby}
+										className="app-switch reading-switch"
 									/>
 								</label>
 								<label className="video-menu-switch">

@@ -161,6 +161,16 @@ export function cueSeekMediaTimeMs(
 	return Math.max(0, Math.min(max, raw));
 }
 
+export function cuePreviewWindow(
+	cue: TimedTextCue,
+	offsetMs: number,
+	durationMs: number,
+) {
+	const startMs = Math.max(0, cue.start_ms + offsetMs);
+	const endMs = Math.min(durationMs, cue.end_ms + offsetMs);
+	return endMs > startMs ? { startMs, endMs } : null;
+}
+
 export function computeLoopWindow(
 	cue: TimedTextCue,
 	syncOffsetMs: number,

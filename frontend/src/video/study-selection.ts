@@ -82,7 +82,9 @@ export function cueBoundary(
 export type VideoSelection = {
 	reference: TimedTextProvenance;
 	text: string;
-	anchor: DOMRect;
+	range: Range;
+	surface: HTMLElement;
+	lastPrimary: HTMLElement;
 };
 
 export function readVideoSelection(
@@ -175,7 +177,9 @@ export function readVideoSelection(
 	return {
 		reference,
 		text: studyTargetText(reference),
-		anchor: range.getBoundingClientRect(),
+		range: range.cloneRange(),
+		surface: start.surface,
+		lastPrimary: end.primary,
 	};
 }
 

@@ -13,6 +13,7 @@ export function SubtitleSurface({
 	primaryCue,
 	secondaryCues,
 	tokensForCue,
+	showRuby,
 	dictionaryMode,
 	dictionaryEnabled,
 	onLookup,
@@ -26,6 +27,7 @@ export function SubtitleSurface({
 	primaryCue: TimedTextCue | null;
 	secondaryCues: readonly TimedTextCue[];
 	tokensForCue: (cueId: string) => readonly MaterialReadingToken[] | undefined;
+	showRuby: boolean;
 	dictionaryMode: DictionaryMode;
 	dictionaryEnabled: boolean;
 	onLookup: VideoLookupHandler;
@@ -60,6 +62,7 @@ export function SubtitleSurface({
 				<div className="video-subtitle-stack">
 					{hasPrimary && primaryCue && (
 						<VideoLookupText
+							showRuby={showRuby}
 							cueId={primaryCue.cue_id}
 							text={primaryCue.text}
 							tokens={tokensForCue(primaryCue.cue_id)}

@@ -16,6 +16,17 @@ const blockSelector =
 /** Neighboring Japanese inline fragments form one passage. Stop at a translation, line break or ruby annotation. */
 export function dictionaryPassage(container: Element, x: number, y: number) {
 	const doc = container.ownerDocument;
+	const annotation = doc
+		.elementFromPoint(x, y)
+		?.closest("[data-video-cue-text] rt");
+	const base = annotation?.parentElement?.firstChild;
+	if (base instanceof Text) {
+		const range = doc.createRange();
+		range.selectNodeContents(base);
+		const rect = range.getBoundingClientRect();
+		x = Math.min(rect.right - 1, Math.max(rect.left + 1, x));
+		y = rect.top + rect.height / 2;
+	}
 	const point = textPointAt(doc, x, y);
 	if (
 		!point ||

@@ -32,7 +32,11 @@ import {
 	listAnkiConfigurations,
 	probeAnkiConnection,
 } from "./api";
-import type { AnkiSentenceFocus, EpubAnkiContext } from "./context";
+import type {
+	AnkiMaterialContext,
+	AnkiSentenceFocus,
+	EpubAnkiContext,
+} from "./context";
 import {
 	type AnkiDraftValues,
 	buildConfigOptions,
@@ -83,6 +87,7 @@ type PaneFocus = "reference" | "toggle" | { fieldId: string };
 
 export function AnkiComposer({
 	source,
+	sentenceAnnotations,
 	cardRef,
 	night = false,
 	recordsStatus,
@@ -95,6 +100,10 @@ export function AnkiComposer({
 	onExported,
 }: {
 	source: EpubAnkiContext | VideoMediaSource;
+	sentenceAnnotations?: Pick<
+		AnkiMaterialContext,
+		"sentenceRuby" | "sentenceRubyPending"
+	>;
 	cardRef: RefObject<HTMLElement | null>;
 	night?: boolean;
 	recordsStatus: "ready" | "error" | "loading";
@@ -114,7 +123,12 @@ export function AnkiComposer({
 	const activity = useViewActivity();
 
 	const videoSource = "context" in source ? source : null;
-	const context = "context" in source ? source.context : source;
+	const context = useMemo(() => {
+		const original = "context" in source ? source.context : source;
+		return sentenceAnnotations
+			? { ...original, ...sentenceAnnotations }
+			: original;
+	}, [sentenceAnnotations, source]);
 
 	const dictionaryStatusQuery = useQuery({
 		queryKey: dictionaryKey,
@@ -582,7 +596,9 @@ export function AnkiComposer({
 				event.defaultPrevented ||
 				event.isComposing ||
 				event.keyCode === 229 ||
-				document.querySelector("dialog[open], .anki-topbar-popover")
+				document.querySelector(
+					"dialog[open], .anki-media-menu:popover-open, .anki-topbar-popover",
+				)
 			)
 				return;
 			event.preventDefault();
@@ -723,6 +739,17 @@ export function AnkiComposer({
 			? text.trim()
 			: text.trim().replace(/[ \t]*[\r\n]+[ \t]*/gu, " ");
 		const separator = field.multiline ? "\n" : " ";
+		if (
+			mode === "append" &&
+			context.modality === "video" &&
+			text === context.secondary &&
+			`${separator}${existing.trim()}${separator}`.includes(
+				`${separator}${adopted}${separator}`,
+			)
+		) {
+			focusAppliedField(fieldId);
+			return;
+		}
 		const next =
 			mode === "append" && existing.trim()
 				? `${existing.trimEnd()}${separator}${adopted}`
@@ -758,6 +785,19 @@ export function AnkiComposer({
 		orderedFields.splice(orderedFields.indexOf(termField) + 1, 0, readingField);
 	}
 
+	// Group only adjacent media, keeping personal field order intact.
+	const fieldGroups: AnkiFieldDefinition[][] = [];
+	for (const field of orderedFields) {
+		const previous = fieldGroups.at(-1);
+		if (
+			videoSource &&
+			field.type !== "text" &&
+			previous &&
+			previous[0]?.type !== "text"
+		)
+			previous.push(field);
+		else fieldGroups.push([field]);
+	}
 	const editConfigUrl = activeConfig
 		? activeConfig.isBuiltin
 			? `/settings?section=anki&viewPreset=${encodeURIComponent(activeConfig.id)}`
@@ -780,13 +820,16 @@ export function AnkiComposer({
 					key={field.id}
 					data-error={isError || undefined}
 				>
-					<div className="anki-field-head">
-						<span className="anki-field-label">
-							{field.label}
-							{field.required && <span className="anki-field-req">*</span>}
-						</span>
-					</div>
+					{!videoSource && (
+						<div className="anki-field-head">
+							<span className="anki-field-label">
+								{field.label}
+								{field.required && <span className="anki-field-req">*</span>}
+							</span>
+						</div>
+					)}
 					<MediaFieldControl
+						compact={!!videoSource}
 						field={field}
 						media={draft.media[key]}
 						controls={videoMedia.controls(field)}
@@ -1049,6 +1092,9 @@ export function AnkiComposer({
 					if (
 						event.key !== "Escape" ||
 						event.defaultPrevented ||
+						event.currentTarget.querySelector(
+							".anki-media-menu:popover-open",
+						) ||
 						previewModal ||
 						confirmDiscard
 					)
@@ -1204,9 +1250,21 @@ export function AnkiComposer({
 									<span className="anki-target-summary-text">
 										{summaryText}
 									</span>
-									<span className="anki-target-summary-action">
-										{targetExpanded ? "收起" : "更改"}
-									</span>
+									<svg
+										className="anki-target-summary-arrow"
+										viewBox="0 0 16 16"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth="1.5"
+										strokeLinecap="round"
+										strokeLinejoin="round"
+										aria-hidden="true"
+										focusable="false"
+									>
+										<path
+											d={targetExpanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"}
+										/>
+									</svg>
 								</button>
 
 								{targetExpanded && (
@@ -1319,22 +1377,39 @@ export function AnkiComposer({
 									</Link>
 								</p>
 							)}
-							{orderedFields.map((field) =>
-								field === orderedFields.find((item) => item.type !== "text") ? (
-									<Fragment key={field.id}>
-										<p className="anki-ref-meta">
-											已映射附件：
-											{(
-												mappedMediaBytes(orderedFields, draft) / 1048576
-											).toFixed(2)}{" "}
-											/ 24 MiB
-										</p>
-										{renderField(field)}
-									</Fragment>
-								) : (
-									renderField(field)
-								),
-							)}
+							{fieldGroups.map((group) => {
+								const field = group[0];
+								if (!field) return null;
+								if (field.type === "text") return renderField(field);
+								const first =
+									field === orderedFields.find((item) => item.type !== "text");
+								const size = mappedMediaBytes(orderedFields, draft) / 1048576;
+								const usage = first && (!videoSource || size >= 20) && (
+									<p className="anki-ref-meta">
+										已映射附件：{size.toFixed(2)} / 24 MiB
+									</p>
+								);
+								if (!videoSource)
+									return (
+										<Fragment key={field.id}>
+											{usage}
+											{renderField(field)}
+										</Fragment>
+									);
+								return (
+									<section
+										className="anki-example-media"
+										key={field.id}
+										aria-label="例句媒体"
+									>
+										<h3>例句媒体</h3>
+										{usage}
+										<div className="anki-example-files">
+											{group.map(renderField)}
+										</div>
+									</section>
+								);
+							})}
 							{generating && (
 								<p role="status" className="anki-ref-meta">
 									请等待附件截取完成，或取消生成后再发送。
@@ -1436,9 +1511,10 @@ export function AnkiComposer({
 							? "发送结果尚未确认，请先在 Anki 中核对。关闭后将不保留本次草稿。"
 							: "关闭后将不保留本次草稿。"}
 					</p>
-					<div className="confirm-actions">
+					<div className="actions">
 						<button
 							type="button"
+							className="button secondary"
 							data-dialog-cancel=""
 							onClick={() => setConfirmDiscard(false)}
 						>
@@ -1446,7 +1522,7 @@ export function AnkiComposer({
 						</button>
 						<button
 							type="button"
-							className="danger"
+							className="button danger"
 							onClick={() => {
 								setConfirmDiscard(false);
 								onClose();

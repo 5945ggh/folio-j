@@ -80,12 +80,22 @@ export function StudySegmentPanel({
 	const titleId = useId();
 	const [snapshot] = useState(target);
 	const [targetKey] = useState(() => JSON.stringify(snapshot.reference));
-	const [draft, setDraft] = useState(() =>
-		createContextDraft(
+	const [referenceKey] = useState(() =>
+		translationReferenceKey(snapshot.reference),
+	);
+	const [draft, setDraft] = useState(() => {
+		const draft = createContextDraft(
 			targetKey,
 			"secondaryTranslation" in snapshot ? snapshot.secondaryTranslation : "",
-		),
-	);
+		);
+		const result = snapshot.initialTranslation;
+		if (
+			result &&
+			validStudyTranslation(result, sourceId, snapshot.reference, referenceKey)
+		)
+			return applyStudyTranslation(draft, targetKey, result);
+		return draft;
+	});
 	const draftRef = useRef(draft);
 	const updateDraft = useCallback((next: ContextDraft) => {
 		draftRef.current = next;
@@ -95,9 +105,6 @@ export function StudySegmentPanel({
 	const [preferredId] = useState(preferredResultId);
 	const [submittedOnce, setSubmittedOnce] = useState(false);
 	const video = snapshot.reference.kind === "timed_text_v1";
-	const [referenceKey] = useState(() =>
-		translationReferenceKey(snapshot.reference),
-	);
 	const videoHistory = useVideoStudyTranslation(
 		sourceId,
 		snapshot.reference,
@@ -108,7 +115,9 @@ export function StudySegmentPanel({
 			!draft.translation.edited &&
 			!draft.translation.resultId,
 	);
-	const [chapterResultId, setChapterResultId] = useState<string | null>();
+	const [chapterResultId, setChapterResultId] = useState<
+		string | null | undefined
+	>(() => draft.translation.resultId ?? undefined);
 	useEffect(() => {
 		if (chapterResultId !== undefined || video) return;
 		const chosen =
