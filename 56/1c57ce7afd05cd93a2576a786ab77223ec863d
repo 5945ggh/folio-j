@@ -1,0 +1,141 @@
+backend/tests/test_backup.py
+  s_7feaad0d1cb5e8::t_dda65e7ae2e59c 368,871-872
+backend/tests/test_settings_api.py
+  s_7feaad0d1cb5e8::t_5f153f06d1db5b 178,587,607,616
+backend/tests/test_settings_patch.py
+  s_7feaad0d1cb5e8::t_05dadeb66ac09c 55,58,214,234,240,245,247
+docs/ARCHITECTURE.md
+  s_12e411dc906e2a::t_70d8f8d4f34c22 70,100
+docs/INFORMATION_ARCHITECTURE.md
+  s_12e411dc906e2a::t_e50c3dea30b81b 131,139,141,147
+docs/PRD.md
+  s_12e411dc906e2a::t_e11b258a860db6 510,520,522,532
+docs/UPGRADING.md
+  s_7feaad0d1cb5e8::t_24a239ea6ba516 130
+docs/USAGE.md
+  s_12e411dc906e2a::t_4821e18a28528b 148
+frontend/browser-tests/analysis-reading.tsx
+  s_12e411dc906e2a::t_d89a430d78dcd6 980-987
+frontend/browser-tests/anki-composer.tsx
+  s_55c3e8ddf760a8::t_38d673405a7e7e 128-129,133-134,159-187,197,200-208,218-262
+frontend/browser-tests/data-location.tsx
+  s_55c3e8ddf760a8::t_e01b94e3b75d2f 82,89,96,105,136,151,157,185,196
+frontend/browser-tests/media-tools.tsx
+  s_55c3e8ddf760a8::t_f919563dd1bf4e 144-150,188,198,227,325-329,338-341,378,393-398,424,478,492
+frontend/browser-tests/reader-context-copy-fixture.ts
+  s_12e411dc906e2a::t_974c6f5be7ae56 17-21
+frontend/browser-tests/reader-settings.tsx
+  s_12e411dc906e2a::t_fbf87b60041136 984-987,1029-1030
+frontend/browser-tests/reading-aids.tsx
+  s_7feaad0d1cb5e8::t_31fea522397aa4 128,624-633,636,898-938
+frontend/browser-tests/settings-models.tsx
+  s_7feaad0d1cb5e8::t_5e612f64765e27 167-169,792,800,815-817,840-841
+frontend/browser-tests/settings-return.tsx
+  s_12e411dc906e2a::t_82e1d24dcd542f 391-397,415-418,438-452,482,496
+frontend/src/anki/AnkiConfigurationEditor.tsx
+  s_55c3e8ddf760a8::t_f6993c6ae124f1 7,36,92-108,111-114,134,148-150,153,161,167,169-172,174-184,186,192-196,198-202,205,281-299,310,348,363,413,420,527,552-554,597,610-624,657,659,661,666,668,675,696,701,741-745,750-753,756-772,774-793,795,803-804,823
+frontend/src/anki/AnkiConnectionSettings.tsx
+  s_55c3e8ddf760a8::t_166e5746c65ccb 38-41,46,98,122-124,126-127,131-135,140,144,155-161,163-200,203-238,240-254
+frontend/src/anki/AnkiMappingField.tsx
+  s_12e411dc906e2a::t_b6dd1728972a5b 10-14,16-21,23-41,45-46,59-60,78,82,86-89,97-103,120-143,147,157-161,168-177,179-201,203,205,207,210-211,215-217,221-240,254-257
+frontend/src/anki/AnkiSettings.tsx
+  s_55c3e8ddf760a8::t_bf1c255c3dc321 246,272-274,295-316,318-345,348-449,451-454
+frontend/src/anki/anki-settings.css
+  s_55c3e8ddf760a8::t_a685bd71e3333b 2-23,25-29,31-36,38-39,41-47,49-52,54-56,58-87,160-165,168-175,255-262,264-265,279,310,382-383,385,412-414,451-452,454-554,556,558-559,561-570,573-578
+frontend/src/materials/ReaderCopySettings.tsx
+  s_12e411dc906e2a::t_a550cf8137d0da 156,158,168
+frontend/src/materials/use-reader-copy-editor.ts
+  s_12e411dc906e2a::t_9867b994cf94ed 2,26-32,51,53-57,61-69,78,89-90,96
+frontend/src/settings/AutosavingSettings.tsx
+  s_12e411dc906e2a::t_f189676dd2fb55 6-19,41
+frontend/src/settings/ContextCopySettings.tsx
+  s_12e411dc906e2a::t_10e18e366754b2 1-109
+frontend/src/settings/ContextRanges.tsx
+  s_12e411dc906e2a::t_29214106b99350 1-61
+frontend/src/settings/DataLocationSettings.tsx
+  s_55c3e8ddf760a8::t_03ea2898e165b7 2,5,12,14-19,21-22,26,28,37,67,69-71,77-96,103-110
+frontend/src/settings/DictionarySettings.tsx
+  s_7feaad0d1cb5e8::t_900e434d2f4f3e 224,358
+frontend/src/settings/LearningSettings.tsx
+  s_12e411dc906e2a::t_3bd29427a667cb 2-3,16,49-56,59,191,235
+frontend/src/settings/MediaToolsSettings.tsx
+  s_55c3e8ddf760a8::t_0a879c186971dd 17,35-36,65,104-106,117,167-174,197,246-252,260-270,282-294,296,298-361,405-420
+frontend/src/settings/ModelDefaults.tsx
+  s_7feaad0d1cb5e8::t_24d769b1ed2d61 14,156
+frontend/src/settings/SegmentContextSettings.tsx
+  s_12e411dc906e2a::t_88dd4ff50af41d 5,30,113-119
+frontend/src/settings/SettingsNavigation.tsx
+  s_12e411dc906e2a::t_b4ff7116a64b6b 147
+frontend/src/settings/SettingsPath.tsx
+  s_55c3e8ddf760a8::t_72d8aee71c69c9 1-10
+frontend/src/settings/media-tools-settings.css
+  s_55c3e8ddf760a8::t_153ed3833b45c8 11-12,20,103-119
+frontend/src/settings/settings-reading-return.css
+  s_12e411dc906e2a::t_bfa1b6c3bacc01 134-138,141-149
+frontend/src/settings/settings-refresh.css
+  s_12e411dc906e2a::t_247382e3e35cbc 135-137,484-486,490-491,495-498,505-526
+frontend/src/speech/speech.css
+  s_7feaad0d1cb5e8::t_704677db05b158 43,119,126-130,163,166,171-178,181-236,370,373,420,428-430,439,446-447
+backend/alembic/versions/0010_remove_legacy_analysis_model.py
+  s_4a9a627b5b6c5d::t_151da8a87f4565 1-22
+backend/src/app/services/settings.py
+  s_7feaad0d1cb5e8::t_1f3229453cee10 255
+backend/tests/test_migrations.py
+  s_4a9a627b5b6c5d::t_5a5357617b0b5b 63-64,161,172,719,725-783
+frontend/browser-tests/reader-speech-fixture.ts
+  s_7feaad0d1cb5e8::t_23b644eb53e1df 56,58
+frontend/src/settings/PermissionSettings.tsx
+  s_7feaad0d1cb5e8::t_1432cad5582c45 74
+frontend/src/settings/SettingsPage.tsx
+  s_7feaad0d1cb5e8::t_d388d7160a28f5 164,169-171
+frontend/src/settings/providers/DiscoveredModelList.tsx
+  s_7feaad0d1cb5e8::t_532f2f157b0099 18-19,22
+frontend/src/settings/providers/ProviderEditors.tsx
+  s_7feaad0d1cb5e8::t_4ce6fa0082cbca 470
+frontend/src/speech/index.tsx
+  s_7feaad0d1cb5e8::t_d2fab59e6e80bd 126,134,151-184
+frontend/src/theme/AppearanceSettings.tsx
+  s_7feaad0d1cb5e8::t_81db29024d7ca3 7-11
+frontend/src/translation/TranslationSettings.tsx
+  s_7feaad0d1cb5e8::t_98d1d60c71b6ad 230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "561c57ce7afd05cd93a2576a786ab77223ec863d",
+  "prompts": {},
+  "sessions": {
+    "s_12e411dc906e2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245f7-1643-7473-9a7d-588e6bd7b1f7",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_4a9a627b5b6c5d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a243f9-0fae-7660-bed3-f653fbf9724e",
+        "model": "unknown"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_55c3e8ddf760a8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2442a-e292-7b52-bd6a-de50748e7cc1",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_7feaad0d1cb5e8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a243f8-25ed-7380-bbc4-1a64acecef34",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
