@@ -22,11 +22,12 @@ import { AnkiComposer } from "../anki/AnkiComposer";
 import { AnkiHeaderStatus } from "../anki/AnkiHeaderStatus";
 import type { AnkiCollectionInfo } from "../anki/api";
 import {
-	type AnkiMaterialContext,
 	type AnkiSentenceSource,
+	type EpubAnkiContext,
 	expandedSentenceSource,
 	extractExpandedSentence,
 	formatSourceMetadata,
+	intersectingRecords,
 } from "../anki/context";
 import { originalSentenceRuby } from "../anki/sentence-ruby";
 import { Icon as CatalogIcon } from "../catalog/LibraryTools";
@@ -294,7 +295,7 @@ function Reader({
 	}>({ state: "idle" });
 	const [ankiDraft, setAnkiDraft] = useState<{
 		chapterId: string;
-		context: AnkiMaterialContext;
+		context: EpubAnkiContext;
 		sentenceSource: AnkiSentenceSource | null;
 		anchor: ScreenAnchor;
 	} | null>(null);
@@ -319,7 +320,8 @@ function Reader({
 	}
 	function openAnkiComposer(
 		input: Omit<
-			AnkiMaterialContext,
+			EpubAnkiContext,
+			| "modality"
 			| "key"
 			| "sentence"
 			| "sentenceFocus"
@@ -349,6 +351,7 @@ function Reader({
 		);
 		const context = {
 			...input,
+			modality: "epub" as const,
 			key: crypto.randomUUID(),
 			sentence:
 				sentenceSource?.sentence ??
@@ -3169,11 +3172,14 @@ function Reader({
 					key={ankiDraft.context.key}
 					cardRef={ankiCard}
 					night={theme === "black"}
-					context={ankiContext}
+					source={ankiContext}
 					materialId={book.id}
 					anchor={ankiDraft.anchor}
-					chapterSegments={ankiSegments.items}
-					chapterTranslations={ankiTranslations.items}
+					records={intersectingRecords(
+						ankiContext.reference,
+						ankiSegments.items,
+						ankiTranslations.items,
+					)}
 					recordsStatus={
 						ankiSegments.isError || ankiTranslations.isError
 							? "error"

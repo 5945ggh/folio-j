@@ -158,8 +158,14 @@ export async function videoOriginRegression(
 		return originalPlay.call(this);
 	};
 	const writes: Schema["VideoPlaybackPositionUpdate"][] = [];
+	let cutRequests = 0;
 	h.mock(async (request) => {
 		const path = new URL(request.url).pathname;
+		if (
+			request.method === "POST" &&
+			path.startsWith("/api/videos/video-1/anki-media/")
+		)
+			cutRequests++;
 		if (path.endsWith("/opened")) opened++;
 		if (path.endsWith("/player")) {
 			playerStarted = true;
@@ -347,7 +353,75 @@ export async function videoOriginRegression(
 		appRoutes,
 	);
 	try {
-		if (scene === "cold") {
+		if (scene === "segment-settings") {
+			await exact();
+			await sought(7000);
+			checkable(".video-stage-column").dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "ArrowLeft",
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+			await sought(2000);
+			const { selectSubtitle } = await import("./video-anki");
+			await selectSubtitle(
+				h,
+				checkable('.video-sidebar-list [data-video-cue-text="cue-2"]'),
+			);
+			button("制卡（发送到 Anki）");
+			const filenames = () =>
+				[...container.querySelectorAll(".anki-media-filename")]
+					.map((item) => item.textContent)
+					.join("|");
+			await until(
+				() => filenames().includes(".mp3") && filenames().includes(".jpg"),
+				"Generated both attachments before settings",
+			);
+			const snapshot = filenames(),
+				before = reads;
+			h.inputValue(
+				checkable<HTMLInputElement>("#anki-f-selection"),
+				"同一次往返：保留草稿",
+			);
+			click(".anki-target-summary");
+			await until(
+				() => !!container.querySelector(".anki-target-panel a"),
+				"Card configuration link",
+			);
+			click(".anki-target-panel a");
+			await until(
+				() =>
+					currentUrl.startsWith("/settings") &&
+					!!container.querySelector("#settings-reading-return"),
+				"Entered settings from composer",
+			);
+			click("#settings-reading-return");
+			await until(
+				() =>
+					currentUrl === link("saved") &&
+					!!container.querySelector(".anki-composer")?.checkVisibility(),
+				"Same segment URL and open composer",
+			);
+			await sought(2000);
+			await nextPaint();
+			await until(
+				() =>
+					(container.querySelector<HTMLAudioElement>(".anki-media-audio")
+						?.readyState ?? 0) >= 1 &&
+					(container.querySelector<HTMLImageElement>(".anki-media-thumb")
+						?.naturalWidth ?? 0) > 0,
+				"Both attachments still decode after returning",
+			);
+			check(
+				reads === before &&
+					cutRequests === 2 &&
+					checkable<HTMLInputElement>("#anki-f-selection").value ===
+						"同一次往返：保留草稿" &&
+					filenames() === snapshot,
+				"One return preserves draft, media and user seek without a second origin lookup",
+			);
+		} else if (scene === "cold") {
 			await until(() => playerStarted, "Delayed immutable track read");
 			check(!media() && !writes.length, "Wait for exact validation");
 			playerGate.release();

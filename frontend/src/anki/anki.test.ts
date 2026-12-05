@@ -4,8 +4,8 @@ import type { Chapter } from "../materials/api.ts";
 import type { MaterialProvenance } from "../materials/study-api.ts";
 import type { AnkiBuiltins, AnkiFieldDefinition } from "./api.ts";
 import {
-	type AnkiMaterialContext,
 	dictionarySenseTexts,
+	type EpubAnkiContext,
 	extractExpandedSentence,
 	formatSourceMetadata,
 	intersectingRecords,
@@ -288,7 +288,8 @@ describe("anki draft, mapping validation, and preview rendering", () => {
 		],
 	};
 
-	const dictContext: AnkiMaterialContext = {
+	const dictContext: EpubAnkiContext = {
+		modality: "epub",
 		key: "dict:1",
 		origin: "dictionary",
 		selection: "取って",
@@ -526,7 +527,7 @@ describe("anki draft, mapping validation, and preview rendering", () => {
 	});
 
 	it("shares source ruby between builtin preview and export only while the mapped sentence matches", async () => {
-		const context: AnkiMaterialContext = {
+		const context: EpubAnkiContext = {
 			...dictContext,
 			sentence: "𠮷が夕飯を<食べる>。",
 			sentenceRuby: [
@@ -591,7 +592,7 @@ describe("anki draft, mapping validation, and preview rendering", () => {
 				},
 			},
 		] as const;
-		const context: AnkiMaterialContext = {
+		const context: EpubAnkiContext = {
 			...dictContext,
 			sentence: "𠮷が取って、また取って。",
 			sentenceFocus: { start: 2, end: 5, text: "取って" },
@@ -646,7 +647,7 @@ describe("anki draft, mapping validation, and preview rendering", () => {
 			target_field: "PartOfSpeech",
 			source: "manual",
 		};
-		const context: AnkiMaterialContext = {
+		const context: EpubAnkiContext = {
 			...dictContext,
 			dictionarySeed: {
 				surface: "取って",
@@ -713,7 +714,7 @@ describe("anki draft, mapping validation, and preview rendering", () => {
 			id: "folio-j.vocabulary-recall",
 			version: 2,
 		};
-		const context: AnkiMaterialContext = {
+		const context: EpubAnkiContext = {
 			...dictContext,
 			sentence: "𠮷と生徒<。",
 			sentenceRuby: [{ start: 2, end: 4, reading: "せいと" }],
@@ -734,7 +735,7 @@ describe("anki draft, mapping validation, and preview rendering", () => {
 		const options = buildConfigOptions(builtins, []);
 		const vocab = options[0];
 		assert.ok(vocab);
-		const selContext: AnkiMaterialContext = {
+		const selContext: EpubAnkiContext = {
 			...dictContext,
 			origin: "selection",
 			selection: "<script>alert(1)</script>",

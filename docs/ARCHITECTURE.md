@@ -77,7 +77,7 @@ Source、Material、Segment 使用 `deleted_at` 逻辑删除；删除来源在�
 
 `GET /api/local-fs/list` 为选定的本机视频查询同目录字幕候选。`services/local_fs.py` 在线程中解析本机路径、检查权限并筛选扩展名，按目录优先排序，最多返回 2000 项元信息。
 
-两类本机路由共用回环访问校验，检查真实 ASGI peer 和请求来源，不信任转发头；官方启动器和开发服务禁用 Uvicorn proxy headers。测试显式指定回环 ASGI client，不在生产代码放行测试主机名。
+文件选择、同目录查询和三条[视频制卡切片路由](#anki-单向导出接口)共用回环访问校验，检查真实 ASGI peer 和请求来源，不信任转发头；官方启动器和开发服务禁用 Uvicorn proxy headers。测试显式指定回环 ASGI client，不在生产代码放行测试主机名。
 
 `media_tool_settings` 以 `id = 1` 保存可空的 `ffmpeg_path`／`ffprobe_path`、`revision` 和 `updated_at`。`GET/PUT /api/settings/media-tools` 读取与 CAS 保存整组路径，空值恢复自动查找；`POST /api/settings/media-tools/probe` 无 body 时检测当前配置，有 body 时检测临时路径而不写库。页面检测已保存配置时附带 `expected_revision`，服务读取配置快照后核对版本，不匹配则返回 409，页面重新读取配置再检测，避免将另一配置的结果显示在旧路径旁。跨系统恢复的已保存路径直接进入工具诊断；新草稿仍按当前平台校验路径。探测结果不持久化，配置随主数据库备份，不备份工具可执行文件。
 
@@ -154,6 +154,8 @@ EPUB 已确定的不变式：原始素材字节不可变，材料归属 Source�
 存储 envelope 解压上限为 128 MiB，为片段结构开销留出有界空间；逻辑 JSON 编码与还原仍各限 64 MiB。解码检查格式版本、整条压缩流、章／part 数量、空骨架及引用类型／范围，先检查骨架逻辑大小，再累计全书 JSON 转义后的片段字节数，重复图片引用在拼接 HTML 前逐次计入预算。v1 图片池包、旧裸 zlib 包、无版本 JSON、未知版本及含冗余 `resource_html` 的 envelope 均拒绝，不设转换或回退。阅读、出处、翻译、片段和统计共用该 interface；章节 HTTP 响应本就不含完整资源 HTML，本次不改变该响应结构，注音资产沿用原格式。开发库重建与历史数据边界见[升级与备份](UPGRADING.md#epub-存储格式与开发库重建)，收益与验证范围见[存储验收](handovers/archived/STORAGE_HISTORY.md#epub-编译产物和物理格式)。
 
 #### 时间轴文本存储底座
+
+视频制卡分别固定字幕和媒体身份：先按字幕版本、Cue、原文摘要及码点范围固定取材，再等绑定偏好写入后固定文件修订、同步偏移和音轨。字幕仍可在未绑定时独立使用；切片既不改写字幕，也不创建 Segment。临时附件的生命周期见 [Anki 单向导出接口](#anki-单向导出接口)。
 
 V1 将 ASS／SRT 主、副字幕编译为视频素材。`timed_text_storage.py` 读取单条 zlib 压缩 UTF-8 JSON，解压预算 64 MiB；结构包含 `contract=timed-text-v1`、非空 `primary_cues` 和可选 `secondary_cues`。Cue 保存 `cue_id`、`start_ms`、`end_ms`、NFC `text`，ID 在各轨内唯一，区间须落在 `duration_ms` 内。产物摘要基于解压后的 JSON 字节，原始输入摘要基于 `raw_bundle`。新原始信封按轨顺序封装格式与确切字节，路径、文件名、分轨选择与视频绑定均不参与输入身份。备份验证新信封结构，同时接受通过摘要校验的 V0-A 旧样本。
 
@@ -768,7 +770,13 @@ Occurrence创建／整理与积累库、可选提取及SSE事件接口仍是未�
 
 发送前校验实际目标、有效映射、必填值与已映射附件。正文按普通文本转义。内置类型的 `Sentence` 可附带相对于原句的码点区间和读音，服务端校验顺序与边界后生成 ruby 标记。词汇 v2 和例句 v1 的 `Sentence` 另可携带 `sentence_focus`，以半开码点区间及对应文字共同验证目标，再生成供背面配色的片段标记。例句是首字段时，读音写入标记属性，保留 Anki 按例句正文判重的行为。附件接收文件名及 base64 数据，支持 MP3、PNG、JPEG、MP4，单件 11 MiB，每次合计 24 MiB，JSON 请求体上限 40 MiB。媒体写入使用内容摘要命名，并采用 Anki 返回的文件名。导出回执以 `status` 判断结果，必要时附失败阶段、已上传文件和可能的媒体残留。笔记写入结果不明返回 `unknown`。已经确认创建但未取得卡片详情时保留 Note ID，`card_ids` 可为 null。应用不自动重发写入，草稿、媒体和回执都不写入业务库。
 
-后端只对明确的操作调用 AnkiConnect，先探测 v1，识别旧协议后可使用 legacy v6。v1 写入携带集合 session，v6 在写入前重查活动 profile 与目标身份。v6 的核对与写入是两个外部操作，不能提供原子会话保证。取材沿用既有章节片段与翻译目录，按命中的确切出处读取各版译文。公开请求与响应见[生成的 OpenAPI](../backend/openapi.json)，内置资源见[随包的模板和配置](../backend/src/app/anki_builtin_types.json)。
+**视频切片**。`POST /api/videos/{material_id}/anki-media/audio`、`…/frame`、`…/clip` 只接受登记的素材身份，不接受文件路径。路由先校验本机访问，再按流限制 UTF-8 JSON 正文至 16 KiB。三者均须提交 `expected_binding_revision`；音频和短视频传 `start_ms`、`end_ms`，可指定 `audio_stream_index`，截图传 `timestamp_ms`。成功返回 200、非空且不超过 11 MiB 的 `audio/mpeg`、`image/jpeg` 或 `video/mp4`，禁止缓存。`X-Video-Binding-Revision` 标明绑定版本；`X-Media-Start-Ms`／`X-Media-End-Ms` 标明有效区间，截图以 `X-Media-Timestamp-Ms` 返回实际截帧时刻。切片业务错误返回顶层 `{code, detail}`；绑定已变时返回 409 `binding_revision_conflict`，客户端不得把旧结果当作新绑定的附件。
+
+首段短读事务核对素材与绑定版本，读取文件身份和工具配置；事务外在 `stable_video_file` 保护下核验原文件指纹，按需探测并调用 FFmpeg，不使用播放代理。返回前第二段短读事务再核对绑定版本、路径和指纹。每个服务进程最多同时处理两件切片，另有两个等待名额，满额即返回 `media_extract_busy`。断连取消工作：先回收进程树、清理临时目录，再释放名额。生成操作不调用 Anki，不向业务库保存附件或草稿。
+
+MP3 最长 60 秒，单声道 96 kbps。JPEG 取一帧，宽度不超过 1280 px；短 MP4 最长 30 秒，画面不超过 1280 × 720，H.264、yuv420p、最高 30 fps，有音轨时配 AAC。两种画面均按显示比例缩小而不放大，输出方形像素、偶数尺寸。切片不复制容器、流或章节元数据；JPEG 另移除帧级 ICC 配置。发送时仍按所有映射附件合计 24 MiB 校验。
+
+后端只对明确的操作调用 AnkiConnect，先探测 v1，识别旧协议后可使用 legacy v6。v1 写入携带集合 session，v6 在写入前重查活动 profile 与目标身份。v6 的核对与写入是两个外部操作，不能提供原子会话保证。EPUB 取材读取本章记录，视频按主字幕选区匹配已保存片段；两者均按确切出处读取各版译文。公开请求与响应见[生成的 OpenAPI](../backend/openapi.json)，内置资源见[随包的模板和配置](../backend/src/app/anki_builtin_types.json)。
 
 ## 6. 前端结构
 

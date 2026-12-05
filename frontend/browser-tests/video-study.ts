@@ -2,6 +2,7 @@ import type { components } from "../src/api/schema";
 import { sha256 } from "../src/translation/state";
 import { VIDEO_LOCAL_PREFERENCES_KEY } from "../src/video/preferences";
 import { readVideoSelection } from "../src/video/study-selection";
+import { builtins } from "./anki-builtins";
 import { type BrowserHarness, readGate } from "./harness";
 import { materialSegment } from "./segment-materials";
 import { resolvedVideoOrigin } from "./video-origin-fixture";
@@ -71,6 +72,7 @@ export async function videoStudyRegression(
 	let matches = 0;
 	let pickerRequests = 0;
 	let failBindingPreferences = false;
+	let savedOffset: number | undefined;
 	const selectedReferences: Schema["TimedTextProvenance"][] = [];
 	let refreshedPlayer = false;
 	const longText = "語".repeat(513);
@@ -155,6 +157,16 @@ export async function videoStudyRegression(
 		});
 	h.mock(async (request) => {
 		const path = new URL(request.url).pathname;
+		if (path === "/api/anki/builtins") return Response.json(builtins);
+		if (path === "/api/settings/anki/configurations") return Response.json([]);
+		if (path === "/api/settings/anki/connection")
+			return Response.json({
+				url: "http://127.0.0.1:8765",
+				has_api_key: false,
+				revision: 1,
+			});
+		if (path === "/api/anki/catalog")
+			return Response.json({ detail: "未连接 Anki" }, { status: 502 });
 		if (gated && path === "/api/local-fs/pick" && request.method === "POST") {
 			pickerRequests++;
 			return Response.json({ status: "cancelled", path: null });
@@ -165,6 +177,15 @@ export async function videoStudyRegression(
 			request.method === "PATCH"
 		) {
 			return Response.json({ detail: "字幕同步保存失败" }, { status: 503 });
+		}
+		if (
+			scene === "sidebar" &&
+			path.endsWith("/binding/preferences") &&
+			request.method === "PATCH"
+		) {
+			const response = await respond(request);
+			savedOffset = (await response.clone().json()).sync_offset_ms;
+			return response;
 		}
 		if (pendingPlan && !firstPlanRequested && path.endsWith("/playback-plan")) {
 			firstPlanRequested = true;
@@ -303,6 +324,56 @@ export async function videoStudyRegression(
 			"Ready subtitle target",
 		);
 		const video = container.querySelector<HTMLVideoElement>("video");
+		const statusButton = element<HTMLButtonElement>(
+			".video-topbar .anki-topbar-btn",
+		);
+		check(
+			statusButton.getBoundingClientRect().height >= 44 &&
+				Number.parseFloat(getComputedStyle(statusButton).paddingInlineStart) >=
+					6,
+			"Video Anki status has a padded tap target",
+		);
+		const openComposer = async () => {
+			const range = document.createRange();
+			range.selectNodeContents(cue(surface, 2));
+			const native = document.getSelection();
+			check(native, "Subtitle selection is available");
+			native.removeAllRanges();
+			native.addRange(range);
+			document.dispatchEvent(new Event("selectionchange"));
+			await until(
+				() => !!container.querySelector(".video-selection-toolbar"),
+				"Select subtitle for Anki",
+			);
+			button("制卡（发送到 Anki）").click();
+			await until(
+				() =>
+					!!container.querySelector('.anki-composer a[href^="/settings"]') &&
+					!!panel()?.hidden,
+				"Composer suspends the mounted segment draft",
+			);
+		};
+		const checkSettingsGuard = async (inFlight: boolean) => {
+			check(
+				!window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+				"Suspended segment guards refresh and tab close",
+			);
+			element<HTMLAnchorElement>('.anki-composer a[href^="/settings"]').click();
+			await until(
+				() => !!container.querySelector("dialog[open]"),
+				"Composer settings cannot bypass the segment guard",
+			);
+			check(
+				element<HTMLButtonElement>("dialog[open] button:last-child")
+					.disabled === inFlight,
+				"Only a settled submission can be explicitly discarded",
+			);
+			button("继续编辑").click();
+			await until(
+				() => !container.querySelector("dialog[open]"),
+				"Staying keeps the segment and card",
+			);
+		};
 		if (fullscreen) {
 			const rect = button("全屏 (F)").getBoundingClientRect();
 			const point = {
@@ -564,8 +635,80 @@ export async function videoStudyRegression(
 				"Route exit guarded",
 			);
 			button("继续编辑").click();
+			await openComposer();
+			await checkSettingsGuard(false);
+			await key("Escape");
+			await until(
+				() => !panel()?.hidden && !container.querySelector(".anki-composer"),
+				"Return to the edited segment",
+			);
 		}
 		if (scene === "sidebar") {
+			const readyVideo = element<HTMLVideoElement>(".video-player-root video");
+			const originalStream = readyVideo.currentSrc;
+			button("字幕设置").click();
+			await until(
+				() => !!container.querySelector(".video-offset-section"),
+				"Open subtitle offset controls",
+			);
+			button("+100").click();
+			await until(() => savedOffset === 100, "Offset-only revision was saved");
+			await key("Escape");
+			await openComposer();
+			await until(
+				() =>
+					!!container.querySelector(
+						'.anki-composer a[href="/settings?section=media-tools"]',
+					),
+				"Card has verified its binding and detected missing media tools",
+			);
+			const capture = button("取当前播放画面");
+			const frameControl = capture.closest(".anki-media-adjust");
+			capture.click();
+			await until(
+				() =>
+					!!frameControl?.textContent?.includes("参数已变更") &&
+					frameControl.querySelector("input")?.value ===
+						String(Math.round(readyVideo.currentTime * 1000)),
+				"Frame uses current media time after an offset-only revision",
+			);
+			check(
+				readyVideo.currentSrc === originalStream &&
+					!container.textContent?.includes("当前没有已核验的播放画面"),
+				"Capture needs no replacement playback plan",
+			);
+			for (const [label, menu] of [
+				["播放倍速", ".video-rate-menu"],
+				["字幕设置", ".video-subtitle-menu"],
+			] as const) {
+				button(label).click();
+				await until(
+					() => !!container.querySelector(menu),
+					"Open player menu above Anki",
+				);
+				if (menu === ".video-subtitle-menu")
+					element<HTMLElement>(".anki-composer").focus();
+				await key("Escape");
+				await until(
+					() => !container.querySelector(menu),
+					"First Escape closes only the player menu",
+				);
+				check(
+					container.querySelector(".anki-composer") &&
+						!container.querySelector("dialog[open]"),
+					"Player menu Escape cannot discard the underlying card",
+				);
+			}
+			await key("Escape");
+			await until(
+				() => !!container.querySelector("dialog[open]"),
+				"Only the next Escape asks to discard the edited frame",
+			);
+			button("放弃修改").click();
+			await until(
+				() => !container.querySelector(".anki-composer"),
+				"Explicit discard closes the card",
+			);
 			window.setTimeout = ((
 				handler: TimerHandler,
 				delay?: number,
@@ -593,10 +736,18 @@ export async function videoStudyRegression(
 				"Cannot abandon in flight",
 			);
 			button("继续编辑").click();
+			await openComposer();
+			await checkSettingsGuard(true);
 			saving.release();
 			await until(
 				() => !!panel()?.textContent?.includes("重试保存"),
 				"Uncertain save freezes request",
+			);
+			await checkSettingsGuard(false);
+			await key("Escape");
+			await until(
+				() => !panel()?.hidden && !container.querySelector(".anki-composer"),
+				"Return to the same uncertain submission",
 			);
 			button("取消").click();
 			await until(
@@ -953,6 +1104,31 @@ export async function videoStudyRegression(
 				() => !!container.querySelector(".video-topbar")?.checkVisibility(),
 				"Hidden video does not block segment navigation",
 			);
+		}
+		if (gated) {
+			await drag(cue(surface, 2), 0, cue(surface, 2), 2);
+			inputValue(contextBefore(), "明确放弃的修改");
+			await openComposer();
+			element<HTMLAnchorElement>('.anki-composer a[href^="/settings"]').click();
+			await until(
+				() => !!container.querySelector("dialog[open]"),
+				"Guard settings before retention",
+			);
+			button("放弃修改").click();
+			await until(
+				() => !!container.querySelector("#settings-reading-return"),
+				"Explicit discard releases settings navigation",
+			);
+			check(
+				window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+				"No abandoned segment guards settings",
+			);
+			element<HTMLAnchorElement>("#settings-reading-return").click();
+			await until(
+				() => !!container.querySelector(".anki-composer")?.checkVisibility(),
+				"Same card resumes after the settings visit",
+			);
+			check(!panel(), "Discarded segment does not return with the card");
 		}
 		return `Video study: ${scene}, precise request and protected draft`;
 	} finally {

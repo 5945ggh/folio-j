@@ -242,6 +242,12 @@
 	grid-column: 2;
 	grid-row: 1;
 }
+.translation-result-actions
+	> .translation-text-action
+	+ .translation-text-action {
+	grid-column: 3;
+	justify-self: start;
+}
 .translation-result-actions > .translation-more {
 	grid-column: 4;
 	grid-row: 1;

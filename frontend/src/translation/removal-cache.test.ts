@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import type { MaterialProvenance } from "../materials/study-api.ts";
 import {
 	chapterTranslationsKey,
@@ -13,7 +13,10 @@ import type {
 	TranslationTask,
 } from "./api.ts";
 import { TranslationPreferences } from "./preference.ts";
-import { applyTranslationRemoval } from "./removal-cache.ts";
+import {
+	applyTranslationRemoval,
+	wasTranslationResultRemoved,
+} from "./removal-cache.ts";
 import { targetIdentity } from "./state.ts";
 
 function result(offset = 0): TranslationResult {
@@ -67,6 +70,44 @@ function result(offset = 0): TranslationResult {
 	};
 }
 
+test("a published retranslation refetches the expanded Anki history without touching another material or the frozen result", async () => {
+	const client = new QueryClient();
+	const frozen = result();
+	const history = [
+		"anki-ref-translation-history",
+		"book",
+		frozen.identity_sha256,
+	];
+	const other = [history[0], "other", frozen.identity_sha256];
+	const pages = { pages: [[frozen]], pageParams: [0] };
+	client.setQueryData(history, pages);
+	client.setQueryData(other, pages);
+	const newest = { ...frozen, id: "new", translation: "新译文" };
+	const observer = new InfiniteQueryObserver(client, {
+		queryKey: history,
+		initialPageParam: 0,
+		getNextPageParam: () => undefined,
+		staleTime: Infinity,
+		queryFn: async () => [newest, frozen],
+	});
+	let resolveRefresh = () => {};
+	const refreshed = new Promise<void>((resolve) => {
+		resolveRefresh = resolve;
+	});
+	const unsubscribe = observer.subscribe((state) => {
+		if (state.data?.pages[0]?.[0]?.id === newest.id) resolveRefresh();
+	});
+	try {
+		refreshStudyTranslations(client, "book");
+		await refreshed;
+		assert.equal(client.getQueryState(other)?.isInvalidated, false);
+		assert.equal(frozen.translation, "猫。");
+	} finally {
+		unsubscribe();
+		client.clear();
+	}
+});
+
 test("后台成功通知重置本素材的所有视频候选分页，不清除会话版本选择", () => {
 	const client = new QueryClient();
 	const preferences = new TranslationPreferences();
@@ -112,6 +153,18 @@ test("removal clears every reader view while retaining adopted snapshots and oth
 	};
 	const key = ["material-chapter-translations", "book", "version", "chapter"];
 	client.setQueryData(["translations", "book", "identity-0", 0], history);
+	const ankiKey = [
+		"anki-ref-translation-history",
+		"book",
+		removed.identity_sha256,
+	];
+	const otherAnkiKey = [
+		"anki-ref-translation-history",
+		"book",
+		other.identity_sha256,
+	];
+	client.setQueryData(ankiKey, { pages: [history], pageParams: [0] });
+	client.setQueryData(otherAnkiKey, { pages: [history], pageParams: [0] });
 	client.setQueryData(["material-translation-activity", "book"], {
 		tasks: history.tasks,
 		resultIds: history.results.map((value) => value.id),
@@ -138,6 +191,10 @@ test("removal clears every reader view while retaining adopted snapshots and oth
 	};
 	try {
 		await applyTranslationRemoval(client, "book", receipt);
+		assert.equal(client.getQueryData(ankiKey), undefined);
+		assert.ok(client.getQueryData(otherAnkiKey));
+		assert.equal(wasTranslationResultRemoved(client, old.id), true);
+		assert.equal(wasTranslationResultRemoved(client, other.id), false);
 		assert.deepEqual(
 			client.getQueryData<typeof history>([
 				"translations",

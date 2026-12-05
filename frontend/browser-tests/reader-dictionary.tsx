@@ -2,6 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Outlet } from "react-router";
 import type { components } from "../src/api/schema";
 import { FOCUS_TIMING } from "../src/materials/focus";
+import { ankiRouteFixture } from "./anki-route-fixture";
 import type { BrowserHarness } from "./harness";
 import { readerBaseResponse } from "./reader-base-fixture";
 import { defaultContextCopySettings } from "./reader-context-copy-fixture";
@@ -16,10 +17,11 @@ export async function readerDictionary(h: BrowserHarness) {
 	const optionsScene = params.get("scene") === "options";
 	const backgroundDismissal = params.get("scene") === "background-dismissal";
 	const basicsScene = params.get("scene") === "basics";
+	const anki = basicsScene ? ankiRouteFixture() : null;
 	const selectionLifecycle = params.get("scene") === "selection-lifecycle";
 	const selectionScene =
 		params.get("scene") === "selection" || selectionLifecycle;
-	const ankiScene = basicsScene || (selectionScene && !selectionLifecycle);
+	const ankiScene = selectionScene && !selectionLifecycle;
 	const { MaterialReader } = await import("../src/materials/MaterialReader");
 	const { readingsKey } = await import("../src/materials/api");
 	const { SettingsPage } = await import("../src/settings/SettingsPage");
@@ -34,10 +36,13 @@ export async function readerDictionary(h: BrowserHarness) {
 	const check: BrowserHarness["check"] = h.check;
 	const image =
 		"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aot0AAAAASUVORK5CYII=";
+	const walkingSurface = basicsScene ? "歩け" : "歩く";
+	const walkingReading = basicsScene ? "アルケ" : "アルク";
+	const walkingSentence = `静かな道を${walkingSurface}。`;
 	const paragraphs = [
 		"猫が歩く。",
 		...Array.from({ length: 36 }, (_, i) =>
-			i === 17 ? "猫が歩く。" : "静かな道を歩く。",
+			i === 17 ? "猫が歩く。" : walkingSentence,
 		),
 	];
 	const text = paragraphs.join("");
@@ -192,6 +197,8 @@ export async function readerDictionary(h: BrowserHarness) {
 	let releaseReadings: (() => void) | undefined;
 	h.mock(async (request) => {
 		const path = new URL(request.url).pathname;
+		const response = await anki?.respond(request);
+		if (response) return response;
 		if (ankiScene && path === "/api/anki/builtins") {
 			const note = { id: "folio-j.vocabulary-recall", version: 2 };
 			return Response.json({
@@ -347,7 +354,7 @@ export async function readerDictionary(h: BrowserHarness) {
 				inflection: [],
 			};
 			const walking =
-				input.position === 5 && input.text.startsWith("静かな道を歩く");
+				input.position === 5 && input.text.startsWith(walkingSentence);
 			if (identity === null || walking) {
 				lookupResponses++;
 				if (walking)
@@ -357,16 +364,23 @@ export async function readerDictionary(h: BrowserHarness) {
 							{
 								start: 5,
 								end: 7,
-								surface: "歩く",
-								reading: "アルク",
+								surface: walkingSurface,
+								reading: walkingReading,
 								components: [
 									{
 										start: 5,
 										end: 7,
-										surface: "歩く",
-										reading: "アルク",
+										surface: walkingSurface,
+										reading: walkingReading,
 										dictionary_form: "歩く",
-										pos: ["動詞", "一般", "*", "*", "五段-カ行", "終止形-一般"],
+										pos: [
+											"動詞",
+											"一般",
+											"*",
+											"*",
+											"五段-カ行",
+											basicsScene ? "命令形" : "終止形-一般",
+										],
 										is_oov: false,
 									},
 								],
@@ -1259,12 +1273,33 @@ export async function readerDictionary(h: BrowserHarness) {
 			);
 			check(
 				h.container.querySelector(".anki-quote-inline")?.textContent ===
-					"静かな道を歩く。" &&
+					"静かな道を歩け。" &&
 					h.container.querySelector(".anki-sentence-focus-text")
-						?.textContent === "歩く",
+						?.textContent === "歩け",
 				"The composer must focus the looked-up word in its verified enclosing sentence",
 			);
-			return "reader basics: late chapter tokens and dictionary-to-Anki sentence focus and part of speech";
+			const meaning =
+				h.container.querySelector<HTMLTextAreaElement>("#anki-f-meaning");
+			check(anki && meaning, "Connected EPUB card");
+			h.inputValue(meaning, "步行");
+			button("发送到 Anki").click();
+			await h.until(
+				() => anki.exports.length === 1,
+				"Send the root dictionary card",
+			);
+			const fields = anki.exports[0]?.fields;
+			check(fields, "Root dictionary export captured");
+			const sentence = fields.find((field) => field.id === "sentence");
+			check(
+				sentence?.sentence_focus?.start === 5 &&
+					sentence.sentence_focus.end === 7 &&
+					sentence.sentence_focus.text === "歩け" &&
+					fields.find((field) => field.id === "selection")?.value === "歩け" &&
+					fields.find((field) => field.id === "partOfSpeech")?.value ===
+						"動詞・五段",
+				"Word, exact focus and morphology survive export",
+			);
+			return "reader basics: late chapter tokens and dictionary-to-Anki export with original morphology and focus";
 		}
 		await h.until(
 			() =>

@@ -1,42 +1,22 @@
 import { createRef } from "react";
-import builtinAsset from "../../backend/src/app/anki_builtin_types.json";
 import type {
-	AnkiBuiltins,
 	AnkiConfigurationResponse,
 	AnkiExportInput,
-	AnkiFieldDefinition,
 } from "../src/anki/api";
+import { builtins } from "./anki-builtins";
 import { ankiReferenceSearchRegression } from "./anki-reference-search";
 import { ankiSentenceFocusRegression } from "./anki-sentence-focus";
 import type { BrowserHarness } from "./harness";
 import { readGate } from "./harness";
 
 async function ankiVocabularyPresetRegression(h: BrowserHarness) {
+	localStorage.removeItem("folio-j:anki-export-preferences");
 	const check: BrowserHarness["check"] = h.check;
 	const { AnkiComposer } = await import("../src/anki/AnkiComposer");
 	const { AnkiConfigurationEditor } = await import(
 		"../src/anki/AnkiConfigurationEditor"
 	);
 	const { AnkiSettings } = await import("../src/anki/AnkiSettings");
-	const builtins: AnkiBuiltins = {
-		shared_css: builtinAsset.sharedCss,
-		note_types: builtinAsset.noteTypes.map(
-			({ cardTemplates, ...noteType }) => ({
-				...noteType,
-				card_templates: cardTemplates,
-			}),
-		),
-		export_presets: builtinAsset.exportPresets.map(
-			({ noteTypeRef, fields, ...preset }) => ({
-				...preset,
-				note_type_ref: noteTypeRef,
-				fields: fields.map(({ targetField, ...field }) => ({
-					...field,
-					target_field: targetField,
-				})) as AnkiFieldDefinition[],
-			}),
-		),
-	};
 	const vocabulary = builtins.export_presets.find(
 		(preset) => preset.id === "export.vocabulary",
 	);
@@ -208,7 +188,8 @@ async function ankiVocabularyPresetRegression(h: BrowserHarness) {
 			<AnkiComposer
 				cardRef={card}
 				anchor={{ left: 480, right: 520, top: 140, bottom: 160 }}
-				context={{
+				source={{
+					modality: "epub",
 					key: "vocabulary",
 					origin: "selection",
 					selection: "春",
@@ -219,8 +200,7 @@ async function ankiVocabularyPresetRegression(h: BrowserHarness) {
 					reference: null,
 				}}
 				materialId="book"
-				chapterSegments={[]}
-				chapterTranslations={[]}
+				records={{ segments: [], translations: [] }}
 				recordsStatus="ready"
 				settingsState={null}
 				onClose={() => undefined}
@@ -499,7 +479,8 @@ export async function ankiComposerRegression(h: BrowserHarness) {
 			<AnkiComposer
 				cardRef={card}
 				anchor={{ left: 480, right: 520, top: 140, bottom: 160 }}
-				context={{
+				source={{
+					modality: "epub",
 					key: "draft",
 					origin: "selection",
 					selection: "春",
@@ -508,8 +489,7 @@ export async function ankiComposerRegression(h: BrowserHarness) {
 					reference: null,
 				}}
 				materialId="book"
-				chapterSegments={[]}
-				chapterTranslations={[]}
+				records={{ segments: [], translations: [] }}
 				recordsStatus="ready"
 				settingsState={null}
 				onClose={() => {

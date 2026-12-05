@@ -25,7 +25,6 @@ export type AnkiConfigOption = {
 export type AnkiMediaDraft = {
 	file: File;
 	name: string;
-	previewUrl: string | null;
 };
 
 export type AnkiDraftValues = {
@@ -504,6 +503,7 @@ export function buildPreviewFieldMap(
 	draft: AnkiDraftValues,
 	context: AnkiMaterialContext,
 	side: "front" | "back",
+	imageUrls?: ReadonlyMap<File, string>,
 ): Record<string, string> {
 	const map: Record<string, string> = {};
 	for (const field of config.fields) {
@@ -527,9 +527,10 @@ export function buildPreviewFieldMap(
 		}
 		const media = draft.media[fieldValueKey(field)];
 		if (!media) continue;
-		if (field.type === "image" && media.previewUrl) {
+		const imageUrl = imageUrls?.get(media.file);
+		if (field.type === "image" && imageUrl) {
 			map[target] =
-				`<img src="${escapeHtml(media.previewUrl)}" alt="${escapeHtml(media.name)}" />`;
+				`<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(media.name)}" />`;
 		} else if (field.type === "audio") {
 			map[target] =
 				`<span class="fj-media-chip">♪ ${escapeHtml(media.name)}</span>`;
@@ -579,22 +580,59 @@ export async function fileToBase64(file: File): Promise<string> {
 	return btoa(chunks.join(""));
 }
 
+export function mappedMediaBytes(
+	fields: readonly AnkiFieldDefinition[],
+	draft: AnkiDraftValues,
+): number {
+	return fields.reduce(
+		(bytes, field) =>
+			bytes +
+			(field.type !== "text" && field.target_field
+				? (draft.media[fieldValueKey(field)]?.file.size ?? 0)
+				: 0),
+		0,
+	);
+}
+
+export function automaticMediaTargets(
+	fields: readonly AnkiFieldDefinition[],
+	verifiedTargets: readonly string[] | null,
+	noteType: "builtin" | "external" | undefined,
+) {
+	if (!noteType || !verifiedTargets) return [];
+	const names = {
+		audio: "SentenceAudio",
+		image: "Picture",
+		video: "Video",
+	} as const;
+	const mapped = fields.filter(
+		(field) =>
+			field.type !== "text" &&
+			!!field.target_field &&
+			(noteType !== "builtin" || field.target_field === names[field.type]) &&
+			verifiedTargets.includes(field.target_field) &&
+			fields.filter((other) => other.target_field === field.target_field)
+				.length === 1,
+	);
+	return mapped.filter(
+		(field) => mapped.filter((other) => other.type === field.type).length === 1,
+	);
+}
+
 export async function buildExportFields(
 	config: AnkiConfigOption,
 	draft: AnkiDraftValues,
 	context: AnkiMaterialContext,
 ): Promise<AnkiExportField[]> {
 	const fields: AnkiExportField[] = [];
-	let totalBytes = 0;
 	for (const field of config.fields) {
 		if (field.type === "text" || !field.target_field) continue;
 		const file = draft.media[fieldValueKey(field)]?.file;
 		if (!file) continue;
 		const issue = mediaFileIssue(field.type, file);
 		if (issue) throw new Error(issue);
-		totalBytes += file.size;
 	}
-	if (totalBytes > 24 * 1024 * 1024)
+	if (mappedMediaBytes(config.fields, draft) > 24 * 1024 * 1024)
 		throw new Error("单次发送的附件总大小不能超过 24 MB。");
 	for (const field of config.fields) {
 		const target = field.target_field;

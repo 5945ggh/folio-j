@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+	Fragment,
 	type RefObject,
 	type SyntheticEvent,
 	useCallback,
@@ -13,9 +14,7 @@ import {
 import { Link } from "react-router";
 import { trimTrailingPunctuation } from "../content";
 import { dictionaryKey, getDictionary } from "../dictionary/dictionary-api";
-import type { ChapterTranslation } from "../materials/chapter-translations-query";
 import type { ScreenAnchor } from "../materials/reader-study";
-import type { ChapterSegment } from "../materials/study-api";
 import { NativeSelect } from "../NativeSelect";
 import { useViewActivity } from "../navigation/view-activity";
 import { ConfirmDialog } from "../Shared";
@@ -33,11 +32,7 @@ import {
 	listAnkiConfigurations,
 	probeAnkiConnection,
 } from "./api";
-import {
-	type AnkiMaterialContext,
-	type AnkiSentenceFocus,
-	intersectingRecords,
-} from "./context";
+import type { AnkiSentenceFocus, EpubAnkiContext } from "./context";
 import {
 	type AnkiDraftValues,
 	buildConfigOptions,
@@ -46,7 +41,7 @@ import {
 	findBuiltinNoteType,
 	getFieldText,
 	getSentenceFocus,
-	mediaFileIssue,
+	mappedMediaBytes,
 	missingRequiredFieldIds,
 	resolveDeckInCatalog,
 	resolveExternalNoteTypeInCatalog,
@@ -64,8 +59,11 @@ import {
 	rememberLastConfigurationId,
 	rememberRecentDeck,
 } from "./preferences";
+import type { ReferenceRecords } from "./reference-records";
 import { type ExportSnapshot, useAnkiExport } from "./use-anki-export";
 import { useAnkiPosition } from "./use-anki-position";
+import { useVideoMedia, type VideoMediaSource } from "./use-video-media";
+import { discardProtection, type StoreMedia } from "./video-media";
 import "./anki-composer.css";
 import "../materials/reader-popover.css";
 
@@ -84,27 +82,25 @@ function withMediaWarning(message: string, mediaMayRemain: boolean): string {
 type PaneFocus = "reference" | "toggle" | { fieldId: string };
 
 export function AnkiComposer({
-	context,
+	source,
 	cardRef,
 	night = false,
 	recordsStatus,
 	materialId,
 	anchor,
-	chapterSegments,
-	chapterTranslations,
+	records: matchedRecords,
 	settingsState,
 	onConnectionStatus,
 	onClose,
 	onExported,
 }: {
-	context: AnkiMaterialContext;
+	source: EpubAnkiContext | VideoMediaSource;
 	cardRef: RefObject<HTMLElement | null>;
 	night?: boolean;
 	recordsStatus: "ready" | "error" | "loading";
 	materialId: string;
 	anchor: ScreenAnchor;
-	chapterSegments: readonly ChapterSegment[];
-	chapterTranslations: readonly ChapterTranslation[];
+	records: ReferenceRecords;
 	settingsState: unknown;
 	onConnectionStatus?: (
 		status:
@@ -117,15 +113,8 @@ export function AnkiComposer({
 	const queryClient = useQueryClient();
 	const activity = useViewActivity();
 
-	const matchedRecords = useMemo(
-		() =>
-			intersectingRecords(
-				context.reference,
-				chapterSegments,
-				chapterTranslations,
-			),
-		[context.reference, chapterSegments, chapterTranslations],
-	);
+	const videoSource = "context" in source ? source : null;
+	const context = "context" in source ? source.context : source;
 
 	const dictionaryStatusQuery = useQuery({
 		queryKey: dictionaryKey,
@@ -141,6 +130,7 @@ export function AnkiComposer({
 		matchedRecords.segments.length + matchedRecords.translations.length;
 	const hasAnyReference =
 		hasDictionary ||
+		(context.modality === "video" && !!context.secondary) ||
 		referenceCount > 0 ||
 		!!context.initialTranslation ||
 		recordsStatus !== "ready";
@@ -220,13 +210,6 @@ export function AnkiComposer({
 
 	// Draft state preserved across config switches
 	const [draft, setDraft] = useState<AnkiDraftValues>(createInitialDraft);
-	const mediaUrlsRef = useRef<Set<string>>(new Set());
-	useEffect(() => {
-		const urls = mediaUrlsRef.current;
-		return () => {
-			for (const url of urls) URL.revokeObjectURL(url);
-		};
-	}, []);
 
 	// Deck override for this export
 	const [deckOverride, setDeckOverride] = useState<
@@ -293,9 +276,15 @@ export function AnkiComposer({
 
 	const knownTargetFields = useMemo<string[] | null>(() => {
 		if (builtinNoteType) return builtinNoteType.fields;
-		if (externalFieldsQuery.data) return externalFieldsQuery.data.fields;
+		if (externalFieldsQuery.isSuccess && !externalFieldsQuery.isFetching)
+			return externalFieldsQuery.data.fields;
 		return null;
-	}, [builtinNoteType, externalFieldsQuery.data]);
+	}, [
+		builtinNoteType,
+		externalFieldsQuery.data,
+		externalFieldsQuery.isSuccess,
+		externalFieldsQuery.isFetching,
+	]);
 
 	const mappingIssues = useMemo(
 		() =>
@@ -358,6 +347,42 @@ export function AnkiComposer({
 			HTMLInputElement | HTMLTextAreaElement | HTMLButtonElement | null
 		>
 	>({});
+	const storeMedia = useCallback<StoreMedia>((files, removed) => {
+		setDraft((prev) => {
+			const media = { ...prev.media };
+			for (const key of removed) delete media[key];
+			for (const { field, file } of files)
+				media[fieldValueKey(field)] = { file, name: file.name };
+			return { ...prev, media };
+		});
+		setErrorFieldId((prev) =>
+			files.some(({ field }) => field.id === prev) ? null : prev,
+		);
+		setNotice(null);
+	}, []);
+	const videoMedia = useVideoMedia(
+		videoSource,
+		activeConfig,
+		knownTargetFields,
+		activity.active,
+		activity.activation,
+		storeMedia,
+	);
+	const mappedKeys = (activeConfig?.fields ?? [])
+		.filter((field) => field.target_field && field.type !== "text")
+		.map(fieldValueKey);
+	const generating = videoMedia.jobs.busy(mappedKeys);
+	const missingMedia = (
+		[
+			["audio", "音频"],
+			["image", "图片"],
+			["video", "短视频"],
+		] as const
+	)
+		.filter(
+			([type]) => !videoMedia.targets.some((field) => field.type === type),
+		)
+		.map(([, label]) => label);
 	const awaitingReadings =
 		context.sentenceRubyPending &&
 		activeConfig?.fields.some((field) =>
@@ -408,6 +433,7 @@ export function AnkiComposer({
 	]);
 	const submission = useAnkiExport(
 		snapshot,
+		() => videoMedia.jobs.busy(mappedKeys),
 		(response, submitted, sameSnapshot) => {
 			if (response.status === "created") {
 				const { target, config } = submitted;
@@ -532,22 +558,39 @@ export function AnkiComposer({
 		setShowReference(false);
 	}
 
-	const hasUnsavedEdits = useMemo(() => {
-		if (Object.keys(draft.media).length > 0) return true;
-		return (
-			Object.keys(draft.text).length > 0 ||
-			Object.keys(draft.sentenceFocus).length > 0
-		);
-	}, [draft]);
-
 	const requestClose = useCallback(() => {
 		if (submission.busy) return;
-		if (hasUnsavedEdits) {
+		if (
+			discardProtection(
+				draft,
+				videoSource
+					? videoMedia.jobs.dirty
+					: Object.keys(draft.media).length > 0,
+				response?.status === "unknown",
+			)
+		) {
 			setConfirmDiscard(true);
 			return;
 		}
 		onClose();
-	}, [hasUnsavedEdits, onClose, submission.busy]);
+	}, [draft, videoSource, videoMedia.jobs, response, onClose, submission.busy]);
+	useEffect(() => {
+		if (!videoSource || !activity.active) return;
+		function handleEscape(event: KeyboardEvent) {
+			if (
+				event.key !== "Escape" ||
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.keyCode === 229 ||
+				document.querySelector("dialog[open], .anki-topbar-popover")
+			)
+				return;
+			event.preventDefault();
+			if (!event.repeat) requestClose();
+		}
+		document.addEventListener("keydown", handleEscape);
+		return () => document.removeEventListener("keydown", handleEscape);
+	}, [activity.active, videoSource, requestClose]);
 
 	const setFieldText = useCallback(
 		(field: AnkiFieldDefinition, value: string, headwordEntryId?: string) => {
@@ -587,54 +630,6 @@ export function AnkiComposer({
 		setNotice(null);
 	}
 
-	const setFieldMedia = useCallback(
-		(field: AnkiFieldDefinition, file: File) => {
-			if (field.type === "text") return;
-			const issue = mediaFileIssue(field.type, file);
-			if (issue) {
-				setNotice({ tone: "error", text: issue });
-				return;
-			}
-			const key = fieldValueKey(field);
-			const previewUrl =
-				field.type === "image" || field.type === "audio"
-					? URL.createObjectURL(file)
-					: null;
-			if (previewUrl) mediaUrlsRef.current.add(previewUrl);
-			setDraft((prev) => {
-				const old = prev.media[key];
-				if (old?.previewUrl) {
-					URL.revokeObjectURL(old.previewUrl);
-					mediaUrlsRef.current.delete(old.previewUrl);
-				}
-				return {
-					...prev,
-					media: {
-						...prev.media,
-						[key]: { file, name: file.name, previewUrl },
-					},
-				};
-			});
-			setErrorFieldId((prev) => (prev === field.id ? null : prev));
-			setNotice(null);
-		},
-		[],
-	);
-
-	const removeFieldMedia = useCallback((field: AnkiFieldDefinition) => {
-		const key = fieldValueKey(field);
-		setDraft((prev) => {
-			const old = prev.media[key];
-			if (old?.previewUrl) {
-				URL.revokeObjectURL(old.previewUrl);
-				mediaUrlsRef.current.delete(old.previewUrl);
-			}
-			const nextMedia = { ...prev.media };
-			delete nextMedia[key];
-			return { ...prev, media: nextMedia };
-		});
-	}, []);
-
 	const retryConnectionMutation = useMutation({
 		mutationFn: () => probeAnkiConnection(),
 	});
@@ -650,7 +645,13 @@ export function AnkiComposer({
 	}
 
 	const submitExport = () => {
-		if (submission.busy || !activeConfig || !catalog || catalogQuery.isFetching)
+		if (
+			generating ||
+			submission.busy ||
+			!activeConfig ||
+			!catalog ||
+			catalogQuery.isFetching
+		)
 			return;
 		setNotice(null);
 		submission.clear();
@@ -788,8 +789,21 @@ export function AnkiComposer({
 					<MediaFieldControl
 						field={field}
 						media={draft.media[key]}
-						onSelect={(file) => setFieldMedia(field, file)}
-						onRemove={() => removeFieldMedia(field)}
+						controls={videoMedia.controls(field)}
+						settingsState={settingsState}
+						active={activity.active}
+						onSelect={(file) => {
+							const issue = videoMedia.jobs.selectManual(
+								field,
+								file,
+								storeMedia,
+							);
+							if (issue) setNotice({ tone: "error", text: issue });
+						}}
+						onRemove={() => {
+							videoMedia.jobs.manual(key);
+							storeMedia([], [key]);
+						}}
 					/>
 				</div>
 			);
@@ -1046,7 +1060,7 @@ export function AnkiComposer({
 					)
 						return;
 					event.preventDefault();
-					requestClose();
+					if (!event.repeat) requestClose();
 				}}
 			>
 				<header
@@ -1120,8 +1134,7 @@ export function AnkiComposer({
 								context={context}
 								isOpen={showReference}
 								materialId={materialId}
-								segments={matchedRecords.segments}
-								translations={matchedRecords.translations}
+								records={matchedRecords}
 								textFields={textFields}
 								activeFieldId={activeRefFieldId}
 								activeFieldHasValue={activeRefFieldHasValue}
@@ -1296,7 +1309,37 @@ export function AnkiComposer({
 								</p>
 							)}
 
-							{orderedFields.map(renderField)}
+							{videoSource && activeConfig && missingMedia.length > 0 && (
+								<p className="anki-ref-meta">
+									{knownTargetFields
+										? `当前配置未唯一映射${missingMedia.join("、")}字段，不会截取这些附件。`
+										: "笔记类型的目标字段尚未核验。"}{" "}
+									<Link to={editConfigUrl} state={settingsState}>
+										查看 Anki 设置
+									</Link>
+								</p>
+							)}
+							{orderedFields.map((field) =>
+								field === orderedFields.find((item) => item.type !== "text") ? (
+									<Fragment key={field.id}>
+										<p className="anki-ref-meta">
+											已映射附件：
+											{(
+												mappedMediaBytes(orderedFields, draft) / 1048576
+											).toFixed(2)}{" "}
+											/ 24 MiB
+										</p>
+										{renderField(field)}
+									</Fragment>
+								) : (
+									renderField(field)
+								),
+							)}
+							{generating && (
+								<p role="status" className="anki-ref-meta">
+									请等待附件截取完成，或取消生成后再发送。
+								</p>
+							)}
 
 							{notice && (
 								<div
@@ -1311,7 +1354,7 @@ export function AnkiComposer({
 												type="button"
 												className="anki-btn-primary"
 												style={{ padding: "4px 10px", fontSize: 12 }}
-												disabled={submission.busy}
+												disabled={submission.busy || generating}
 												onClick={() => void submission.send("duplicate")}
 											>
 												仍然发送
@@ -1339,6 +1382,7 @@ export function AnkiComposer({
 									catalogQuery.isFetching ||
 									!activeConfig ||
 									awaitingReadings ||
+									generating ||
 									submission.busy
 								}
 								onClick={() => void submitExport()}
@@ -1354,7 +1398,7 @@ export function AnkiComposer({
 				</div>
 			</section>
 
-			{previewModal && activeConfig && (
+			{activity.active && previewModal && activeConfig && (
 				<AnkiCardPreviewModal
 					mode={previewModal}
 					config={activeConfig}
@@ -1366,6 +1410,7 @@ export function AnkiComposer({
 					deckName={effectiveDeck?.name ?? null}
 					noteTypeName={noteTypeDisplayName}
 					busy={submission.busy}
+					installationBlocked={generating}
 					onClose={() => {
 						if (!submission.busy) {
 							setPreviewOpen(false);
@@ -1380,7 +1425,7 @@ export function AnkiComposer({
 				/>
 			)}
 
-			{confirmDiscard && (
+			{activity.active && confirmDiscard && (
 				<ConfirmDialog
 					titleId="anki-discard-title"
 					onClose={() => setConfirmDiscard(false)}

@@ -30,6 +30,7 @@ type Receipt = {
 /** One user submission, from attachment preparation through explicit Anki confirmations. */
 export function useAnkiExport(
 	snapshot: ExportSnapshot | null,
+	blocked: () => boolean,
 	onReceipt: (
 		response: AnkiExportResponse,
 		submitted: ExportSnapshot,
@@ -51,7 +52,7 @@ export function useAnkiExport(
 	const receipt = last?.snapshot === snapshot ? last : null;
 	if (last?.payload && !receipt) setLast(null);
 	async function send(confirm?: "installation_required" | "duplicate") {
-		if (!snapshot || locked.current) return;
+		if (!snapshot || locked.current || blocked()) return;
 		if (confirm && (receipt?.response.status !== confirm || !receipt.payload))
 			return;
 		locked.current = true;
@@ -78,7 +79,7 @@ export function useAnkiExport(
 							install_builtin: false,
 							allow_duplicate: false,
 						};
-			if (!mounted.current || current.current !== snapshot) return;
+			if (!mounted.current || current.current !== snapshot || blocked()) return;
 			posted = true;
 			const response = await exportAnkiNote(payload);
 			if (!mounted.current) return;
@@ -130,6 +131,9 @@ export function useAnkiExport(
 		send,
 		response:
 			last?.response.status === "unknown" ? last.response : receipt?.response,
-		clear: () => setLast(null),
+		clear: () =>
+			setLast((previous) =>
+				previous?.response.status === "unknown" ? previous : null,
+			),
 	};
 }

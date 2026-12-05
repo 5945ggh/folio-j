@@ -23,4 +23,7 @@ export function refreshStudyTranslations(
 		queryKey: chapterTranslationsKey(materialId),
 	});
 	void client.resetQueries({ queryKey: videoStudyTranslationsKey(materialId) });
+	void client.invalidateQueries({
+		queryKey: ["anki-ref-translation-history", materialId],
+	});
 }

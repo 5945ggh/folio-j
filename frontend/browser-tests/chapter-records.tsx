@@ -1,6 +1,7 @@
 import { Route, Routes, useLocation } from "react-router";
 import type { components } from "../src/api/schema";
 import { projectPart } from "../src/materials/dom";
+import { ankiRouteFixture } from "./anki-route-fixture";
 import type { BrowserHarness } from "./harness";
 import { inlinePerformance } from "./inline-performance";
 import { inlineRecords } from "./inline-records";
@@ -116,6 +117,7 @@ function OpenedSegmentRoute() {
 export async function chapterRecords(h: BrowserHarness, preview = false) {
 	const check: BrowserHarness["check"] = h.check;
 	const params = new URLSearchParams(location.search);
+	const anki = params.get("scene") === "anki" ? ankiRouteFixture() : null;
 	const previewPanel = params.get("panel")?.replace(/-speech-ended$/, "");
 	const inlineSuite = params.get("suite") === "inline-records";
 	const removalSuite = params.get("suite") === "translation-removal";
@@ -418,6 +420,35 @@ export async function chapterRecords(h: BrowserHarness, preview = false) {
 		if (removedResponse) return removedResponse;
 		const url = new URL(request.url);
 		const path = url.pathname;
+		if (anki) {
+			const response = await anki.respond(request);
+			if (response) return response;
+			if (path === "/api/dictionary") return Response.json({ ready: false });
+			if (path === `/api/materials/${book.id}/readings`)
+				return Response.json({
+					material_id: book.id,
+					version_id: book.version_id,
+					generation_id: "generation",
+					resources: [
+						{
+							resource_id: "r",
+							text_sha256: hash,
+							tokens: [
+								{
+									start: 2,
+									end: 3,
+									surface: "風",
+									reading: "カゼ",
+									normalized_form: "風",
+									dictionary_form: "風",
+									pos: ["名詞"],
+									is_oov: false,
+								},
+							],
+						},
+					],
+				} satisfies Schema["MaterialReadingsResponse"]);
+		}
 		if (
 			request.method === "POST" &&
 			path === "/api/materials/chapter-records/translations"
@@ -621,6 +652,107 @@ export async function chapterRecords(h: BrowserHarness, preview = false) {
 					?.contentDocument?.querySelector("[data-locator-leaf]"),
 			"Reader and all chapter translation pages must load",
 		);
+		if (anki) {
+			const doc = h.container.querySelector<HTMLIFrameElement>(
+				"iframe.material-part",
+			)?.contentDocument;
+			const glyph = doc?.querySelector('[data-locator-leaf="0"]')?.firstChild;
+			check(doc && glyph, "EPUB iframe has the selectable base text");
+			const range = doc.createRange();
+			range.setStart(glyph, 0);
+			range.setEnd(glyph, 1);
+			doc.getSelection()?.removeAllRanges();
+			doc.getSelection()?.addRange(range);
+			doc.dispatchEvent(new Event("selectionchange"));
+			await h.until(
+				() => !!h.container.querySelector('[aria-label="制卡（发送到 Anki）"]'),
+				"Select original EPUB ruby base",
+			);
+			button("制卡（发送到 Anki）").click();
+			const field = (id: string) =>
+				h.container.querySelector<HTMLInputElement>(`#anki-f-${id}`);
+			await h.until(
+				() =>
+					field("selection")?.value === "春" &&
+					h.container.querySelector(".anki-sentence-focus-text")
+						?.textContent === "春",
+				"Original glyph and specific focus",
+			);
+			const meaning = field("meaning");
+			check(meaning, "Meaning field available for adoption");
+			meaning.focus();
+			button("展开参考资料").click();
+			await h.until(
+				() => !!h.container.querySelector(".anki-ref-tabs"),
+				"Open EPUB references",
+			);
+			const adopt = async (value: string) => {
+				const action = () =>
+					[...h.container.querySelectorAll(".anki-sense-row")]
+						.find((row) => row.textContent.includes(value))
+						?.querySelector("button");
+				await h.until(() => !!action(), `Read full reference: ${value}`);
+				const entry = action();
+				check(entry, `Available reference: ${value}`);
+				entry.click();
+				await h.until(
+					() => field("meaning")?.value.includes(value) === true,
+					`Adopt exact reference: ${value}`,
+				);
+			};
+			const refTab = (label: string) => {
+				const tab = [
+					...h.container.querySelectorAll<HTMLButtonElement>(".anki-ref-tab"),
+				].find((item) => item.textContent.startsWith(label));
+				check(tab, `Available reference tab: ${label}`);
+				tab.click();
+			};
+			refTab("学习片段");
+			await h.until(
+				() => !!h.container.querySelector(".anki-ref-card-head button"),
+				"Matching chapter record",
+			);
+			const toggle = h.container.querySelector<HTMLButtonElement>(
+				".anki-ref-card-head button",
+			);
+			check(toggle, "Expandable chapter record");
+			if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
+			await adopt("保存的片段译文。");
+			refTab("翻译");
+			await adopt(historical.translation);
+			button("预览").click();
+			await h.until(
+				() => !!h.container.querySelector(".anki-preview-card-body rt"),
+				"Preview EPUB ruby",
+			);
+			const labels = [
+				...h.container.querySelectorAll(".anki-preview-card-body rt"),
+			].map((item) => item.textContent);
+			check(
+				labels.includes("はる") && labels.includes("かぜ"),
+				"Preview retains original 春 and automatic 風 readings",
+			);
+			button("关闭预览").click();
+			button("发送到 Anki").click();
+			await h.until(() => anki.exports.length === 1, "Send EPUB card");
+			const values = anki.exports[0]?.fields;
+			check(values, "EPUB export captured");
+			const sentence = values.find((item) => item.id === "sentence");
+			check(
+				sentence?.value === first.text &&
+					sentence.sentence_focus?.text === "春" &&
+					JSON.stringify(sentence.sentence_ruby) ===
+						JSON.stringify([
+							{ start: 0, end: 1, reading: "はる" },
+							{ start: 2, end: 3, reading: "かぜ" },
+						]) &&
+					String(values.find((item) => item.id === "meaning")?.value).includes(
+						historical.translation,
+					),
+				"Sent sentence, both readings, focus and selected history match preview",
+			);
+			return "EPUB route: original and automatic ruby, selection focus, chapter record and historical translation in preview/export";
+		}
 		if (marginFixture)
 			return await marginRecordTargets(
 				h,

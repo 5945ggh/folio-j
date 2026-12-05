@@ -34,6 +34,17 @@ export function ReaderLeaveProvider({
 	children: ReactNode;
 }) {
 	const [coordinator] = useState(createReaderLeaveCoordinator);
+	useBeforeUnload(
+		useCallback(
+			(event) => {
+				if (coordinator.beforeUnload()) {
+					event.preventDefault();
+					event.returnValue = "";
+				}
+			},
+			[coordinator],
+		),
+	);
 	return (
 		<ReaderLeaveContext value={{ coordinator, dialogHost }}>
 			{children}
@@ -53,17 +64,6 @@ function ReaderLeaveRouter({ coordinator }: { coordinator: Coordinator }) {
 		coordinator.getSnapshot,
 	);
 	const completed = useRef<string | null>(null);
-	useBeforeUnload(
-		useCallback(
-			(event) => {
-				if (coordinator.beforeUnload()) {
-					event.preventDefault();
-					event.returnValue = "";
-				}
-			},
-			[coordinator],
-		),
-	);
 	useEffect(() => {
 		if (blocker.state === "blocked") coordinator.begin(blocker.location);
 		else {

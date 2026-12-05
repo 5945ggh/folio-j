@@ -1,4 +1,8 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+	useInfiniteQuery,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
 	analysisKeys,
@@ -15,17 +19,17 @@ import {
 	getDictionary,
 	lookupDictionary,
 } from "../dictionary/dictionary-api";
-import type { ChapterTranslation } from "../materials/chapter-translations-query";
 import { ReaderSearchIcon } from "../materials/ReaderSearchIcon";
-import type { ChapterSegment } from "../materials/study-api";
 import { previewAnalyses, previewDocument } from "../materials/study-preview";
 import { NativeSelect } from "../NativeSelect";
 import {
-	getEpubTranslationHistory,
+	getTranslationHistory,
 	type TranslationResult,
 } from "../translation/api";
+import { wasTranslationResultRemoved } from "../translation/removal-cache";
 import type { AnkiFieldDefinition } from "./api";
 import { type AnkiMaterialContext, dictionarySenseTexts } from "./context";
+import type { ReferenceRecords } from "./reference-records";
 
 export type ReferenceTab = "dictionary" | "translation" | "segment";
 
@@ -114,7 +118,7 @@ function TranslationGroupCard({
 	onAdopt,
 }: {
 	materialId: string;
-	translation: Pick<ChapterTranslation, "excerpt" | "identity_sha256">;
+	translation: ReferenceRecords["translations"][number];
 	initial?: TranslationResult;
 	fillLabel: string;
 	onAdopt: (text: string) => void;
@@ -127,7 +131,7 @@ function TranslationGroupCard({
 		],
 		initialPageParam: 0,
 		queryFn: ({ pageParam, signal }) =>
-			getEpubTranslationHistory(
+			getTranslationHistory(
 				materialId,
 				pageParam,
 				translation.identity_sha256,
@@ -137,16 +141,18 @@ function TranslationGroupCard({
 		retry: false,
 	});
 
+	const client = useQueryClient();
 	const results = useMemo(() => {
 		const seen = new Map<string, TranslationResult>();
-		if (initial) seen.set(initial.id, initial);
+		if (initial && !wasTranslationResultRemoved(client, initial.id))
+			seen.set(initial.id, initial);
 		for (const page of history.data?.pages ?? []) {
 			for (const item of page.results) {
 				if (!seen.has(item.id)) seen.set(item.id, item);
 			}
 		}
 		return [...seen.values()];
-	}, [history.data, initial]);
+	}, [history.data, initial, client]);
 
 	return (
 		<section className="anki-ref-card">
@@ -202,7 +208,7 @@ function SegmentDetailCard({
 	fillLabel,
 	onAdopt,
 }: {
-	segment: ChapterSegment;
+	segment: ReferenceRecords["segments"][number];
 	expanded: boolean;
 	onToggle: () => void;
 	fillLabel: string;
@@ -389,8 +395,7 @@ function SegmentDetailCard({
 export function AnkiReferencePane({
 	context,
 	materialId,
-	segments,
-	translations,
+	records: { segments, translations, truncated },
 	textFields,
 	activeFieldId,
 	activeFieldHasValue,
@@ -407,8 +412,7 @@ export function AnkiReferencePane({
 }: {
 	context: AnkiMaterialContext;
 	materialId: string;
-	segments: readonly ChapterSegment[];
-	translations: readonly ChapterTranslation[];
+	records: ReferenceRecords;
 	textFields: readonly AnkiFieldDefinition[];
 	activeFieldId: string;
 	activeFieldHasValue: boolean;
@@ -450,7 +454,20 @@ export function AnkiReferencePane({
 	const expectedDictionaryId = dictionaryIdentity(dictionaryStatusQuery.data);
 	const hasDictionary = typeof expectedDictionaryId === "string";
 
-	const initial = context.initialTranslation;
+	const client = useQueryClient();
+	const seedResult = context.initialTranslation;
+	const initial =
+		seedResult && !wasTranslationResultRemoved(client, seedResult.id)
+			? seedResult
+			: undefined;
+	const secondary = context.modality === "video" ? context.secondary : "";
+	const sentenceMeaning = textFields.find(
+		(field) =>
+			field.target_field === "SentenceMeaning" ||
+			field.target_field === "Explanation",
+	);
+	const recordsLabel =
+		context.modality === "video" ? "当前选区记录" : "本章记录";
 	const translationGroups = initial
 		? [
 				{
@@ -467,7 +484,7 @@ export function AnkiReferencePane({
 			? context.origin
 			: hasDictionary
 				? "dictionary"
-				: translationGroups.length
+				: translationGroups.length || secondary
 					? "translation"
 					: "segment";
 
@@ -631,7 +648,7 @@ export function AnkiReferencePane({
 					aria-selected={tab === "segment"}
 					onClick={() => setTab("segment")}
 				>
-					学习片段
+					{context.modality === "video" ? "当前选区已保存片段" : "学习片段"}
 					{segments.length > 0 && <span>{segments.length}</span>}
 				</button>
 			</div>
@@ -814,13 +831,38 @@ export function AnkiReferencePane({
 						))
 					))}
 
+				{tab === "translation" && secondary && (
+					<section className="anki-ref-card">
+						<strong>副字幕</strong>
+						<p>{secondary}</p>
+						{sentenceMeaning && (
+							<FillButton
+								label={`填入「${sentenceMeaning.label}」`}
+								fieldName={sentenceMeaning.label}
+								onClick={() =>
+									onApplyText(sentenceMeaning.id, secondary, "append")
+								}
+							/>
+						)}
+						{activeField &&
+							activeField !== sentenceMeaning &&
+							activeField.target_field !== "Meaning" &&
+							activeField.id !== "meaning" && (
+								<FillButton
+									label={fillLabel}
+									fieldName={targetLabel}
+									onClick={() => adoptText(secondary)}
+								/>
+							)}
+					</section>
+				)}
 				{tab === "translation" &&
 					(translationGroups.length === 0 ? (
 						<div className="anki-ref-empty">
 							{recordsStatus === "error"
-								? "加载本章记录失败。"
+								? `加载${recordsLabel}失败。`
 								: recordsStatus === "loading"
-									? "正在加载本章记录…"
+									? `正在加载${recordsLabel}…`
 									: "与当前选区重叠的原文暂无译文记录。"}
 						</div>
 					) : (
@@ -840,13 +882,16 @@ export function AnkiReferencePane({
 						))
 					))}
 
+				{tab === "segment" && truncated && (
+					<p className="anki-ref-meta">匹配结果较多，仅显示部分已保存片段。</p>
+				)}
 				{tab === "segment" &&
 					(segments.length === 0 ? (
 						<div className="anki-ref-empty">
 							{recordsStatus === "error"
-								? "加载本章记录失败。"
+								? `加载${recordsLabel}失败。`
 								: recordsStatus === "loading"
-									? "正在加载本章记录…"
+									? `正在加载${recordsLabel}…`
 									: "与当前选区重叠的原文暂无学习片段。"}
 						</div>
 					) : (

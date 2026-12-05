@@ -55,12 +55,14 @@ export function VideoSelectionToolbar({
 	onLookup,
 	onTranslate,
 	onSave,
+	onAnki,
 }: {
 	selection: VideoSelection;
 	boundsRoot: HTMLElement | null;
 	onLookup?: () => void;
 	onTranslate: () => void;
 	onSave: () => void;
+	onAnki: () => void;
 }) {
 	const toolbar = useRef<HTMLDivElement>(null);
 	const { anchor } = selection;
@@ -91,6 +93,7 @@ export function VideoSelectionToolbar({
 			onLookup={onLookup}
 			onTranslate={onTranslate}
 			onSave={onSave}
+			onAnki={onAnki}
 		/>
 	);
 }

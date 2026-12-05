@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+	type ComponentProps,
 	type CSSProperties,
 	useCallback,
 	useEffect,
@@ -11,15 +12,27 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Link, type Location, useNavigate } from "react-router";
+import { AnkiComposer } from "../anki/AnkiComposer";
+import { AnkiHeaderStatus } from "../anki/AnkiHeaderStatus";
+import type { VideoMediaSource } from "../anki/use-video-media";
+import {
+	checkedBinding,
+	matchesPlaybackStream,
+	resolveReadyStreamBinding,
+	verifyVideoBinding,
+} from "../anki/video-media";
 import { bookDetailsKey, catalogKeys } from "../catalog/api";
+import { videoExtensions } from "../catalog/video-files";
 import { RequestError } from "../content";
 import { Dictionary, type DictionaryControl } from "../dictionary/Dictionary";
+import type { DictionaryAnkiSelection } from "../dictionary/DictionaryCards";
 import type { DictionaryPassage } from "../dictionary/dictionary-passage";
 import { useDictionaryPreferences } from "../dictionary/use-dictionary-preferences";
 import { useNativePicker } from "../local-fs/native-picker";
 import { type Material, recordOpened, usageKey } from "../materials/api";
 import { useMaterialTranslationActivity } from "../materials/chapter-translations-query";
 import { registerPositionWriter } from "../materials/persistence";
+import type { ScreenAnchor } from "../materials/reader-study";
 import { SavedSegmentNotice } from "../materials/SavedSegmentNotice";
 import { StudySegmentPanel } from "../materials/StudySegmentPanel";
 import type { VideoStudyTarget } from "../materials/study-api";
@@ -39,6 +52,12 @@ import { TranslationPreferences } from "../translation/preference";
 import { useTranslationSessions } from "../translation/session-react";
 import { translationTargetKey } from "../translation/state";
 import { TranslationPanel } from "../translation/TranslationPanel";
+import {
+	freezeVideoContext,
+	lookupPageReference,
+	pointerLookupWindow,
+	type VideoAnkiSeed,
+} from "./anki-context";
 import {
 	getVideoPlayer,
 	getVideoPlayerForResync,
@@ -73,7 +92,7 @@ import {
 	type VideoTextOrigin,
 } from "./segment-origin";
 import { playbackShortcut } from "./shortcuts";
-import { secondaryTranslation } from "./study-selection";
+import { cueBoundary, secondaryTranslation } from "./study-selection";
 import {
 	computeLoopWindow,
 	cueSeekMediaTimeMs,
@@ -88,6 +107,7 @@ import {
 	shouldWrapLoop,
 	tokenHintsForCuePassage,
 } from "./timeline";
+import { useVideoAnkiReferences } from "./use-anki-references";
 import { usePlaybackPreparation } from "./usePlaybackPreparation";
 import { useVideoOriginHighlight } from "./useVideoOriginHighlight";
 import { useVideoSelection } from "./useVideoSelection";
@@ -160,9 +180,29 @@ export function VideoPlayerSession({
 	const [fullscreenPortal, setFullscreenPortal] =
 		useState<HTMLDivElement | null>(null);
 	const videoRef = useRef<HTMLVideoElement | null>(null);
+	const [ankiDraft, setAnkiDraft] = useState<{
+		source: VideoMediaSource;
+		anchor: ScreenAnchor;
+	} | null>(null);
+	const ankiKey = useRef<string | null>(null);
+	const ankiCard = useRef<HTMLElement>(null);
+	const [ankiStatus, setAnkiStatus] = useState<
+		ComponentProps<typeof AnkiHeaderStatus>["externalStatus"]
+	>({ state: "idle" });
+	const [ankiNotice, setAnkiNotice] = useState("");
+	useEffect(() => {
+		if (!ankiNotice || !host.active) return;
+		const timer = setTimeout(() => setAnkiNotice(""), 4500);
+		return () => clearTimeout(timer);
+	}, [ankiNotice, host.active]);
+	const ankiReferences = useVideoAnkiReferences(
+		ankiDraft?.source.context,
+		host.active,
+	);
 	const checkingOriginRef = useRef(checkingOrigin);
 	const shouldStayPaused = useCallback(
-		() => checkingOriginRef.current || originSeek.keepPaused,
+		() =>
+			!!ankiKey.current || checkingOriginRef.current || originSeek.keepPaused,
 		[originSeek],
 	);
 	const progressFillRef = useRef<HTMLDivElement | null>(null);
@@ -429,6 +469,24 @@ export function VideoPlayerSession({
 	const bindingIdentity = player?.binding
 		? `${id}:${player.binding.media_path}:${player.binding.media_fingerprint}`
 		: null;
+	const knownBindings = useRef<{
+		id: string;
+		byRevision: Map<number, NonNullable<VideoPlayerResponse["binding"]>>;
+	}>({ id, byRevision: new Map() });
+	const readyBinding = useRef<{
+		instance: number;
+		binding: NonNullable<VideoPlayerResponse["binding"]>;
+	} | null>(null);
+	if (knownBindings.current.id !== id) {
+		knownBindings.current = { id, byRevision: new Map() };
+		readyBinding.current = null;
+	}
+	if (player?.binding) {
+		knownBindings.current.byRevision.set(
+			player.binding.binding_revision,
+			player.binding,
+		);
+	}
 	const latestBindingRef = useRef(player?.binding);
 	latestBindingRef.current = player?.binding;
 	useEffect(() => {
@@ -438,6 +496,9 @@ export function VideoPlayerSession({
 			next: VideoPlayerResponse["binding"],
 			audioChanged: boolean,
 		) => {
+			if (next) {
+				knownBindings.current.byRevision.set(next.binding_revision, next);
+			}
 			client.setQueryData<VideoPlayerResponse>(videoKeys.player(id), (prev) =>
 				prev ? { ...prev, binding: next } : prev,
 			);
@@ -566,6 +627,12 @@ export function VideoPlayerSession({
 	useEffect(() => {
 		if (!host.active) {
 			pausePlayback();
+			setFullscreen(false);
+			if (
+				document.fullscreenElement &&
+				document.fullscreenElement === fullscreenHostRef.current
+			)
+				void document.exitFullscreen().catch(() => {});
 			void positionQueueRef.current?.flush();
 			void bindingQueueRef.current?.flush();
 		}
@@ -1057,6 +1124,142 @@ export function VideoPlayerSession({
 		[secondaryCues, displayTime],
 	);
 
+	const ankiRuntime = useRef({ preparation, picker });
+	ankiRuntime.current = { preparation, picker };
+	useLayoutEffect(() => {
+		if (player?.binding) {
+			knownBindings.current.byRevision.set(
+				player.binding.binding_revision,
+				player.binding,
+			);
+		}
+		readyBinding.current = resolveReadyStreamBinding(
+			knownBindings.current.byRevision,
+			preparation,
+			readyBinding.current,
+		);
+	}, [player?.binding, preparation]);
+	const openAnki = useCallback(
+		(
+			reference: VideoStudyTarget["reference"],
+			anchor: ScreenAnchor,
+			seed: VideoAnkiSeed,
+		) => {
+			if (!isViewActive()) return;
+			pausePlayback();
+			clearSelection();
+			dictionaryRef.current?.close();
+			setOpenMenu(null);
+			setTranslation(null);
+			if (ankiKey.current) {
+				ankiCard.current?.focus({ preventScroll: true });
+				return;
+			}
+			const latest = () =>
+				client.getQueryData<VideoPlayerResponse>(videoKeys.player(id));
+			const data = latest();
+			if (!data) return;
+			try {
+				const context = freezeVideoContext(data, reference, seed);
+				const current = () => {
+					const snapshot = latest();
+					return snapshot?.version_id === reference.version_id
+						? checkedBinding(snapshot.binding, ankiRuntime.current.preparation)
+						: null;
+				};
+				const settle = () =>
+					verifyVideoBinding(flushBindingPreferences, current);
+				const verify = () =>
+					verifyVideoBinding(flushBindingPreferences, async () => {
+						if (!isViewActive()) throw new Error();
+						const data = await client.fetchQuery({
+							queryKey: videoKeys.player(id),
+							queryFn: ({ signal }) => getVideoPlayer(id, signal),
+							staleTime: 0,
+							retry: false,
+						});
+						if (data.version_id !== reference.version_id) throw new Error();
+						return current();
+					});
+				const source: VideoMediaSource = {
+					context,
+					initial: settle(),
+					verify,
+					settle,
+					currentFrame(binding) {
+						const plan = ankiRuntime.current.preparation;
+						const video = videoRef.current;
+						if (
+							!video ||
+							video.readyState < 2 ||
+							plan.status !== "ready" ||
+							readyBinding.current?.instance !== plan.streamInstance ||
+							!matchesPlaybackStream(
+								readyBinding.current.binding,
+								plan.selected_audio_stream,
+								binding,
+							) ||
+							!matchesPlaybackStream(
+								readyBinding.current.binding,
+								plan.selected_audio_stream,
+								current(),
+							) ||
+							video.getAttribute("src") !== plan.stream_url ||
+							!isCurrentStream(plan.stream_url) ||
+							!Number.isFinite(video.currentTime)
+						)
+							return null;
+						return Math.round(video.currentTime * 1000);
+					},
+					associate: () =>
+						void ankiRuntime.current.picker.pick("video", {
+							mode: "file",
+							title: "关联本机视频",
+							extensions: videoExtensions,
+						}),
+				};
+				ankiKey.current = context.key;
+				setAnkiNotice("");
+				setLocateError(null);
+				setAnkiDraft({ source, anchor });
+			} catch (cause) {
+				setLocateError(
+					cause instanceof Error ? cause : new Error("无法核验主字幕出处。"),
+				);
+			}
+		},
+		[
+			id,
+			client,
+			pausePlayback,
+			clearSelection,
+			isViewActive,
+			flushBindingPreferences,
+			isCurrentStream,
+		],
+	);
+	const dictionaryAnki = useCallback(
+		(window: VideoStudyTarget["reference"], anchor: ScreenAnchor) =>
+			(seed: DictionaryAnkiSelection) => {
+				const reference = lookupPageReference(
+					window,
+					seed.start,
+					seed.end,
+					seed.surface,
+				);
+				if (!reference) {
+					setLocateError(
+						new Error("无法核验词条的字幕范围，请重新选中主字幕制卡。"),
+					);
+					return;
+				}
+				openAnki(reference, anchor, {
+					origin: "dictionary",
+					dictionarySeed: seed,
+				});
+			},
+		[openAnki],
+	);
 	const handleLookup = useCallback(
 		(
 			cueId: string,
@@ -1065,16 +1268,52 @@ export function VideoPlayerSession({
 			hover: boolean,
 			tokens: readonly MaterialReadingToken[] | undefined,
 		) => {
+			if (ankiKey.current) {
+				ankiCard.current?.focus();
+				return;
+			}
 			clearSelection();
 			setInteractionCueId(cueId);
 			if (displayPrefs.pause_on_lookup) {
 				pausePlayback();
+			}
+			let window: VideoStudyTarget["reference"] | null = null;
+			const range = passage.range(0, Array.from(passage.text).length);
+			const root = range?.startContainer.parentElement?.closest<HTMLElement>(
+				"[data-video-cue-text]",
+			);
+			if (
+				player &&
+				range &&
+				root &&
+				root.dataset.videoCueText === cueId &&
+				root.contains(range.endContainer)
+			) {
+				try {
+					const offset = cueBoundary(
+						root,
+						range.startContainer,
+						range.startOffset,
+						cueText,
+					);
+					window = pointerLookupWindow(
+						id,
+						player.version_id,
+						primaryCues,
+						cueId,
+						offset,
+						passage.text,
+					);
+				} catch {
+					window = null;
+				}
 			}
 			const hints = tokenHintsForCuePassage(
 				tokens,
 				cueText,
 				passage.text,
 				passage.offset,
+				window?.ranges[0]?.start,
 			);
 			const unhighlight = () => CSS.highlights?.delete("folio-video-word");
 			dictionaryRef.current?.lookup({
@@ -1084,6 +1323,7 @@ export function VideoPlayerSession({
 					...(hints ? { tokens: hints } : {}),
 				},
 				anchor: passage.anchor,
+				anki: window ? dictionaryAnki(window, passage.anchor) : undefined,
 				passage,
 				hover,
 				highlight(start, end) {
@@ -1095,7 +1335,15 @@ export function VideoPlayerSession({
 				clear: unhighlight,
 			});
 		},
-		[displayPrefs.pause_on_lookup, pausePlayback, clearSelection],
+		[
+			displayPrefs.pause_on_lookup,
+			pausePlayback,
+			clearSelection,
+			id,
+			primaryCues,
+			player,
+			dictionaryAnki,
+		],
 	);
 
 	useEffect(() => {
@@ -1231,6 +1479,7 @@ export function VideoPlayerSession({
 	// 12. High-frequency keyboard shortcuts & layered Escape
 	const isPlaybackShortcutBlocked = useCallback(
 		() =>
+			!!ankiKey.current ||
 			translation !== null ||
 			Boolean(
 				studyHost.querySelector(
@@ -1242,11 +1491,32 @@ export function VideoPlayerSession({
 			!document.getSelection()?.isCollapsed,
 		[openMenu, studyHost, translation],
 	);
+	useEffect(() => {
+		if (!host.active || !ankiDraft || (!openMenu && !dictionaryOpen)) return;
+		const closePlayerMenu = (event: KeyboardEvent) => {
+			if (
+				event.key !== "Escape" ||
+				event.isComposing ||
+				event.keyCode === 229 ||
+				event.defaultPrevented ||
+				document.querySelector("dialog[open], .anki-topbar-popover")
+			)
+				return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (event.repeat) return;
+			if (openMenu) setOpenMenu(null);
+			else dictionaryRef.current?.back();
+		};
+		window.addEventListener("keydown", closePlayerMenu, true);
+		return () => window.removeEventListener("keydown", closePlayerMenu, true);
+	}, [host.active, ankiDraft, openMenu, dictionaryOpen]);
 
 	useEffect(() => {
 		if (!host.active) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || event.isComposing) return;
+			if (ankiKey.current || event.defaultPrevented || event.isComposing)
+				return;
 			if (studyHost.querySelector("dialog[open]")) return;
 			if (translation && event.key === "Escape") {
 				event.preventDefault();
@@ -1406,10 +1676,22 @@ export function VideoPlayerSession({
 	const videoTitle = player?.title ?? initialMaterial?.title ?? "视频学习";
 	const portalTarget = fullscreen ? fullscreenPortal : normalPortal;
 	useLayoutEffect(() => {
-		const target = portalTarget;
-		if (target) target.append(studyHost);
-		return () => studyHost.remove();
+		if (!portalTarget) return;
+		const focused = document.activeElement;
+		const restore =
+			focused instanceof HTMLElement && studyHost.contains(focused);
+		if (
+			studyHost.isConnected &&
+			portalTarget.isConnected &&
+			studyHost.getRootNode() === portalTarget.getRootNode() &&
+			"moveBefore" in portalTarget &&
+			typeof portalTarget.moveBefore === "function"
+		)
+			portalTarget.moveBefore(studyHost, null);
+		else portalTarget.append(studyHost);
+		if (restore) focused.focus({ preventScroll: true });
 	}, [portalTarget, studyHost]);
+	useLayoutEffect(() => () => studyHost.remove(), [studyHost]);
 
 	const dictionary = (
 		<Dictionary
@@ -1488,11 +1770,18 @@ export function VideoPlayerSession({
 	const selectionToolbar = selection ? (
 		<VideoSelectionToolbar
 			selection={selection}
+			onAnki={() =>
+				openAnki(selection.reference, selection.anchor, { origin: "selection" })
+			}
 			boundsRoot={fullscreen ? fullscreenHostRef.current : rootRef.current}
 			onLookup={
 				!dictionaryReady || Array.from(selection.text).length > 512
 					? undefined
 					: () => {
+							if (ankiKey.current) {
+								ankiCard.current?.focus();
+								return;
+							}
 							const text = selection.text;
 							const length = Array.from(text).length;
 							if (length === 0 || length > 512) return;
@@ -1508,10 +1797,15 @@ export function VideoPlayerSession({
 									selection_end: length,
 								},
 								anchor: selection.anchor,
+								anki: dictionaryAnki(selection.reference, selection.anchor),
 							});
 						}
 			}
 			onTranslate={() => {
+				if (ankiKey.current) {
+					ankiCard.current?.focus();
+					return;
+				}
 				if (!player) return;
 				pausePlayback();
 				dictionaryRef.current?.close();
@@ -1530,6 +1824,10 @@ export function VideoPlayerSession({
 					.open({ kind: "selection", newSelection: true });
 			}}
 			onSave={() => {
+				if (ankiKey.current) {
+					ankiCard.current?.focus();
+					return;
+				}
 				if (!player) return;
 				setTranslation(null);
 				pausePlayback();
@@ -1585,6 +1883,41 @@ export function VideoPlayerSession({
 			{dictionary}
 			{createPortal(
 				<>
+					{ankiDraft && (
+						<AnkiComposer
+							key={ankiDraft.source.context.key}
+							source={ankiDraft.source}
+							anchor={ankiDraft.anchor}
+							records={ankiReferences.records}
+							recordsStatus={ankiReferences.status}
+							cardRef={ankiCard}
+							materialId={id}
+							settingsState={settingsReturnState(location, "video")}
+							night={
+								fullscreen ||
+								getComputedStyle(rootRef.current ?? document.documentElement)
+									.colorScheme === "dark"
+							}
+							onConnectionStatus={setAnkiStatus}
+							onClose={() => {
+								ankiKey.current = null;
+								setAnkiDraft(null);
+								if (studyTarget) setReopenToken((token) => token + 1);
+								else rootRef.current?.focus({ preventScroll: true });
+							}}
+							onExported={(message) => {
+								ankiKey.current = null;
+								setAnkiDraft(null);
+								if (studyTarget) setReopenToken((token) => token + 1);
+								setAnkiNotice(message);
+							}}
+						/>
+					)}
+					{ankiNotice && (
+						<p role="status" className="video-study-feedback">
+							{ankiNotice}
+						</p>
+					)}
 					{locateError && (
 						<p role="alert" className="video-study-feedback">
 							{locateError.message}
@@ -1599,6 +1932,7 @@ export function VideoPlayerSession({
 						<div
 							hidden={
 								openMenu !== null ||
+								!!ankiDraft ||
 								translation !== null ||
 								dictionaryOpen ||
 								!!locateError ||
@@ -1632,6 +1966,13 @@ export function VideoPlayerSession({
 							anchor={translation.anchor}
 							translationSessions={sessions}
 							onResultSelected={rememberTranslation}
+							onAnki={(result) => {
+								if (result.kind === "timed_text_v1")
+									openAnki(result.material_provenance, translation.anchor, {
+										origin: "translation",
+										initialTranslation: result,
+									});
+							}}
 							onClose={() => setTranslation(null)}
 							onRemoved={(removed, reference) => {
 								preferences.forget(removed.identity_sha256);
@@ -1662,7 +2003,7 @@ export function VideoPlayerSession({
 					<SpeechPlaybackBar />
 					{studyTarget && (
 						<StudySegmentPanel
-							suspended={!!translation}
+							suspended={!!translation || !!ankiDraft}
 							target={studyTarget}
 							preferredResultId={preferences.matching(studyTarget.reference)}
 							sourceId={studyTarget.source_id}
@@ -1670,6 +2011,9 @@ export function VideoPlayerSession({
 							reopenToken={reopenToken}
 							onCancel={() => setStudyTarget(null)}
 							onSaved={(segment, kind) => {
+								void client.invalidateQueries({
+									queryKey: ["material-segment-matches", studyTarget.source_id],
+								});
 								setStudyTarget(null);
 								setSaved({ id: segment.id, created: kind === "created" });
 							}}
@@ -1713,6 +2057,13 @@ export function VideoPlayerSession({
 					</h1>
 					<div className="video-topbar-right">
 						{dictionaryTrigger}
+						<AnkiHeaderStatus
+							active={host.active}
+							activation={host.activation}
+							settingsState={settingsReturnState(location, "video")}
+							externalStatus={ankiStatus}
+							onStatusChange={setAnkiStatus}
+						/>
 						<Link
 							className="video-topbar-link"
 							aria-label="视频详情"
@@ -2067,7 +2418,9 @@ export function VideoPlayerSession({
 						idle={idle}
 						onPointerActivity={bumpActivity}
 						selectionToolbar={selectionToolbar}
-						studyOpen={studyTarget !== null || translation !== null}
+						studyOpen={
+							!!ankiDraft || studyTarget !== null || translation !== null
+						}
 					/>
 
 					{sidebarVisible && (

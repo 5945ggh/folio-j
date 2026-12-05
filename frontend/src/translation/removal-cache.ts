@@ -13,6 +13,10 @@ type CachedQuery = {
 type Activity = { tasks: TranslationTask[]; resultIds: string[] };
 type ChapterTranslations = components["schemas"]["MaterialChapterTranslations"];
 const removedTaskOrigins = new WeakMap<QueryClient, Map<string, string>>();
+const removedResults = new WeakMap<QueryClient, Set<string>>();
+export function wasTranslationResultRemoved(client: QueryClient, id: string) {
+	return removedResults.get(client)?.has(id) ?? false;
+}
 
 export function wasTranslationTaskRemoved(
 	client: QueryClient,
@@ -25,6 +29,7 @@ function belongsToMaterial(query: CachedQuery, materialId: string): boolean {
 	const [kind, id] = query.queryKey;
 	if (
 		(kind === "translations" ||
+			kind === "anki-ref-translation-history" ||
 			kind === "video-study-translations" ||
 			kind === "material-translation-activity" ||
 			kind === "material-chapter-translations") &&
@@ -49,7 +54,7 @@ function affectedHistory(
 	const [kind, id, identity] = query.queryKey;
 	if (kind === "video-study-translations") return id === materialId;
 	return (
-		kind === "translations" &&
+		(kind === "translations" || kind === "anki-ref-translation-history") &&
 		id === materialId &&
 		(identity === undefined || identity === removed.identity_sha256)
 	);
@@ -111,6 +116,9 @@ export async function applyTranslationRemoval(
 	await cancelTranslationReads(client, materialId, removed);
 	const taskIds = new Set(removed.task_ids);
 	const resultIds = new Set(removed.result_ids);
+	const forgotten = removedResults.get(client) ?? new Set<string>();
+	for (const id of resultIds) forgotten.add(id);
+	removedResults.set(client, forgotten);
 	client.setQueryData<Activity>(
 		["material-translation-activity", materialId],
 		(activity) =>

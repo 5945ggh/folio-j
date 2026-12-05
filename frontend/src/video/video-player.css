@@ -42,6 +42,9 @@
 	--reader-accent: var(--video-accent);
 	--reader-on-accent-soft: var(--video-on-accent-soft);
 	--reader-accent-soft: var(--video-accent-soft);
+	--reader-selected-bg: var(--reader-accent-soft);
+	--reader-selected-fg: var(--reader-on-accent-soft);
+	--reader-error-border: var(--reader-error);
 	--reader-accent-soft-hover: color-mix(
 		in srgb,
 		var(--reader-accent-soft) 78%,
@@ -161,6 +164,10 @@
 	padding: 0 14px;
 	background: var(--video-surface);
 	border-bottom: 1px solid color-mix(in srgb, var(--video-fg) 7%, transparent);
+}
+
+.video-topbar:has(.anki-topbar-popover) {
+	z-index: 60;
 }
 
 .video-topbar-left,
@@ -684,10 +691,16 @@
 	top: auto;
 	bottom: 16px;
 }
-.video-player-root .study-segment-panel dialog {
+.video-player-root .study-segment-confirm {
 	background: var(--video-popover-base);
 	color: var(--video-fg);
 	border-color: var(--video-border);
+}
+
+.video-player-root .anki-composer.reader-popover:not(.embedded) {
+	background: var(--video-popover-base);
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 
 /* Subtitles: Overlay (inside video frame) and Below (clean reading surface) */

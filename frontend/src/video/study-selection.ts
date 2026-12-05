@@ -187,9 +187,9 @@ export function secondaryTranslation(
 	const selected = new Set(reference.ranges.map((range) => range.cue_id));
 	const matches = new Set<string>();
 	for (const cue of primary) {
-		if (!selected.has(cue.cue_id)) continue;
+		if (!selected.has(cue.cue_id) || cue.end_ms <= cue.start_ms) continue;
 		for (const item of findOverlappingSecondaryCues(secondary, cue))
-			matches.add(item.cue_id);
+			if (item.end_ms > item.start_ms) matches.add(item.cue_id);
 	}
 	return secondary
 		.filter((cue) => matches.delete(cue.cue_id))

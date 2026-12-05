@@ -303,6 +303,7 @@ export function tokenHintsForCuePassage(
 	cueText: string,
 	passageText: string,
 	passageOffset: number,
+	verifiedStart?: number,
 ): DictionaryTokenHint[] | undefined {
 	if (!tokens || tokens.length === 0) return undefined;
 	const normalizedCue = cueText.normalize("NFC");
@@ -326,7 +327,11 @@ export function tokenHintsForCuePassage(
 	const targetChar = passageChars[passageOffset];
 	let sliceStart = -1;
 	// Find occurrence where passageText matches cueChars and covers a plausible position.
-	for (let i = 0; i <= cueChars.length - passageChars.length; i++) {
+	for (
+		let i = verifiedStart ?? 0;
+		i <= (verifiedStart ?? cueChars.length - passageChars.length);
+		i++
+	) {
 		if (cueChars[i] !== passageChars[0]) continue;
 		if (
 			targetChar !== undefined &&

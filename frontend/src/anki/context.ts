@@ -37,7 +37,7 @@ export type AnkiSentenceSource = {
 	focus?: AnkiSentenceFocus;
 };
 
-export type AnkiMaterialContext = {
+type AnkiTextContext = {
 	/** Stable session identity for isolating stale async responses. */
 	key: string;
 	origin: AnkiContextOrigin;
@@ -47,11 +47,9 @@ export type AnkiMaterialContext = {
 	sentenceRuby?: readonly AnkiSentenceRuby[];
 	sentenceRubyPending?: boolean;
 	sourceMetadata: string;
-	reference: MaterialProvenance | null;
 	dictionarySeed?: AnkiDictionarySeed;
 	/** Initial segment or translation highlighted when launched from a record view. */
 	initialSegmentId?: string;
-	initialTranslation?: components["schemas"]["TranslationResultResponse"];
 	/** Snapshot of the lookup input for on-demand dictionary lookup inside the composer. */
 	lookupInput?: {
 		text: string;
@@ -60,6 +58,24 @@ export type AnkiMaterialContext = {
 		selection_end?: number;
 	};
 };
+
+export type EpubAnkiContext = AnkiTextContext & {
+	modality: "epub";
+	reference: MaterialProvenance | null;
+	initialTranslation?: components["schemas"]["TranslationResultResponse"];
+};
+export type VideoAnkiContext = AnkiTextContext & {
+	modality: "video";
+	reference: components["schemas"]["TimedTextProvenance"];
+	initialTranslation?: components["schemas"]["TimedTranslationResult"];
+	sourceId: string;
+	startMs: number;
+	endMs: number;
+	secondary: string;
+	sentenceRuby?: never;
+	sentenceRubyPending?: never;
+};
+export type AnkiMaterialContext = EpubAnkiContext | VideoAnkiContext;
 
 function normalizeSentence(text: string): string {
 	return text.replace(/\r\n/g, "\n").normalize("NFC");

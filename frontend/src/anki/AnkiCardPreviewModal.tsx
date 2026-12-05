@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState } from "react";
 import { ConfirmDialog } from "../Shared";
 import { FIELD_TYPE_LABELS } from "./AnkiMappingField";
 import type { BuiltinNoteType } from "./api";
@@ -22,6 +23,7 @@ export function AnkiCardPreviewModal({
 	deckName,
 	noteTypeName,
 	busy = false,
+	installationBlocked = false,
 	onClose,
 	onConfirmInstall,
 }: {
@@ -35,20 +37,42 @@ export function AnkiCardPreviewModal({
 	deckName: string | null;
 	noteTypeName: string;
 	busy?: boolean;
+	installationBlocked?: boolean;
 	onClose: () => void;
 	onConfirmInstall?: () => void;
 }) {
 	const template = builtinNoteType?.card_templates[0] ?? null;
+	const [imageUrls, setImageUrls] = useState<ReadonlyMap<File, string>>(
+		() => new Map(),
+	);
+	useLayoutEffect(() => {
+		const urls = new Map<File, string>();
+		if (template)
+			for (const field of config.fields) {
+				const file = draft.media[fieldValueKey(field)]?.file;
+				if (
+					field.type === "image" &&
+					field.target_field &&
+					file &&
+					!urls.has(file)
+				)
+					urls.set(file, URL.createObjectURL(file));
+			}
+		setImageUrls(urls);
+		return () => {
+			for (const url of urls.values()) URL.revokeObjectURL(url);
+		};
+	}, [config.fields, draft.media, template]);
 	const frontHtml = template
 		? renderBuiltinTemplate(
 				template.front,
-				buildPreviewFieldMap(config, draft, context, "front"),
+				buildPreviewFieldMap(config, draft, context, "front", imageUrls),
 			)
 		: null;
 	const backHtml = template
 		? renderBuiltinTemplate(
 				template.back,
-				buildPreviewFieldMap(config, draft, context, "back"),
+				buildPreviewFieldMap(config, draft, context, "back", imageUrls),
 			)
 		: null;
 
@@ -161,7 +185,7 @@ export function AnkiCardPreviewModal({
 						<button
 							type="button"
 							className="anki-btn-primary"
-							disabled={busy}
+							disabled={busy || installationBlocked}
 							onClick={onConfirmInstall}
 						>
 							{busy ? "创建并发送中…" : "创建并发送"}

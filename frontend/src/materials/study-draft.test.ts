@@ -11,6 +11,7 @@ import {
 	editContext,
 	editStudyTranslation,
 	prepareStudyRequest,
+	studyDraftNeedsLeaveGuard,
 	uncertainStudyFailure,
 } from "./study-draft.ts";
 
@@ -38,6 +39,25 @@ const reference: MaterialProvenance = {
 		},
 	],
 };
+
+test("segment leave protection covers manual edits, in-flight saves and unknown receipts independently", () => {
+	const clean = createContextDraft("video");
+	const request = prepareStudyRequest(
+		null,
+		reference,
+		clean,
+		() => "same-request",
+	);
+	assert.equal(studyDraftNeedsLeaveGuard(clean, false, null), false);
+	for (const draft of [
+		editContext(clean, "before", ""),
+		editContext(clean, "after", "edited"),
+		editStudyTranslation(clean, "edited"),
+	])
+		assert.ok(studyDraftNeedsLeaveGuard(draft, false, null));
+	assert.ok(studyDraftNeedsLeaveGuard(clean, true, null));
+	assert.ok(studyDraftNeedsLeaveGuard(clean, false, request));
+});
 
 test("late initial fill protects independently edited and explicitly cleared fields", () => {
 	let draft = beginContextFill(createContextDraft("first"));

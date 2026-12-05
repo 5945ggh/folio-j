@@ -160,6 +160,8 @@ export async function videoPlayerRegression(
 	const respond = async (request: Request) => {
 		const url = new URL(request.url);
 		const { pathname } = url;
+		if (request.method === "POST" && pathname === "/api/anki/probe")
+			return Response.json({ detail: "未连接 Anki" }, { status: 502 });
 		if (
 			request.method === "GET" &&
 			/^\/api\/materials\/[^/]+\/translations$/.test(pathname)
@@ -531,6 +533,44 @@ export async function videoPlayerRegression(
 		throw new Error(`Unexpected ${request.method} ${pathname}`);
 	};
 	const scene = params.get("scene");
+	if (params.get("suite") === "video-anki") {
+		ffmpegConfigured = scene !== "tools";
+		if (scene === "unbound") planMode = "unbound";
+		const { ankiRouteFixture, sliceFixture } = await import(
+			"./anki-route-fixture"
+		);
+		const anki = ankiRouteFixture(),
+			slices = sliceFixture();
+		const base = async (request: Request) =>
+			(await anki.respond(request)) ??
+			(await slices.respond(request)) ??
+			respond(request);
+		if (scene === "translation") {
+			const { videoTranslationRegression } = await import(
+				"./video-translation"
+			);
+			return videoTranslationRegression(h, "anki", primaryCues, base, () =>
+				h.mount(<App />, "/", "/materials/video-1", appRoutes),
+			);
+		}
+		if (scene === "segment-settings") {
+			const { videoOriginRegression } = await import("./video-origin");
+			return videoOriginRegression(h, scene, base, primaryCues);
+		}
+		const { videoAnki } = await import("./video-anki");
+		return videoAnki(
+			h,
+			scene ?? "",
+			primaryCues,
+			base,
+			anki,
+			slices,
+			() => {
+				ffmpegConfigured = true;
+			},
+			() => h.mount(<App />, "/", "/materials/video-1", appRoutes),
+		);
+	}
 	if (params.get("suite") === "video-origin") {
 		if (scene === "document") planMode = "unbound";
 		if (scene === "cold") {

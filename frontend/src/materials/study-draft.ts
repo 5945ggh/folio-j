@@ -29,6 +29,20 @@ export type ContextDraft = {
 	translation: { value: string; edited: boolean; resultId: string | null };
 };
 
+export function studyDraftNeedsLeaveGuard(
+	draft: ContextDraft,
+	submitting: boolean,
+	pending: MaterialSegmentInput | null,
+) {
+	return (
+		draft.before.edited ||
+		draft.after.edited ||
+		draft.translation.edited ||
+		submitting ||
+		pending !== null
+	);
+}
+
 export function createContextDraft(
 	target: string,
 	initialTranslation = "",

@@ -85,6 +85,8 @@ export async function videoNativePicker(h: BrowserHarness) {
 	h.mock(async (request) => {
 		const url = new URL(request.url);
 		const { pathname, searchParams } = url;
+		if (request.method === "POST" && pathname === "/api/anki/probe")
+			return Response.json({ detail: "未连接 Anki" }, { status: 502 });
 		if (request.method === "POST" && pathname === "/api/local-fs/pick")
 			return picker.request(request);
 		if (request.method === "GET" && pathname === "/api/sources")

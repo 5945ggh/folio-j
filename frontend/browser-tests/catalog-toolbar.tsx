@@ -140,6 +140,8 @@ export async function catalogToolbarRegression(
 			});
 		if (url.pathname === "/api/materials/toolbar-video/translations")
 			return Response.json({ tasks: [], results: [], next_offset: null });
+		if (request.method === "POST" && url.pathname === "/api/anki/probe")
+			return Response.json({ detail: "未连接 Anki" }, { status: 502 });
 		if (url.pathname === "/api/dictionary")
 			return Response.json({
 				title: null,

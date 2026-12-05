@@ -49,7 +49,8 @@ export async function videoTranslationRegression(
 	let savedDraft: Schema["SegmentCreate"] | undefined;
 	let deferTask = false,
 		holdReceipt = false,
-		deferDelete = false;
+		deferDelete = false,
+		hideInitialHistory = false;
 	let writes = 0,
 		activityReads = 0;
 	let config: Schema["TranslationSettingsResponse"] = {
@@ -209,8 +210,25 @@ export async function videoTranslationRegression(
 				after_characters: 0,
 				revision: 1,
 			});
-		if (path.endsWith("/material-provenance/matches"))
+		if (path.endsWith("/material-provenance/matches")) {
+			if (scene === "anki") {
+				const reference: Schema["TimedTextProvenance"] = await request.json();
+				const cue = cues[1];
+				const range = reference.ranges[0];
+				check(
+					cue &&
+						range &&
+						reference.ranges.length === 1 &&
+						range.cue_id === cue.cue_id &&
+						range.text_sha256 === cue.text_sha256 &&
+						range.start === 0 &&
+						range.end === Array.from(cue.text).length &&
+						range.exact === cue.text,
+					"The displayed translation opens the exact selected cue",
+				);
+			}
 			return Response.json({ segments: [], truncated: false });
+		}
 		if (path === "/api/sources/src-1/segments" && request.method === "POST") {
 			const raw = await request.text();
 			const body: Schema["SegmentCreate"] = JSON.parse(raw);
@@ -308,7 +326,11 @@ export async function videoTranslationRegression(
 			if (!identity) activityReads++;
 			const list = [...results.values()]
 				.reverse()
-				.filter((item) => !identity || item.identity_sha256 === identity);
+				.filter(
+					(item) =>
+						(!identity || item.identity_sha256 === identity) &&
+						(!hideInitialHistory || item.id !== "result-task-1"),
+				);
 			const offset = Number(url.searchParams.get("offset"));
 			if (adoption && !identity) {
 				const seed = tasks.get("seed");
@@ -578,6 +600,65 @@ export async function videoTranslationRegression(
 	const dispose = await mount();
 	try {
 		const fullscreen = scene === "fallback" || scene === "native";
+		if (scene === "anki") {
+			await select(".video-sidebar-list", "cue-2");
+			await output("result-task-1");
+			deferTask = true;
+			await click("展开");
+			const actions = card()?.querySelector(".translation-result-actions");
+			check(actions, "Visible result has an action toolbar");
+			await click("重新翻译", actions);
+			await until(
+				() => tasks.get("task-2")?.status === "queued",
+				"Retranslation pending",
+			);
+			hideInitialHistory = true;
+			await click("制卡", actions);
+			const explanation = () =>
+				container.querySelector<HTMLTextAreaElement>("#anki-f-explanation")
+					?.value;
+			const history = () =>
+				container.querySelector(".anki-ref-scroll")?.textContent ?? "";
+			await until(
+				() =>
+					history().includes("译文 result-task-1") &&
+					history().includes("副字幕"),
+				"Old version in open reference panel from frozen snapshot",
+			);
+			await until(
+				() => explanation() !== undefined,
+				"Sentence configuration is ready",
+			);
+			check(
+				explanation() === "" && !history().includes("译文 result-task-2"),
+				"Only the displayed version is offered; adoption is explicit",
+			);
+			const field = container.querySelector<HTMLElement>("#anki-f-explanation");
+			const oldResult = [...container.querySelectorAll(".anki-sense-row")].find(
+				(row) => row.textContent.includes("译文 result-task-1"),
+			);
+			check(field && oldResult, "Target field and frozen result are visible");
+			field.focus();
+			await click("填入「说明」", oldResult);
+			await until(
+				() => explanation() === "译文 result-task-1",
+				"Adopt frozen result",
+			);
+			hideInitialHistory = false;
+			const pending = tasks.get("task-2");
+			check(pending, "Accepted retranslation exists");
+			publish(pending);
+			await until(
+				() => history().includes("译文 result-task-2"),
+				"New result refreshes the open reference panel",
+			);
+			check(
+				explanation() === "译文 result-task-1" &&
+					history().includes("译文 result-task-1"),
+				"Published retranslation leaves draft untouched",
+			);
+			return "Video Anki: freeze displayed result during retranslation; live history without draft replacement";
+		}
 		const surface = fullscreen
 			? ".video-subtitle-overlay"
 			: scene === "settings" || scene === "document" || adoption
@@ -798,9 +879,10 @@ export async function videoTranslationRegression(
 					"Same UUID and byte-identical retry body",
 				);
 			}
-			await until(() => !!byLabel("打开片段"), "Saved segment receipt");
+			const receiptLabel = "打开片段 →";
+			await until(() => !!byLabel(receiptLabel), "Saved segment receipt");
 			if (scene === "adoption-remove-after") await clearGroup();
-			await click("打开片段");
+			await click(receiptLabel);
 			await until(
 				() => !!container.querySelector(".segment-tools"),
 				"Segment detail",

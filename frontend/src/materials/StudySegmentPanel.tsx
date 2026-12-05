@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { queries, type Segment } from "../content";
+import { useViewActivity } from "../navigation/view-activity";
 import { ConfirmDialog, InlineError } from "../Shared";
 import {
 	type ContextBudget,
@@ -37,6 +38,7 @@ import {
 	editContext,
 	editStudyTranslation,
 	prepareStudyRequest,
+	studyDraftNeedsLeaveGuard,
 	studyTargetText,
 	uncertainStudyFailure,
 } from "./study-draft";
@@ -74,6 +76,7 @@ export function StudySegmentPanel({
 	preferredResultId?: string | null;
 }) {
 	const client = useQueryClient();
+	const activity = useViewActivity();
 	const titleId = useId();
 	const [snapshot] = useState(target);
 	const [targetKey] = useState(() => JSON.stringify(snapshot.reference));
@@ -182,11 +185,11 @@ export function StudySegmentPanel({
 		draft.before.edited || draft.after.edited || draft.translation.edited;
 	const protectedDraft = () =>
 		!completed.current &&
-		(draftRef.current.before.edited ||
-			draftRef.current.after.edited ||
-			draftRef.current.translation.edited ||
-			Boolean(pendingRequest.current) ||
-			submitting.current);
+		studyDraftNeedsLeaveGuard(
+			draftRef.current,
+			submitting.current,
+			pendingRequest.current,
+		);
 	const blocker = useReaderLeaveBlocker(
 		"segment",
 		protectedDraft,
@@ -277,12 +280,18 @@ export function StudySegmentPanel({
 	useEffect(() => {
 		const result = savedTranslation.data;
 		if (
+			activity.active &&
 			result &&
 			result.id === translationResultId &&
 			(result.reader_deleted || result.material_deleted)
 		)
 			detachTranslation(result.id, "deleted");
-	}, [savedTranslation.data, translationResultId, detachTranslation]);
+	}, [
+		activity.active,
+		savedTranslation.data,
+		translationResultId,
+		detachTranslation,
+	]);
 	useEffect(() => {
 		const result = savedTranslation.data;
 		if (
@@ -423,7 +432,7 @@ export function StudySegmentPanel({
 		["after_sentences", "后文句数"],
 		["after_characters", "后文字符"],
 	] as const;
-	return (
+	const panel = (
 		<aside
 			hidden={suspended}
 			className={`study-segment-panel${collapsed ? " collapsed" : ""}`}
@@ -767,20 +776,30 @@ export function StudySegmentPanel({
 					{save.isPending ? "保存中…" : uncertain ? "重试保存" : "保存片段"}
 				</button>
 			</footer>
+		</aside>
+	);
+	return (
+		<>
+			{panel}
 			{(confirmDiscard || blocker.state === "blocked") && (
 				<ReaderLeaveDialog>
 					<ConfirmDialog
+						className="study-segment-confirm"
 						titleId={`${titleId}-discard`}
 						onClose={() => {
 							setConfirmDiscard(false);
 							if (blocker.state === "blocked") blocker.reset();
 						}}
 					>
-						<h2 id={`${titleId}-discard`}>放弃未保存的修改？</h2>
+						<h2 id={`${titleId}-discard`}>
+							{submitting.current ? "正在保存学习片段" : "放弃未保存的修改？"}
+						</h2>
 						<p>
-							{uncertain
-								? "暂未确认是否保存成功。放弃后可在来源中检查该片段是否已保存。"
-								: "未保存的译文或前后文修改会丢失。"}
+							{submitting.current
+								? "请等待保存结果后再离开。"
+								: uncertain
+									? "暂未确认是否保存成功。放弃后可在来源中检查该片段是否已保存。"
+									: "未保存的译文或前后文修改会丢失。"}
 						</p>
 						<div className="actions">
 							<button
@@ -807,6 +826,7 @@ export function StudySegmentPanel({
 			{reuse && (
 				<ReaderLeaveDialog>
 					<ConfirmDialog
+						className="study-segment-confirm"
 						titleId={`${titleId}-reuse`}
 						onClose={() => setReuse(null)}
 					>
@@ -837,6 +857,6 @@ export function StudySegmentPanel({
 					</ConfirmDialog>
 				</ReaderLeaveDialog>
 			)}
-		</aside>
+		</>
 	);
 }

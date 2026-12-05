@@ -95,7 +95,8 @@ export async function ankiReferenceSearchRegression(h: BrowserHarness) {
 			<AnkiComposer
 				cardRef={card}
 				anchor={{ left: 480, right: 520, top: 140, bottom: 160 }}
-				context={{
+				source={{
+					modality: "epub",
 					key: "dictionary-search",
 					origin: "dictionary",
 					selection: "読んだ",
@@ -111,8 +112,7 @@ export async function ankiReferenceSearchRegression(h: BrowserHarness) {
 					lookupInput: { text: "本を読んだ。", position: 2 },
 				}}
 				materialId="book"
-				chapterSegments={[]}
-				chapterTranslations={[]}
+				records={{ segments: [], translations: [] }}
 				recordsStatus="ready"
 				settingsState={null}
 				onClose={() => {

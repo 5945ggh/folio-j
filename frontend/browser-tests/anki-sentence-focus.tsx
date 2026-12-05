@@ -79,6 +79,7 @@ export async function ankiSentenceFocusRegression(h: BrowserHarness) {
 		}
 	});
 	const context: AnkiMaterialContext = {
+		modality: "epub",
 		key: "sentence-focus",
 		origin: "dictionary",
 		selection: "取る",
@@ -100,10 +101,9 @@ export async function ankiSentenceFocusRegression(h: BrowserHarness) {
 			<AnkiComposer
 				cardRef={card}
 				anchor={{ left: 480, right: 520, top: 140, bottom: 160 }}
-				context={context}
+				source={context}
 				materialId="book"
-				chapterSegments={[]}
-				chapterTranslations={[]}
+				records={{ segments: [], translations: [] }}
 				recordsStatus="ready"
 				settingsState={null}
 				onClose={() => undefined}
