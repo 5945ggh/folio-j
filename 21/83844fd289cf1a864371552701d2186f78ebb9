@@ -1,0 +1,119 @@
+docs/ARCHITECTURE.md
+  s_12e411dc906e2a::t_9519f350080404 184-185,653,773,779
+docs/DESIGN_SYSTEM.md
+  s_12e411dc906e2a::t_3b75677c24e77a 54
+docs/GLOSSARY.md
+  s_12e411dc906e2a::t_358b428066279f 90
+docs/INFORMATION_ARCHITECTURE.md
+  s_12e411dc906e2a::t_a3c2e4015edd7f 410,416,432,440-442,445,447,450
+docs/PRD.md
+  s_12e411dc906e2a::t_7574653bf64224 93-94,284,286,288,309-310,345,347
+docs/USAGE.md
+  s_12e411dc906e2a::t_f3ec767de063f5 24-26,32-36,103-105
+docs/handovers/MVP_IMPLEMENTATION_BASELINE.md
+  s_12e411dc906e2a::t_ca193ee60c9c36 3,13-14
+frontend/browser-tests/record-saving.tsx
+  s_12e411dc906e2a::t_493ddd8a5d5584 454,482-488,498-502
+frontend/browser-tests/video-anki.ts
+  s_12e411dc906e2a::t_7657dbdbd20aed 131-141,165-184,237-238,314-325,327-380,418-460,610-661,708-709,734,740,858-893,898-915,921
+frontend/browser-tests/video-origin.tsx
+  s_12e411dc906e2a::t_d3dbf00e799260 7,163,278-285,384-385,567-584
+frontend/browser-tests/video-player-races.tsx
+  s_12e411dc906e2a::t_851a1a267bb423 1499,1501-1502,1510-1515,1536-1642,1656-1667
+frontend/browser-tests/video-player.tsx
+  s_12e411dc906e2a::t_0a18d88097ff12 276,634-649,825-829,941-954,964,970-971,1239,1242,1437-1444,1619
+frontend/browser-tests/video-study.ts
+  s_12e411dc906e2a::t_70c0affe9b726e 144-227,480-533,797-803,805,808-812,815-819,821
+frontend/browser-tests/video-translation.ts
+  s_12e411dc906e2a::t_c54b3b13134ce3 503,506-508,564-568,1058-1071,1087-1091
+frontend/src/anki/AnkiComposer.tsx
+  s_55c3e8ddf760a8::t_fc4d526c98bf59 35-39,90,103-106,126-131,599-601,742-752,788-800,823-830,832,1095-1097,1253-1267,1380-1412,1514,1517,1525
+frontend/src/anki/AnkiFramePicker.tsx
+  s_12e411dc906e2a::t_a253f5607b7a54 1-280
+frontend/src/anki/AnkiMediaField.tsx
+  s_12e411dc906e2a::t_cc41f3abf2a56d 4,10-14,18,21,30,38-60,66-69,116-117,137-141,143-306,310,313-314,318,322-324,329-332,339,341-342,345,379-389,391-401,403-404,408-409,411-426,429-439
+frontend/src/anki/anki-composer.css
+  s_55c3e8ddf760a8::t_939c477cbb25c6 310,312-314,1222-1497
+frontend/src/anki/use-video-media.ts
+  s_55c3e8ddf760a8::t_ddaefc1d2faea1 40-42,157,175-181,201-208,269-297
+frontend/src/anki/video-media.ts
+  s_12e411dc906e2a::t_3d2222eb5fed12 258-262,304-308,406-408
+frontend/src/dictionary/dictionary-passage.ts
+  s_55c3e8ddf760a8::t_c48a23c839ebd9 19-29
+frontend/src/materials/ChapterRecords.tsx
+  s_12e411dc906e2a::t_2c1b4170b65759 58,539
+frontend/src/materials/MaterialReader.tsx
+  s_12e411dc906e2a::t_6fd146ea86fef2 2014-2034,2854,3056,3127-3133
+frontend/src/materials/StudySegmentPanel.tsx
+  s_12e411dc906e2a::t_24780bfa1a5606 83-87,90-98,118-120
+frontend/src/materials/context-copy.ts
+  s_12e411dc906e2a::t_eb36e58cdd2d44 27-45,48,55
+frontend/src/materials/study-api.ts
+  s_12e411dc906e2a::t_83b1975554a1f2 4,19,25
+frontend/src/translation/TranslationPanel.tsx
+  s_12e411dc906e2a::t_55d9a7002d9dae 269,291,847-859
+frontend/src/translation/translation.css
+  s_12e411dc906e2a::t_8a3ca4476deaac 214-215,241-242,292-295
+frontend/src/video/SubtitleOnlyWorkspace.tsx
+  s_55c3e8ddf760a8::t_1bf0041696dd52 10-14,22-23,38-39,83,129
+frontend/src/video/SubtitleSidebar.tsx
+  s_12e411dc906e2a::t_3c0126970231b6 15,22,25,39,43-45,55-56,79,88-129,137,171-173,188-190,215,249,308-311
+frontend/src/video/SubtitleSurface.tsx
+  s_55c3e8ddf760a8::t_1f7e9f4681575f 16,30,65
+frontend/src/video/VideoLookupText.tsx
+  s_12e411dc906e2a::t_d5b701ab8296ce 1-8,12-17,19-21,32-52,54,63,72-89,103-105,112-114,122-124,132-166,170-235,237-264
+frontend/src/video/VideoPlayerSession.tsx
+  s_12e411dc906e2a::t_9e4fda688ee5c5 1-6,53,66,105,122,136-149,208-209,297,301-322,574-612,616,640,643,673,690,751-753,771,858,902-905,924,937-991,1006-1013,1022,1250-1332,1389,1415,1438-1441,1453-1458,1669-1684,1796,1813-1817,1837,1877-1882,1900-1901,1903-1904,2035-2066,2069-2078,2081-2083,2094,2109-2110,2127,2136,2162,2174,2254-2257,2369,2371-2372,2456-2457,2570-2574,2617,2621-2625,2655,2663,2677-2678,2809-2812,2815,2834-2839
+frontend/src/video/VideoStage.tsx
+  s_55c3e8ddf760a8::t_0be292c5758202 102,431,450
+frontend/src/video/anki-context.test.ts
+  s_55c3e8ddf760a8::t_4c29c31bedafbc 3,5-10,16,57-59,69,99,181-185,189-278
+frontend/src/video/anki-context.ts
+  s_55c3e8ddf760a8::t_f510ead86c0643 3,8,12,36,71,95-132
+frontend/src/video/cue-readings.ts
+  s_55c3e8ddf760a8::t_71cff3c12e2276 1-32
+frontend/src/video/preferences.test.ts
+  s_55c3e8ddf760a8::t_17d16293531276 39-40,58-59,74-75
+frontend/src/video/preferences.ts
+  s_55c3e8ddf760a8::t_97ff792cf5ca17 7-8,21-22,65-66
+frontend/src/video/shortcuts.test.ts
+  s_55c3e8ddf760a8::t_edfcafe045c20e 40-41
+frontend/src/video/shortcuts.ts
+  s_55c3e8ddf760a8::t_6e59972a1ed08e 27-28
+frontend/src/video/study-selection.ts
+  s_12e411dc906e2a::t_0832e5fefad697 85-87,180-182
+frontend/src/video/timeline.ts
+  s_12e411dc906e2a::t_d858ce9a98194c 164-173
+frontend/src/video/useVideoSelection.ts
+  s_12e411dc906e2a::t_6f1d9aa3dd8c2c 11-48,80,82-90,119,128-158,170,177
+frontend/src/video/video-player.css
+  s_12e411dc906e2a::t_cce1ce5d8a7ce6 145-148,150,1286-1287,1383,1387-1393,1395-1396,1398-1406,1408-1414,1478,1636-1694
+frontend/src/anki/draft.ts
+  s_12e411dc906e2a::t_a2319ab0716483 116-123
+frontend/src/video/VideoControls.tsx
+  s_12e411dc906e2a::t_82b033fd25d869 280-281,325-326,406-407,409,429-434,440,444,792-807
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2183844fd289cf1a864371552701d2186f78ebb9",
+  "prompts": {},
+  "sessions": {
+    "s_12e411dc906e2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a245f7-1643-7473-9a7d-588e6bd7b1f7",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    },
+    "s_55c3e8ddf760a8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2442a-e292-7b52-bd6a-de50748e7cc1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "5945ggh <1282835294@qq.com>"
+    }
+  }
+}
